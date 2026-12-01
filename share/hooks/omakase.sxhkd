@@ -1,0 +1,47 @@
+# omakase 的框架键位（由 sxhkd 一并加载，见 bspwmrc / 安装说明）
+#
+# 只放「任何装这套桌面的人都想要」的入口。个人键位（终端、启动器、bspwm 窗口/桌面操作、
+# 音乐/新闻等）留在你自己的 ~/.config/sxhkd/sxhkdrc。
+#
+# 加载方式：把本文件放进 `~/.config/sxhkd/conf.d/`，`sxhkd.service`
+# （= `omakase sxhkd`）会把主配置与 conf.d 下所有片段一起加载。
+#
+# 前提：`omakase` 在 PATH 里（安装时链到 ~/.local/bin）。
+
+# === 快捷键重载 ===
+# sxhkd 的生命周期由 systemd 管（sxhkd.service）：重载 = 重启该 unit，
+# 它会用「XDG 主配置 + conf.d 片段」重新拉起，不必在这里拼路径。
+super + Escape
+	systemctl --user restart sxhkd.service
+
+# === 设置与菜单 ===
+super + semicolon
+	omakase menu --gui
+
+super + k
+	omakase keys --gui
+
+# === 蓝牙 ===
+super + b
+	omakase bluetooth
+
+# === 截图（保存 + 剪贴板 + 通知）===
+Print
+	omakase shot
+
+shift + Print
+	omakase shot full
+
+ctrl + Print
+	omakase shot copy
+
+ctrl + shift + Print
+	omakase shot copy-full
+
+# === 音量（Dunst 指示条）===
+XF86Audio{RaiseVolume,LowerVolume,Mute}
+	omakase osd volume {up,down,mute}
+
+# === 亮度（外接显示器 DDC/CI，走 ddcutil）===
+XF86MonBrightness{Up,Down}
+	omakase osd brightness {up,down}

@@ -1,0 +1,19 @@
+[Unit]
+Description=omakase sxhkd（快捷键守护进程：XDG 主配置 + conf.d 片段）
+# 外部启动的 sxhkd（bspwmrc、别人的重载键）会被 omakase sxhkd 接管，
+# 接管后本 unit 是唯一持有者；连续快速失败 5 次就停在 failed，不无限刷。
+StartLimitIntervalSec=60
+StartLimitBurst=5
+# 由本 unit 管生命周期：崩了自动拉起，重载键位 = `systemctl --user restart sxhkd`。
+
+[Service]
+Type=simple
+# 等 X socket（user manager 启动早于 X；DISPLAY 由会话 import 进来）
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
+ExecStart=%h/.local/bin/omakase sxhkd
+# 用 always：sxhkd 被信号打掉时 on-failure 不会拉起
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

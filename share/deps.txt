@@ -1,0 +1,78 @@
+# omakase 依赖清单
+#
+# 本文件是**唯一来源**：`omakase doctor` 直接读这里的分节做检查，不再另写一份列表。
+# 它同时是文档：包名在第一列，可以直接 `apt install $(grep -vE '^\s*#' share/deps.txt | awk '{print $1}')`。
+#
+# 行格式：<apt 包名>[空格]# <说明>[cmd: <检查命令>][py: <python 模块>]
+#   [cmd: xxx]  检查命令与包名不同时用（如 bluez 提供 bluetoothctl）
+#   [py: xxx]   python 模块依赖，用 `python3 -c "import xxx"` 检查
+# 分节用 `# ===== <名字> =====`，doctor 按分节分组打印。
+#
+# 分类原则：
+#   core    缺了项目就没意义（桌面层本体）
+#   feature 缺了只少那块功能，其余照常
+#   theme   主题渲染目标，装了才渲染，没装自动跳过
+#   install 只在安装/初始化时用，运行时不需要
+
+# ===== core =====
+bash                        # 所有入口脚本
+coreutils                   # 基础命令 [cmd: ls]
+util-linux                  # flock / mktemp / readlink（sxhkd 启动锁、亮度锁）[cmd: flock]
+python3                     # 预览图、ANSI 转换、预览缓存、pw-dump JSON、D-Bus 抑制服务
+bspwm                       # 窗口管理器（会话自愈、屏保全屏检测、picom 稳定性判断）[cmd: bspc]
+sxhkd                       # 快捷键守护进程（omakase sxhkd 管理其生命周期）
+dunst                       # 通知 + OSD（音量/亮度指示条、免打扰开关）
+feh                         # 壁纸与屏保的图片渲染器（dwall / idle-screensaver）
+rofi                        # 选择界面主体（设置菜单 / 主题 / 壁纸 / 快捷键 / 关于）；fzf 缺失时自动用它
+
+# ===== feature =====
+fzf                         # TUI 选择界面（无图形会话，或 `--tui` 时用；缺了自动走 rofi）
+imagemagick                 # 预览缩放、字体样张（IM7 的 magick 或 IM6 的 convert）[cmd: magick|convert]
+maim                        # 截图（omakase shot）
+xclip                       # 剪贴板（截图复制；缺了截图仍可保存）
+x11-utils                   # xprop：Polybar 悬浮开关写窗口属性 [cmd: xprop]
+x11-xserver-utils           # xset / xrdb：熄屏策略与 urxvt 颜色重载 [cmd: xset]
+xdotool                     # 按 class 找 Polybar 窗口
+xprintidle                  # 空闲检测（屏保）
+bluez                       # 蓝牙菜单 [cmd: bluetoothctl]
+ddcutil                     # 外接屏亮度 DDC/CI（需 i2c 组或免密 sudo，见文末）
+brightnessctl               # 内置屏亮度之一（与 xbacklight 二者其一即可）
+xbacklight                  # 内置屏亮度之一（RandR 背光）
+libnotify-bin               # 桌面通知；notify-send 是 OSD 与提示的回退后端 [cmd: notify-send]
+pulseaudio-utils            # 音量后端之一（pactl，兼容 pipewire-pulse）[cmd: pactl]
+alsa-utils                  # 音量后端之一（amixer，裸 ALSA）[cmd: amixer]
+tmux                        # 可选：在 tmux 里判断外层终端是否支持图片预览
+jq                          # 开发工具：share/themes/capture.sh 生成主题预览图时才用
+fastfetch                   # 「关于」菜单（缺了用内置的最小系统信息兜底）
+fontconfig                  # 字体切换与样张（fc-list / fc-match / fc-cache）[cmd: fc-list]
+wireplumber                 # 音量后端之一；pactl / amixer 作为回退，三者有其一即可 [cmd: wpctl]
+python3-dbus                # 屏保抑制服务（org.freedesktop.ScreenSaver）[py: dbus]
+python3-gi                  # 同上（GLib 主循环）[py: gi]
+
+picom                       # 圆角/阴影/模糊；也是 polybar-float 开关的依赖（缺了该开关自动隐藏）
+
+# ===== theme =====
+# 这些是「主题渲染目标」：装了才会被渲染，没装则由 render.conf 的 command -v 自动跳过。
+polybar                     # 只消费生成的 colors.ini（配置归用户）
+alacritty
+ghostty
+rxvt-unicode                # 提供 urxvt [cmd: urxvt]
+zathura
+btop                        # 只渲染 themes/omakase.theme；color_theme 需要你自己设一次
+fcitx5
+
+# ===== install =====
+git                         # clone 仓库与初始化 submodule；运行时不需要
+
+# ===== [非 apt] 必须人工确认的前置条件 =====
+# 1) ddcutil 访问 /dev/i2c-* 的权限，二选一：
+#      sudo usermod -aG i2c "$USER"        # 然后重新登录
+#      或给 ddcutil 配免密 sudo（scripts/brightness 会用 `sudo -n ddcutil`）
+#    两者都没有时，亮度会静默回退到 brightnessctl / xbacklight，外接屏就不受控。
+# 2) systemd user 环境要有 DISPLAY / XAUTHORITY（否则 session / 屏保 / sxhkd / 壁纸轮换 全部空转）：
+#      在会话启动脚本里 `systemctl --user import-environment DISPLAY XAUTHORITY`
+#    `omakase doctor` 会检查这一项。
+# 3) 字体：界面字体写在 rofi 的 rasi 模板里（share/themes/templates/rofi*.rasi.tpl），
+#    渲染产物在 ~/.config/rofi/；默认 Maple Mono Normal CN；
+#    字体设置的回退链只使用**本机已安装**的候选，缺字体不报错，只是少一层回退。
+# 4) 壁纸图源是 git 子模块：`git submodule update --init`
