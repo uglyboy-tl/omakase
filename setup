@@ -1,0 +1,354 @@
+#!/usr/bin/env bash
+# omakase 安装器：把仓库里的命令、systemd unit、sxhkd 片段接到用户目录
+#
+#   ./setup                 安装（幂等，可重复执行）
+#   ./setup --theme nord    安装并首次渲染指定主题
+#   ./setup --dry-run       只打印会做什么
+#   ./setup --uninstall     撤销安装：删链接与 unit、还原被备份的原有文件、
+#                           删除带本项目标记的生成物（保留 ~/.config/omakase 里的本地配置）
+#
+# 本脚本不 source 仓库里的任何脚本：只读目录结构与调用 bin/omakase。
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+BIN_DIR="$HOME/.local/bin"   # systemd unit 固定引用 %h/.local/bin/omakase
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omakase"
+MANIFEST="$STATE_DIR/install-manifest.txt"
+MANIFEST_TMP="$MANIFEST.new"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+SXHKD_DROPIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sxhkd/conf.d"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omakase"
+
+DRY_RUN=0
+UNINSTALL=0
+THEME=""
+
+usage() {
+  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-0}"
+}
+
+say() { printf '%s\n' "$*"; }
+warn() { printf '! %s\n' "$*" >&2; }
+die() {
+  printf '✗ %s\n' "$*" >&2
+  exit 1
+}
+
+# 执行或（dry-run 时）只打印
+run() {
+  if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --theme)
+      THEME="${2:?--theme 需要主题名}"
+      shift 2
+      ;;
+    --dry-run | -n)
+      DRY_RUN=1
+      shift
+      ;;
+    --uninstall)
+      UNINSTALL=1
+      shift
+      ;;
+    -h | --help) usage 0 ;;
+    *) die "未知参数：$1（--help 查看用法）" ;;
+  esac
+done
+
+[ -x "$ROOT/bin/omakase" ] || die "$ROOT 不像 omakase 仓库（缺 bin/omakase）"
+
+# --- 软链接 ---------------------------------------------------------------
+
+# link <目标> <链接位置>：幂等；已存在且不属于本仓库时拒绝覆盖
+link() {
+  local target="$1" at="$2"
+  if [ -L "$at" ]; then
+    if [ "$(readlink -f "$at")" = "$(readlink -f "$target")" ]; then
+      manifest_add "link $at"
+      say "  = $(short "$at")"
+      return 0
+    fi
+    warn "$(short "$at") 指向别处（$(readlink "$at")），跳过"
+    return 0
+  fi
+  if [ -e "$at" ]; then
+    warn "$(short "$at") 是已存在的文件，跳过（请自行移走）"
+    return 0
+  fi
+  run mkdir -p "$(dirname "$at")"
+  run ln -s "$target" "$at"
+  manifest_add "link $at"
+  say "  + $(short "$at")"
+}
+
+unlink_ours() {
+  local at="$1"
+  [ -L "$at" ] || return 0
+  case "$(readlink -f "$at")" in
+    "$ROOT"/*)
+      run rm -f "$at"
+      say "  - $(short "$at")"
+      ;;
+    *) warn "$(short "$at") 不属于本仓库，保留" ;;
+  esac
+}
+
+short() { printf '%s' "${1/#$HOME/~}"; }
+
+# 安装清单：卸载时据此精确撤销（链接、生成物、备份）
+manifest_add() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  run mkdir -p "$STATE_DIR"
+  printf '%s\n' "$1" >> "$MANIFEST_TMP"
+}
+
+# 安装开始时清空临时清单；只有整套安装成功才用它替换旧清单
+manifest_begin() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  run mkdir -p "$STATE_DIR"
+  : > "$MANIFEST_TMP"
+}
+
+manifest_commit() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  [ -f "$MANIFEST_TMP" ] && run mv -f "$MANIFEST_TMP" "$MANIFEST"
+}
+
+# --- systemd --------------------------------------------------------------
+
+units() { find "$ROOT/share/units" -maxdepth 1 -type f \( -name '*.service' -o -name '*.timer' \) -printf '%f\n' | sort; }
+
+systemd_available() {
+  command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
+}
+
+enable_unit() { # <unit>
+  local unit="$1" file="$ROOT/share/units/$1"
+  if ! grep -q '^\[Install\]' "$file"; then
+    say "  · $unit（无 [Install]，由 timer/依赖触发）"
+    return 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] systemctl --user enable --now $unit"
+    return 0
+  fi
+  if systemctl --user enable --now "$unit" >/dev/null 2>&1; then
+    say "  + $unit"
+  else
+    warn "$unit 启用失败（systemctl --user status $unit 查看）"
+  fi
+}
+
+disable_unit() { # <unit>
+  local unit="$1"
+  if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] systemctl --user disable --now $unit"
+    return 0
+  fi
+  systemctl --user disable --now "$unit" >/dev/null 2>&1 || true
+  say "  - $unit"
+}
+
+# --- 依赖 -----------------------------------------------------------------
+
+REQUIRED_CMDS=(bash python3 rofi bspwm sxhkd dunst feh)
+
+check_required() {
+  local missing=()
+  local cmd
+  for cmd in "${REQUIRED_CMDS[@]}"; do
+    command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    warn "缺少核心依赖：${missing[*]}"
+    warn "装上它们，或先跑一次 ./setup --dry-run 看清会动哪些东西"
+    return 1
+  fi
+  say "  ✓ 核心依赖齐备（${REQUIRED_CMDS[*]}）"
+}
+
+# --- 主流程 ---------------------------------------------------------------
+
+install() {
+  say "omakase 安装：$ROOT"
+  manifest_begin
+
+  say
+  say "依赖"
+  check_required || say "  （继续安装；缺的东西用 omakase doctor 复查）"
+
+  say
+  say "命令"
+  link "$ROOT/bin/omakase" "$BIN_DIR/omakase"
+  link "$ROOT/bin/dwall" "$BIN_DIR/dwall"
+
+  say
+  say "sxhkd 片段"
+  link "$ROOT/share/hooks/omakase.sxhkd" "$SXHKD_DROPIN_DIR/omakase.sxhkd"
+
+  say
+  say "systemd user unit"
+  local unit
+  while IFS= read -r unit; do
+    link "$ROOT/share/units/$unit" "$UNIT_DIR/$unit"
+  done < <(units)
+
+  if systemd_available; then
+    run systemctl --user daemon-reload
+    say
+    say "启用 unit"
+    # oneshot/timer 与常驻服务分别处理：timer 要 enable --now，oneshot enable 后由 default.target 触发
+    while IFS= read -r unit; do
+      enable_unit "$unit"
+    done < <(units)
+    run systemctl --user start omakase-wallpaper.service || true
+  else
+    warn "systemctl --user 不可用：跳过 unit 启用（进桌面会话后重新跑一次 ./setup）"
+  fi
+
+  say
+  say "首次渲染"
+  if [ ! -d "$CONF_DIR" ]; then
+    run mkdir -p "$CONF_DIR"
+  fi
+  local theme="$THEME" state_file="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/theme/current"
+  if [ -z "$theme" ] && [ -f "$state_file" ]; then
+    theme="$(cat "$state_file")"
+  fi
+  if [ -z "$theme" ]; then
+    theme="$(ls "$ROOT/share/themes/colors" 2>/dev/null | head -n1)"
+  fi
+  if [ -z "$theme" ]; then
+    warn "仓库里没有主题，跳过渲染"
+  elif [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] OMAKASE_DRY_RUN=1 $ROOT/bin/omakase theme $theme"
+  else
+    # OMAKASE_DRY_RUN=1：只写文件，不执行重载（否则会 bspc wm -r 重启用户窗口管理器）
+    local render_out
+    if render_out="$(OMAKASE_DRY_RUN=1 "$ROOT/bin/omakase" theme "$theme" 2>&1)"; then
+      say "  ✓ 已渲染主题 $theme（未触发任何重载）"
+      if printf '%s' "$render_out" | grep -q '已备份原文件'; then
+        say "  被覆盖的原有文件已备份为 *.omakase.bak："
+        printf '%s\n' "$render_out" | sed -n 's/.*已备份原文件: /    /p'
+      fi
+      while IFS= read -r f; do
+        [ -n "$f" ] && manifest_add "generated $f"
+      done < <("$ROOT/bin/omakase" targets 2>/dev/null)
+    else
+      warn "主题渲染失败："
+      printf '%s\n' "$render_out" | sed 's/^/    /' >&2
+    fi
+  fi
+
+  # polybar 把 colors.ini 当 include-file：文件缺失或刚变过时它要么退出要么需要重读。
+  # 已经在跑的话这里主动让它重载，避免「装完了但状态栏还是旧的或已经没了」。
+  if command -v polybar-msg >/dev/null 2>&1 && pgrep -x polybar >/dev/null 2>&1; then
+    if run polybar-msg cmd restart >/dev/null 2>&1; then
+      say "  已让正在运行的 polybar 重读颜色"
+    fi
+  fi
+
+  say
+  say "下一步"
+  case ":$PATH:" in
+    *":$BIN_DIR:"*) say "  1. omakase doctor" ;;
+    *) say "  1. 把 $BIN_DIR 加进 PATH，然后 omakase doctor" ;;
+  esac
+  say "     或直接用 $ROOT/bin/omakase doctor"
+  say "  2. 看一眼生成物是否符合预期；原有同名文件已备份为 *.omakase.bak"
+  say "  3. 注销重新登录，让 systemd user unit 生效"
+  manifest_commit
+}
+
+uninstall() {
+  say "omakase 卸载：$ROOT"
+  local unit kind path line
+  say
+  say "systemd user unit"
+  if systemd_available; then
+    while IFS= read -r unit; do
+      # 只 disable，不 --now：立刻停掉 sxhkd 会让用户当场失去所有快捷键
+      if [ "$DRY_RUN" = 1 ]; then
+        say "  [dry-run] systemctl --user disable $unit"
+      else
+        systemctl --user disable "$unit" >/dev/null 2>&1 || true
+        # sxhkd 立刻停会让用户当场失去所有快捷键，只禁用、等下次登录
+        if [ "$unit" != "sxhkd.service" ]; then
+          systemctl --user stop "$unit" >/dev/null 2>&1 || true
+        fi
+        say "  - $unit（已禁用）"
+      fi
+    done < <(units)
+    run systemctl --user daemon-reload
+  fi
+  while IFS= read -r unit; do
+    unlink_ours "$UNIT_DIR/$unit"
+  done < <(units)
+
+  say
+  say "sxhkd 片段与命令"
+  unlink_ours "$SXHKD_DROPIN_DIR/omakase.sxhkd"
+  unlink_ours "$BIN_DIR/omakase"
+  unlink_ours "$BIN_DIR/dwall"
+
+  say
+  say "字体 drop-in"
+  local font_dropin="${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d/50-omakase-monospace.conf"
+  if [ -f "$font_dropin" ] && head -n 3 "$font_dropin" 2>/dev/null | grep -q 'generated by omakase'; then
+    run rm -f "$font_dropin"
+    say "  - $(short "$font_dropin")"
+  fi
+
+  say
+  say "生成物与被备份文件"
+  if [ -f "$MANIFEST" ]; then
+    while IFS= read -r line; do
+      kind="${line%% *}"
+      path="${line#* }"
+      case "$kind" in
+        generated)
+          # 只删仍带本项目标记的文件
+          if [ -f "$path" ] && head -n 3 "$path" 2>/dev/null | grep -q 'generated by omakase'; then
+            run rm -f "$path"
+            say "  - $(short "$path")"
+          fi
+          # 只有目标已不存在、或仍是我们的产物时才还原备份，避免盖掉用户手改过的文件
+          if [ -f "$path.omakase.bak" ] && { [ ! -f "$path" ] || head -n 3 "$path" 2>/dev/null | grep -q 'generated by omakase'; }; then
+            run mv -f "$path.omakase.bak" "$path"
+            say "  ↑ 已还原原有文件 $(short "$path")"
+          elif [ -f "$path.omakase.bak" ]; then
+            warn "$(short "$path") 已被你改过，保留它，备份留在 $(short "$path.omakase.bak")"
+          fi
+          ;;
+      esac
+    done < "$MANIFEST"
+    run rm -f "$MANIFEST"
+  else
+    warn "没有安装清单（$MANIFEST），生成物需自行清理："
+    say "  \$XDG_CONFIG_HOME 下带 generated by omakase 标记的文件"
+  fi
+
+  say
+  if [ "$DRY_RUN" = 0 ] && { pgrep -x polybar >/dev/null 2>&1 || pgrep -x dunst >/dev/null 2>&1; }; then
+    warn "生成物已删除：polybar 把 colors.ini 当 include-file，文件消失时它会直接退出；"
+    warn "dunst 的 drop-in 同样不在了。重装或重新渲染后，需要重启这些程序才会回来。"
+  fi
+  say "保留未动："
+  say "  $CONF_DIR（本地配置）"
+  say "  $STATE_DIR 里除安装清单外的状态（主题、开关、壁纸、日志）"
+}
+
+if [ "$UNINSTALL" = 1 ]; then
+  uninstall
+else
+  install
+fi
