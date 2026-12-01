@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# tests/run - 跑 tests/*-test.sh；全绿退出 0
+#
+# 用例都是纯 assert，不引框架。每个用例自己把 XDG 目录指到临时目录，不碰真实配置。
+
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export OMAKASE_HOME="$(cd "$here/.." && pwd)"
+
+failed=0
+total=0
+for test_file in "$here"/*-test.sh; do
+  [ -f "$test_file" ] || continue
+  total=$((total + 1))
+  printf '\n== %s ==\n' "$(basename "$test_file")"
+  if ! bash "$test_file"; then
+    printf '!! %s 失败\n' "$(basename "$test_file")" >&2
+    failed=$((failed + 1))
+  fi
+done
+
+printf '\n%s\n' "-----"
+if [ "$failed" -eq 0 ]; then
+  printf '全部通过（%s 个用例文件）\n' "$total"
+  exit 0
+fi
+printf '%s 个用例文件失败（共 %s）\n' "$failed" "$total" >&2
+exit 1
