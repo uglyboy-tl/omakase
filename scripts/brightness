@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# 亮度控制 + 指示条；后端自适应：ddcutil（外接屏）→ brightnessctl / xbacklight（内置屏）
+#
+# 用法: brightness up|down|get
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+
+VCP=10      # MCCS 亮度代码
+STEP="$(omakase_conf brightness_step 5)"
+ICON=󰃠
+STATE="$XDG_STATE_HOME/omakase/brightness/current"
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$(id -u).lock"
+BACKEND=""
+
+# 访问 /dev/i2c-* 需 i2c 组权限，否则免密 sudo
+_ddc() {
+	local display
+	display="$(omakase_conf ddc_display)"
+	if [ -n "$display" ]; then
+		set -- "--display" "$display" "$@"
+	fi
+	if id -nG 2>/dev/null | grep -qw i2c; then
+		ddcutil "$@"
+	else
+		sudo -n ddcutil "$@"
+	fi
+}
+
+# 状态文件格式：<百分比> <epoch>；超过 brightness_cache_seconds 就重新问硬件
+read_state() { [ -f "$STATE" ] && cat "$STATE" 2>/dev/null || true; }
+
+write_state() {
+	mkdir -p "$(dirname "$STATE")"
+	printf '%s %s' "$1" "$(date +%s)" > "$STATE"
+}
+
+_state_value() {
+	local raw="${1:-}"
+	printf '%s' "${raw%% *}"
+}
+
+_state_fresh() {
+	local raw="${1:-}" ts now ttl
+	ts="${raw##* }"
+	case "$ts" in '' | *[!0-9]*) return 1 ;; esac
+	now="$(date +%s)"
+	ttl="$(omakase_conf brightness_cache_seconds 30)"
+	[ $((now - ts)) -lt "$ttl" ]
+}
+
+_detect_backend() {
+	# 缓存新鲜 = 最近一次 ddcutil 读取成功，省掉这次 ~300ms 的探测
+	if _state_fresh "$(read_state)" && command -v ddcutil >/dev/null 2>&1; then
+		BACKEND=ddcutil
+		return 0
+	fi
+	if command -v ddcutil >/dev/null 2>&1 &&
+		_ddc getvcp "$VCP" --terse >/dev/null 2>&1; then
+		BACKEND=ddcutil
+		return 0
+	fi
+	if command -v brightnessctl >/dev/null 2>&1 &&
+		brightnessctl -m >/dev/null 2>&1; then
+		BACKEND=brightnessctl
+		return 0
+	fi
+	if command -v xbacklight >/dev/null 2>&1 &&
+		[ -n "$(xbacklight -get 2>/dev/null)" ]; then
+		BACKEND=xbacklight
+		return 0
+	fi
+	return 1
+}
+
+# 当前亮度（0-100）
+get_percent() {
+	local v
+	case "$BACKEND" in
+		ddcutil)
+			# 缓存只在短时间内有效（连按音量/亮度键时省掉 I2C 往返），过期就重读硬件
+			local raw
+			raw="$(read_state)"
+			if _state_fresh "$raw"; then
+				_state_value "$raw"
+				return 0
+			fi
+			v="$(_ddc getvcp "$VCP" --terse 2>/dev/null | awk '{print $4}')"
+			v="${v:-50}"
+			write_state "$v"
+			printf '%s' "$v"
+			;;
+		brightnessctl)
+			brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%'
+			;;
+		xbacklight)
+			xbacklight -get 2>/dev/null | cut -d. -f1
+			;;
+	esac
+}
+
+# 按 <+|-<STEP>> 调整
+step_percent() {
+	local sign="$1"
+	case "$BACKEND" in
+		ddcutil)
+			# DDC/I2C 单次往返 ~300ms，丢后台串行执行；flock 防止连按并发访问
+			(
+				flock -x 9
+				_ddc --noverify setvcp "$VCP" "$sign" "$STEP"
+			) 9>"$LOCK" >/dev/null 2>&1 &
+			;;
+		brightnessctl)
+			brightnessctl -q set "${STEP}%${sign}" >/dev/null 2>&1 || true
+			;;
+		xbacklight)
+			xbacklight "${sign}${STEP}" >/dev/null 2>&1 || true
+			;;
+	esac
+}
+
+notify_brightness() {
+  local val="$1"
+  [ -n "$val" ] || return 0
+  osd "$val" "$ICON" "$ICON  ${val}%"
+}
+
+if ! _detect_backend; then
+	printf '没有可用的亮度后端（ddcutil / brightnessctl / xbacklight）\n' >&2
+	notify_error "亮度调节不可用：缺少 ddcutil / brightnessctl / xbacklight"
+	exit 0   # 键位触发的场景不该让上层报错
+fi
+
+case "${1:-}" in
+	up | down)
+		cur="$(get_percent)"
+		cur="${cur:-50}"
+		if [ "$1" = up ]; then
+			new=$((cur + STEP)); [ "$new" -gt 100 ] && new=100
+			sign=+
+		else
+			new=$((cur - STEP)); [ "$new" -lt 0 ] && new=0
+			sign=-
+		fi
+		# ddcutil 的当前值缓存在状态文件里，先写再异步下发（连按时取到的是最新值）
+		[ "$BACKEND" = ddcutil ] && write_state "$new"
+		notify_brightness "$new"
+		[ "$new" -ne "$cur" ] && step_percent "$sign" || true
+		;;
+	get)
+		printf '%s' "$(get_percent)"
+		;;
+	*)
+		echo "用法: $(basename "$0") up|down|get" >&2
+		exit 1
+		;;
+esac

@@ -1,0 +1,136 @@
+#!/bin/bash
+
+# Author: Patrick Wicki <patrick.wicki96 at gmail dot com>
+# 音量调整 + dunst 指示条；后端自适应：wpctl → pactl → amixer
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+
+usage="Usage: $(basename "$0") {volume|vol|v} {up|u|inc|i|down|dec|d|mute|m}
+
+示例: $(basename "$0") v up
+亮度：omakase osd brightness up"
+
+ACTION_INCREASE=1
+ACTION_DECREASE=2
+ACTION_MUTE=3
+STEP="$(omakase_conf volume_step 5)"
+ICON_VOLUME=
+ICON_MUTE=󰝟
+
+action=
+
+case "$1" in
+	v*) ;;
+	*)
+		echo "$usage"
+		exit 1
+		;;
+esac
+
+case "$2" in
+	up | u | inc | i) action=$ACTION_INCREASE ;;
+	down | dec | d) action=$ACTION_DECREASE ;;
+	mute | m) action=$ACTION_MUTE ;;
+	*)
+		echo "$usage"
+		exit 1
+		;;
+esac
+
+# 连按时避免多个实例交叉执行，否则指示条会来回跳
+LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/omakase-barify-$(id -u).lock"
+TIMEOUT=0.1
+touch "$LOCKFILE"
+exec {FD}<>"$LOCKFILE"
+
+if ! flock -x -w "$TIMEOUT" "$FD"; then
+	echo "Failed to obtain a lock within $TIMEOUT seconds" >&2
+	exit 1
+fi
+
+# --- 后端探测 ---------------------------------------------------------------
+BACKEND=""
+
+_b_volume() { # <backend> get
+	case "$1" in
+		wpctl)  wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print int($2 * 100)}' ;;
+		pactl)  pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]\+%' | head -n1 | tr -d '%' ;;
+		amixer) amixer sget Master 2>/dev/null | awk -F'[][]' '/%/ {print $2; exit}' | tr -d '%' ;;
+	esac
+}
+
+_b_muted() {
+	case "$1" in
+		wpctl)  wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -q 'MUTED' ;;
+		pactl)  pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q 'yes' ;;
+		amixer) amixer sget Master 2>/dev/null | grep -q '\[off\]' ;;
+	esac
+}
+
+_b_unmute() {
+	case "$1" in
+		wpctl)  wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 ;;
+		pactl)  pactl set-sink-mute @DEFAULT_SINK@ 0 ;;
+		amixer) amixer -q sset Master unmute ;;
+	esac
+}
+
+_b_step() { # <backend> <+|->
+	case "$1" in
+		wpctl)  wpctl set-volume @DEFAULT_AUDIO_SINK@ "${STEP}%$2" ;;
+		pactl)  pactl set-sink-volume @DEFAULT_SINK@ "$2${STEP}%" ;;
+		amixer) amixer -q sset Master "${STEP}%$2" ;;
+	esac
+}
+
+_b_toggle_mute() {
+	case "$1" in
+		wpctl)  wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+		pactl)  pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
+		amixer) amixer -q sset Master toggle ;;
+	esac
+}
+
+_detect_backend() {
+	local b vol
+	for b in wpctl pactl amixer; do
+		command -v "$b" >/dev/null 2>&1 || continue
+		vol="$(_b_volume "$b")"
+		# 能把当前音量读成整数才算可用（pactl 可能指向不存在的 sink）
+		if [ -n "$vol" ] && [ "$vol" -ge 0 ] 2>/dev/null; then
+			BACKEND="$b"
+			return 0
+		fi
+	done
+	return 1
+}
+
+if ! _detect_backend; then
+	echo 'Warning: 没有可用的音量后端（wpctl / pactl / amixer）' >&2
+	exit 1
+fi
+
+case "$action" in
+	"$ACTION_INCREASE")
+		_b_unmute "$BACKEND"
+		_b_step "$BACKEND" +
+		;;
+	"$ACTION_DECREASE")
+		_b_unmute "$BACKEND"
+		_b_step "$BACKEND" -
+		;;
+	"$ACTION_MUTE")
+		_b_toggle_mute "$BACKEND"
+		;;
+esac
+
+percent="$(_b_volume "$BACKEND")"
+muted=0
+_b_muted "$BACKEND" && muted=1
+if [ -n "$percent" ]; then
+	if [ "$muted" = 1 ]; then
+		osd "$percent" "$ICON_MUTE" "$ICON_MUTE  Muted"
+	else
+		osd "$percent" "$ICON_VOLUME" "$ICON_VOLUME  ${percent}%"
+	fi
+fi

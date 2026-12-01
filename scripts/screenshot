@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# screenshot - 截图：保存（目录见配置 screenshot_dir）+ 复制到剪贴板 + 通知
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+# 不强制 gui：有 DISPLAY 时自动走 rofi/notify-send，纯 tty 下提示才会打到终端
+ui_boot "$@"
+
+: "${XDG_PICTURES_DIR:=$HOME/Pictures}"
+SAVE_DIR="${SCREENSHOT_DIR:-$(omakase_conf screenshot_dir)}"
+[ -n "$SAVE_DIR" ] || SAVE_DIR="$XDG_PICTURES_DIR/Screenshots"
+
+if [ -z "${DISPLAY:-}" ]; then
+  notify_error "截图需要图形会话（DISPLAY 为空）"
+  exit 1
+fi
+
+if ! command -v maim >/dev/null 2>&1; then
+  notify_error "截图需要 maim，请用你的包管理器装上"
+  exit 1
+fi
+
+HAS_XCLIP=0
+command -v xclip >/dev/null 2>&1 && HAS_XCLIP=1
+
+clip() { # <文件>|"-"：文件给 xclip 读，"-" 表示从 stdin 读
+  [ "$HAS_XCLIP" = 1 ] || return 1
+  if [ "$1" = "-" ]; then
+    xclip -selection clipboard -t image/png 2>/dev/null
+  else
+    xclip -selection clipboard -t image/png < "$1" 2>/dev/null
+  fi
+}
+
+case "${1:-region}" in
+  region | r | '') mode=region; save=1 ;;
+  full | f) mode=full; save=1 ;;
+  copy) mode=region; save=0 ;;
+  copy-full) mode=full; save=0 ;;
+  *)
+    printf '用法: %s [region|full|copy|copy-full]\n  region（默认）区域截图并保存+复制\n  full 全屏保存+复制\n  copy 区域截图仅复制\n  copy-full 全屏仅复制\n' "$(basename "$0")" >&2
+    exit 1
+    ;;
+esac
+
+shoot() {
+  if [ "$mode" = region ]; then maim -s; else maim; fi
+}
+
+if [ "$save" = 1 ]; then
+  mkdir -p "$SAVE_DIR"
+  file="$SAVE_DIR/$(date '+%Y-%m-%d_%H%M%S').png"
+  if ! shoot > "$file"; then
+    rm -f "$file"
+    exit 0
+  fi
+  if clip "$file"; then
+    notify "截图已保存并复制: $(basename "$file")"
+  else
+    notify "截图已保存: $(basename "$file")（未复制到剪贴板）"
+  fi
+elif clip -; then
+  notify "截图已复制到剪贴板"
+else
+  notify_error "复制到剪贴板需要 xclip，请用你的包管理器装上"
+  exit 1
+fi

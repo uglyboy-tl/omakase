@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# bluetooth - 蓝牙菜单：适配器开关、扫描、设备连接/配对/信任
+#
+#   bluetooth            交互菜单
+#   bluetooth --status   单行状态，给状态栏用
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/menu.sh"
+
+DIVIDER="────────────"
+
+bt() { bluetoothctl "$@" 2>/dev/null; }
+
+power_on() { bt show | grep -q 'Powered: yes'; }
+discovering() { bt show | grep -q 'Discovering: yes'; }
+pairable() { bt show | grep -q 'Pairable: yes'; }
+discoverable() { bt show | grep -q 'Discoverable: yes'; }
+
+# <MAC> 的某种布尔属性是否为 yes：Connected / Paired / Trusted
+device_flag() { bt info "$1" | grep -q "^[[:space:]]*$2: yes"; }
+
+device_alias() { bt info "$1" | sed -n 's/^[[:space:]]*Alias: //p' | head -n1; }
+
+# 每行 "<MAC>\t<名称>"
+paired_devices() {
+  local mac name
+  while IFS=$'\t' read -r mac name; do
+    device_flag "$mac" Paired && printf '%s\t%s\n' "$mac" "$name"
+  done < <(all_devices)
+}
+
+all_devices() {
+  bt devices | sed -n 's/^Device \([0-9A-Fa-f:]*\) /\1\t/p'
+}
+
+# --- 动作 -------------------------------------------------------------------
+
+action_power() { if power_on; then bt power off; else bt power on; fi; }
+
+action_scan() {
+  if discovering; then
+    bt scan off
+  else
+    bt --timeout "$(omakase_conf bluetooth_scan_seconds 10)" scan on
+  fi
+}
+
+action_pairable() { if pairable; then bt pairable off; else bt pairable on; fi; }
+
+action_discoverable() { if discoverable; then bt discoverable off; else bt discoverable on; fi; }
+
+action_connect() { # <MAC>
+  if device_flag "$1" Connected; then bt disconnect "$1"; else bt connect "$1"; fi
+}
+
+action_pair() { # <MAC>
+  if device_flag "$1" Paired; then bt remove "$1"; else bt pair "$1"; fi
+}
+
+action_trust() { # <MAC>
+  if device_flag "$1" Trusted; then bt untrust "$1"; else bt trust "$1"; fi
+}
+
+# --- 菜单 -------------------------------------------------------------------
+
+pick() { # <提示> <条目...>  → 输出选中行
+  local prompt="$1"
+  shift
+  select_ui -p "$prompt" -d "$(printf '%s\n' "$@")"
+}
+
+index_of() { # <行号输出变量> <选中行> <条目...>
+  local -n __out="$1"
+  local want="$2"
+  shift 2
+  local item n=0
+  __out=-1
+  for item in "$@"; do
+    if [ "$item" = "$want" ]; then __out="$n"; return 0; fi
+    n=$((n + 1))
+  done
+}
+
+device_menu() { # <MAC>
+  local mac="$1" name items=() actions=() choice idx act
+  name="$(device_alias "$mac")"
+
+  if device_flag "$mac" Connected; then
+    items+=("断开"); actions+=("connect")
+  else
+    items+=("连接"); actions+=("connect")
+  fi
+  if device_flag "$mac" Paired; then
+    items+=("移除配对"); actions+=("pair")
+  else
+    items+=("配对"); actions+=("pair")
+  fi
+  if device_flag "$mac" Trusted; then
+    items+=("取消信任"); actions+=("trust")
+  else
+    items+=("信任"); actions+=("trust")
+  fi
+  items+=("$DIVIDER" "返回"); actions+=("noop" "back")
+
+  while true; do
+    choice="$(pick "$name" "${items[@]}")" || return 0
+    [ -n "$choice" ] || return 0
+    index_of idx "$choice" "${items[@]}"
+    act="${actions[$idx]:-noop}"
+    case "$act" in
+      connect) action_connect "$mac" ;;
+      pair) action_pair "$mac" ;;
+      trust) action_trust "$mac" ;;
+      back) return 0 ;;
+      *) ;;
+    esac
+  done
+}
+
+main_menu() {
+  local items=() actions=() choice idx act mac name mark
+
+  while true; do
+    items=()
+    actions=()
+
+    while IFS=$'\t' read -r mac name; do
+      mark="  "
+      device_flag "$mac" Connected && mark="✓ "
+      items+=("$mark$name  ($mac)")
+      actions+=("device:$mac")
+    done < <(all_devices)
+
+    [ "${#items[@]}" -eq 0 ] && items+=("（无设备）") && actions+=("noop")
+    items+=("$DIVIDER")
+    actions+=("noop")
+
+    if power_on; then
+      items+=("适配器：关闭"); actions+=("power")
+    else
+      items+=("适配器：开启"); actions+=("power")
+    fi
+    if discovering; then
+      items+=("扫描：停止"); actions+=("scan")
+    else
+      items+=("扫描：$(omakase_conf bluetooth_scan_seconds 10) 秒"); actions+=("scan")
+    fi
+    if pairable; then
+      items+=("可配对：关"); actions+=("pairable")
+    else
+      items+=("可配对：开"); actions+=("pairable")
+    fi
+    if discoverable; then
+      items+=("可被发现：关"); actions+=("discoverable")
+    else
+      items+=("可被发现：开"); actions+=("discoverable")
+    fi
+
+    choice="$(pick "蓝牙" "${items[@]}")" || return 0
+    [ -n "$choice" ] || return 0
+    index_of idx "$choice" "${items[@]}"
+    act="${actions[$idx]:-noop}"
+
+    case "$act" in
+      device:*) device_menu "${act#device:}" ;;
+      power) action_power ;;
+      scan) action_scan ;;
+      pairable) action_pairable ;;
+      discoverable) action_discoverable ;;
+      *) ;;
+    esac
+  done
+}
+
+status() {
+  local mac name out=() connected=0
+  if ! power_on; then
+    printf '\uf294\n'
+    return 0
+  fi
+  while IFS=$'\t' read -r mac name; do
+    device_flag "$mac" Connected || continue
+    out+=("$name")
+    connected=$((connected + 1))
+  done < <(paired_devices)
+  if [ "$connected" -eq 0 ]; then
+    printf '\uf293\n'
+  else
+    local IFS=,
+    printf '\uf293 %s\n' "${out[*]}"
+  fi
+}
+
+main() {
+  case "${1:-}" in
+    --status) status ;;
+    *)
+      ui_boot "$@"
+      main_menu
+      ;;
+  esac
+}
+
+# 被 source（测试）时不自动执行
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi
