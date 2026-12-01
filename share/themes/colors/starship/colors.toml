@@ -1,0 +1,33 @@
+# 主题色定义。只写「事实」——16 个 ANSI 槽 + background/foreground/selection_*。
+# 来源：omacom/omarchy `themes/starship/colors.toml`（v4.5.0，2026-11-05 新增的默认主题）。
+# Omarchy 只给语义色，终端槽位按下列固定对应取值（换源同步时照此重算）：
+#   black = darker_background、white = light_foreground、
+#   bright_black = muted、bright_white = bright_foreground
+# 注意：这套调色板是「近单色 + 琥珀」，upstream 的 green 本身就是橙色（#ff9f0a），
+# 不是笔误；改它会与上游不同步。
+# UI 派生色（dark_background / dark_foreground / light_foreground / muted /
+# accent / orange / selection）由 settings/lib/render.sh 计算，不要手填。
+mode = "dark"
+
+background           = "#1c1c1e"
+foreground           = "#f5f5f7"
+selection_background = "#3a3a3c"
+selection_foreground = "#f5f5f7"
+
+# ANSI 16 色（顺序固定：0-7 normal，8-15 bright）
+black                = "#0e0e10"   # 0 black (darker_background)
+red                  = "#ff5f4a"   # 1 red
+green                = "#ff9f0a"   # 2 green（上游即琥珀色）
+yellow               = "#ffc27a"   # 3 yellow
+blue                 = "#8fb8de"   # 4 blue
+magenta              = "#ff8fa3"   # 5 magenta
+cyan                 = "#a6dcef"   # 6 cyan
+white                = "#fbfbfd"   # 7 white (light_foreground)
+bright_black         = "#8e8e93"   # 8 bright black (muted)
+bright_red           = "#ff8373"   # 9 bright red
+bright_green         = "#ffb340"   # 10 bright green
+bright_yellow        = "#ffd8a8"   # 11 bright yellow
+bright_blue          = "#b5d0ea"   # 12 bright blue
+bright_magenta       = "#ffb3c1"   # 13 bright magenta
+bright_cyan          = "#cdeefa"   # 14 bright cyan
+bright_white         = "#ffffff"   # 15 bright white (bright_foreground)

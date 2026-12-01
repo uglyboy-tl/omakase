@@ -1,0 +1,31 @@
+# 主题色定义。只写「事实」——16 个 ANSI 槽 + background/foreground/selection_*。
+# 来源：omacom/omarchy `themes/jade-horse/colors.toml`（v4.5.0，2026-11-05 新增的默认主题）。
+# Omarchy 只给语义色，终端槽位按下列固定对应取值（换源同步时照此重算）：
+#   black = darker_background、white = light_foreground、
+#   bright_black = muted、bright_white = bright_foreground
+# UI 派生色（dark_background / dark_foreground / light_foreground / muted /
+# accent / orange / selection）由 settings/lib/render.sh 计算，不要手填。
+mode = "dark"
+
+background           = "#142620"
+foreground           = "#dfede5"
+selection_background = "#2b5147"
+selection_foreground = "#dfede5"
+
+# ANSI 16 色（顺序固定：0-7 normal，8-15 bright）
+black                = "#0a1713"   # 0 black (darker_background)
+red                  = "#d88d91"   # 1 red
+green                = "#8bcbb1"   # 2 green
+yellow               = "#c5cc91"   # 3 yellow
+blue                 = "#96b7d0"   # 4 blue
+magenta              = "#b7a1c8"   # 5 magenta
+cyan                 = "#86c7c5"   # 6 cyan
+white                = "#bed6c9"   # 7 white (light_foreground)
+bright_black         = "#64887b"   # 8 bright black (muted)
+bright_red           = "#e6a6aa"   # 9 bright red
+bright_green         = "#a7dfc5"   # 10 bright green
+bright_yellow        = "#dce1ac"   # 11 bright yellow
+bright_blue          = "#b0cde3"   # 12 bright blue
+bright_magenta       = "#cfbce0"   # 13 bright magenta
+bright_cyan          = "#a2dcda"   # 14 bright cyan
+bright_white         = "#f0faf4"   # 15 bright white (bright_foreground)
