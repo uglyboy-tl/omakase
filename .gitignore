@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+
+# 预览缓存与沙盒试跑产物（正式产物落 XDG，不该出现在仓库里）
+.omakase-sandbox/

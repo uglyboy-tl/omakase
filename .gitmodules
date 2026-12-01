@@ -1,0 +1,3 @@
+[submodule "share/dynamic-wallpaper"]
+	path = share/dynamic-wallpaper
+	url = https://github.com/adi1090x/dynamic-wallpaper
