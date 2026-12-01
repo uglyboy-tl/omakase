@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+# doctor.sh - `omakase doctor` 的实现：路径 / 参数 / 依赖 / 会话 / 渲染 / 接线 / 壁纸
+
+[[ -n "${_DOCTOR_LOADED:-}" ]] && return 0
+_DOCTOR_LOADED=1
+
+: "${XDG_CONFIG_HOME:=$HOME/.config}"
+: "${XDG_DATA_HOME:=$HOME/.local/share}"
+: "${XDG_STATE_HOME:=$HOME/.local/state}"
+: "${XDG_CACHE_HOME:=$HOME/.cache}"
+
+source "$OMAKASE_HOME/lib/render.sh"
+source "$OMAKASE_HOME/lib/sxhkd.sh"
+source "$OMAKASE_HOME/lib/toggles.sh"
+source "$OMAKASE_HOME/lib/wallpaper.sh"
+
+_shrink_path() { printf '%s' "${1/#$HOME/~}"; }
+
+# --- 依赖（读 share/deps.txt）-------------------------------------------------
+
+# "<分节>\t<包名>\t<检查方式>\t<说明>"；检查方式为 cmd:<命令> 或 py:<模块>，默认同包名
+_deps_entries() {
+  local deps_file="$OMAKASE_HOME/share/deps.txt" line section="" pkg comment check
+  [ -f "$deps_file" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in
+      '# ===== '*)
+        section="${line#\# ===== }"
+        section="${section%% =====*}"
+        continue
+        ;;
+      '' | '#'*) continue ;;
+    esac
+    pkg="${line%%[[:space:]]*}"
+    comment="${line:${#pkg}}"
+    check="$pkg"
+    if [[ "$comment" =~ \[cmd:[[:space:]]*([^]]+)\] ]]; then
+      check="cmd:${BASH_REMATCH[1]}"
+    elif [[ "$comment" =~ \[py:[[:space:]]*([^]]+)\] ]]; then
+      check="py:${BASH_REMATCH[1]}"
+    fi
+    comment="${comment//\[cmd:*\]/}"
+    comment="${comment//\[py:*\]/}"
+    comment="$(printf '%s' "$comment" | sed 's/^[[:space:]]*#[[:space:]]*//; s/[[:space:]]*$//')"
+    printf '%s\t%s\t%s\t%s\n' "$section" "$pkg" "$check" "$comment"
+  done < "$deps_file"
+}
+
+_dep_present() { # <包名|cmd:命令[|命令...]|py:模块>
+  local spec candidate
+  case "$1" in
+    cmd:*)
+      spec="${1#cmd:}"
+      for candidate in ${spec//|/ }; do
+        command -v "$candidate" >/dev/null 2>&1 && return 0
+      done
+      return 1
+      ;;
+    py:*) python3 -c "import ${1#py:}" >/dev/null 2>&1 ;;
+    *) command -v "$1" >/dev/null 2>&1 ;;
+  esac
+}
+
+doctor_deps() {
+  local ok="✓" no="✗" section pkg check desc cur=""
+  local -A titles=(
+    [core]='依赖 - 核心（缺了核心功能不可用）'
+    [feature]='依赖 - 功能（缺了对应功能自动消失）'
+    [theme]='依赖 - 主题目标（装了才渲染，没装自动跳过）'
+    [install]='依赖 - 安装期（运行时不需要）'
+  )
+  while IFS=$'\t' read -r section pkg check desc; do
+    [ -n "$section" ] || continue
+    if [ "$section" != "$cur" ]; then
+      printf '\n%s\n' "${titles[$section]:-$section}"
+      cur="$section"
+    fi
+    if _dep_present "$check"; then
+      printf '  %s %s\n' "$ok" "$pkg"
+    else
+      case "$section" in
+        core) printf '  %s %s（缺）：%s\n' "$no" "$pkg" "$desc" ;;
+        theme) printf '  - %s（未装，主题会跳过它）\n' "$pkg" ;;
+        *) printf '  - %s（未装）：%s\n' "$pkg" "$desc" ;;
+      esac
+    fi
+  done < <(_deps_entries)
+}
+
+# --- 渲染声明 ---------------------------------------------------------------
+
+doctor_render_conf() {
+  local app tmpl out _ flags dst missing=0
+  printf '\n渲染声明（share/themes/render.conf）\n'
+  if ! render_targets >/dev/null; then
+    printf '  ✗ 缺 %s\n' "$RENDER_CONF_FILE"
+    return 0
+  fi
+  while IFS='|' read -r app tmpl out _ flags; do
+    [ -n "$app" ] || continue
+    if [ ! -f "$TEMPLATES_DIR/$tmpl" ]; then
+      printf '  ✗ %-10s 模板缺失：%s\n' "$app" "$tmpl"
+      missing=$((missing + 1))
+      continue
+    fi
+    dst="$(render_dest "$out")"
+    if [ -f "$dst" ]; then
+      printf '  ✓ %-10s -> %s\n' "$app" "$(_shrink_path "$dst")"
+    elif [[ ",$flags," == *",always,"* ]] || command -v "$app" >/dev/null 2>&1; then
+      printf '  ✗ %-10s 未生成（跑一次 `omakase theme <主题>`）：%s\n' "$app" "$(_shrink_path "$dst")"
+    else
+      printf '  - %-10s 未安装，跳过\n' "$app"
+    fi
+  done < <(render_targets)
+  [ "$missing" -eq 0 ] || printf '  → %s 处模板缺失，相关主题渲染会失败\n' "$missing"
+}
+
+# --- 接线（生成物是否被各自主配置引用）---------------------------------------
+
+# _wire <显示名> <应含内容> <缺失提示> <候选文件或 glob...>
+_wire() {
+  local name="$1" needle="$2" hint="${3:-}"
+  shift 3
+  local f first="" found=""
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    [ -n "$first" ] || first="$f"
+    if grep -qF -- "$needle" "$f" 2>/dev/null; then
+      found="$f"
+      break
+    fi
+  done
+  if [ -n "$found" ]; then
+    printf '  %s %s：%s 已引用\n' "✓" "$name" "$(_shrink_path "$found")"
+  elif [ -n "$first" ]; then
+    printf '  %s %s：%s 等 %s 个文件里都没引用到 `%s`%s\n' \
+      "✗" "$name" "$(_shrink_path "$first")" "$#" "$needle" "${hint:+（$hint）}"
+  else
+    printf '  %s %s：没有 %s%s\n' "✗" "$name" "$(_shrink_path "$1")" "${hint:+（$hint）}"
+  fi
+}
+
+doctor_wiring() {
+  local cfg="$XDG_CONFIG_HOME"
+  printf '\n生成物接线\n'
+
+  if [ -f "$cfg/rofi/colors.rasi" ]; then
+    printf '  ✓ rofi colors.rasi 已生成\n'
+  else
+    printf '  ✗ rofi colors.rasi 缺失：先跑一次 `omakase theme <主题>`，否则 menu/keys 起不来\n'
+  fi
+
+  if command -v polybar >/dev/null 2>&1; then
+    _wire polybar "colors.ini" 'colors.ini 缺失时 polybar 启动失败' "$cfg"/polybar/*.ini
+  fi
+  if command -v alacritty >/dev/null 2>&1; then
+    _wire alacritty "colors.toml" '需在 [general] import 里引入' "$cfg"/alacritty/alacritty.toml
+  fi
+  if command -v ghostty >/dev/null 2>&1; then
+    _wire ghostty "colors.conf" '需 config-file/theme 指向 colors.conf' "$cfg"/ghostty/config*
+  fi
+  if command -v bspwm >/dev/null 2>&1; then
+    _wire bspwm "colors.sh" '需 source ~/.config/bspwm/colors.sh' "$cfg"/bspwm/bspwmrc
+  fi
+  if command -v zathura >/dev/null 2>&1; then
+    _wire zathura "colors.conf" '需 include colors.conf' "$cfg"/zathura/zathurarc
+  fi
+  if command -v fcitx5 >/dev/null 2>&1; then
+    _wire fcitx5 "Theme=omakase" '需一次性设 Theme=omakase' "$cfg"/fcitx5/conf/classicui.conf
+  fi
+  if command -v urxvt >/dev/null 2>&1; then
+    _wire urxvt "Xresources.d" '需 cpp #include 引 Xresources.d/*' "$cfg"/X11/Xresources "$HOME"/.Xresources
+  fi
+
+  local f
+  for f in "$cfg/gtk-3.0/gtk.css" "$cfg/gtk-4.0/gtk.css"; do
+    if [ -f "$f" ]; then
+      printf '  ✓ %s（整文件接管，勿手改）\n' "$(_shrink_path "$f")"
+    fi
+  done
+
+  if command -v btop >/dev/null 2>&1; then
+    _wire btop "color_theme = \"omakase\"" 'btop 要一次性设 color_theme = "omakase"' "$cfg"/btop/btop.conf
+  fi
+  if command -v dunst >/dev/null 2>&1; then
+    if [ -f "$cfg/dunst/dunstrc.d/colors.conf" ]; then
+      printf '  ✓ dunst：dunstrc.d/colors.conf 已生成\n'
+    else
+      printf '  ✗ dunst：dunstrc.d/colors.conf 不存在\n'
+    fi
+  fi
+
+  local -a confs=()
+  mapfile -t confs < <(sxhkd_conf_files)
+  if [ "${#confs[@]}" -eq 0 ]; then
+    printf '  ✗ sxhkd：%s 下没有任何配置\n' "$(_shrink_path "$SXHKD_CONF_DIR")"
+  else
+    printf '  ✓ sxhkd：加载 %s 个配置\n' "${#confs[@]}"
+    for f in "${confs[@]}"; do printf '      %s\n' "$(_shrink_path "$f")"; done
+  fi
+}
+
+# --- 壁纸（状态 / 调度 / 根窗口是否真有背景）---------------------------------
+
+doctor_wallpaper() {
+  local ok="✓" no="✗" style st
+  printf '\n壁纸\n'
+  style="$(wallpaper_current 2>/dev/null || true)"
+  if [ -n "$style" ] && wallpaper_validate "$style"; then
+    printf '  %s 当前风格：%s\n' "$ok" "$style"
+  elif [ -n "$style" ]; then
+    printf '  %s 当前风格 %s 不在图源目录（%s）\n' "$no" "$style" "$(_shrink_path "$WALLPAPER_DIR")"
+  else
+    printf '  %s 没有记录风格（跑一次 `omakase wall`）\n' "$no"
+  fi
+
+  if command -v crontab >/dev/null 2>&1; then
+    local n
+    n="$(crontab -l 2>/dev/null | grep -cF -- 'omakase' || true)"
+    if [ "${n:-0}" -gt 0 ]; then
+      printf '  %s crontab 里还有 %s 条 omakase 条目：crontab -l | grep -v omakase | crontab -\n' "$no" "$n"
+    fi
+  fi
+
+  st="$(systemctl --user is-enabled omakase-wallpaper.timer 2>/dev/null || true)"
+  if [ "$st" = "enabled" ]; then
+    printf '  %s 每小时轮换：omakase-wallpaper.timer 已启用\n' "$ok"
+  else
+    printf '  %s 每小时轮换：omakase-wallpaper.timer 未启用（%s）\n' "$no" "${st:-not-found}"
+    printf '     systemctl --user enable --now omakase-wallpaper.timer\n'
+  fi
+
+  st="$(systemctl --user is-active omakase-wallpaper.timer 2>/dev/null || true)"
+  if [ "$st" = "active" ]; then
+    local next_us next_at=""
+    next_us="$(systemctl --user show omakase-wallpaper.timer -p NextElapseUSecRealtime --value 2>/dev/null)"
+    case "$next_us" in
+      '' | 0 | n/a) ;;
+      *) next_at="$next_us" ;;
+    esac
+    printf '  %s timer 正在运行%s\n' "$ok" "${next_at:+（下次 $next_at）}"
+  else
+    printf '  %s timer 未运行（%s）\n' "$no" "${st:-inactive}"
+  fi
+
+  if [ -z "${DISPLAY:-}" ]; then
+    printf '  - 无 DISPLAY，跳过根窗口检查\n'
+  elif xprop -root _XROOTPMAP_ID 2>/dev/null | grep -q 'PIXMAP'; then
+    printf '  %s 根窗口有背景\n' "$ok"
+  else
+    printf '  %s 根窗口没有背景：`omakase wall %s` 或看 logs/session.log\n' "$no" "${style:-<风格>}"
+  fi
+}
+
+# 屏保：缺 feh/xprintidle 或图源为空时守护进程会静默退出，这里提前暴露
+doctor_screensaver() {
+  local ok="✓" no="✗" dir count
+  printf '\n屏保\n'
+  for cmd in feh xprintidle; do
+    if command -v "$cmd" >/dev/null 2>&1; then
+      printf '  %s %s\n' "$ok" "$cmd"
+    else
+      printf '  %s %s（缺，屏保不会启动）\n' "$no" "$cmd"
+    fi
+  done
+  dir="$(omakase_conf screensaver_dir)"
+  [ -n "$dir" ] || dir="$(omakase_conf wallpaper_dir)"
+  [ -n "$dir" ] || dir="$OMAKASE_HOME/share/dynamic-wallpaper/images"
+  if [ ! -d "$dir" ]; then
+    printf '  %s 图源目录不存在：%s\n' "$no" "$(_shrink_path "$dir")"
+    return 0
+  fi
+  count="$(find "$dir" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | head -n 200 | wc -l)"
+  if [ "$count" -gt 0 ]; then
+    printf '  %s 图源 %s（至少 %s 张）\n' "$ok" "$(_shrink_path "$dir")" "$count"
+  else
+    printf '  %s 图源目录里没有图片：%s（submodule 未初始化？）\n' "$no" "$(_shrink_path "$dir")"
+  fi
+}
+
+# --- 主体 -------------------------------------------------------------------
+
+doctor() {
+  local version
+  version="$(cat "$OMAKASE_HOME/VERSION" 2>/dev/null || printf 'dev')"
+  local state_home="${OMAKASE_STATE_HOME:-$XDG_STATE_HOME}"
+  printf 'omakase %s\n\n' "$version"
+
+  # 目录：存在且可写才算 ✓（不猜、不自动创建）
+  _dir_mark() {
+    if [ ! -d "$1" ]; then
+      printf '✗ 不存在'
+    elif [ -w "$1" ]; then
+      printf '✓'
+    else
+      printf '✗ 不可写'
+    fi
+  }
+  printf '路径\n'
+  printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
+  printf '  %s 产物目录      %s\n' "$(_dir_mark "${OMAKASE_CONFIG_HOME:-$XDG_CONFIG_HOME}")" "${OMAKASE_CONFIG_HOME:-$XDG_CONFIG_HOME}"
+  printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home/omakase")" "$state_home/omakase"
+  printf '  %s 缓存目录      %s\n' "$(_dir_mark "$XDG_CACHE_HOME/omakase")" "$XDG_CACHE_HOME/omakase"
+  if [ -f "$state_home/omakase/theme/current" ]; then
+    printf '  ✓ 当前主题      %s\n' "$(cat "$state_home/omakase/theme/current")"
+  else
+    printf '  - 当前主题      未设置（跑一次 `omakase theme`）\n'
+  fi
+
+  printf '\n配置（生效值；`*` = 被本地配置覆盖）\n'
+  if [ -f "$OMAKASE_CONF_LOCAL" ]; then
+    printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+  else
+    printf '  本地配置 未创建（%s）\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+  fi
+  if [ -f "$OMAKASE_CONF_LOCAL" ]; then
+    local -A known=()
+    local line k
+    while IFS= read -r key; do known["$key"]=1; done < <(omakase_conf_keys)
+    while IFS= read -r line; do
+      case "$line" in '' | '#'*) continue ;; esac
+      case "$line" in
+        *=*) ;;
+        *)
+          printf '  ✗ 本地配置这一行没有 `=`：%s\n' "$line"
+          continue
+          ;;
+      esac
+      k="${line%%=*}"
+      k="${k//[[:space:]]/}"
+      if [ -z "${known[$k]:-}" ]; then
+        printf '  ✗ 本地配置里未知 key：%s（不会生效）\n' "$k"
+      fi
+    done < "$OMAKASE_CONF_LOCAL"
+  fi
+
+  local key value mark
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    value="$(omakase_conf "$key")"
+    if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL" 2>/dev/null; then mark=" *"; else mark=""; fi
+    printf '  %-24s %s%s\n' "$key" "${value:-（空）}" "$mark"
+  done < <(omakase_conf_keys)
+
+  local term_pref term_found="" t
+  term_pref="$(omakase_conf terminal)"
+  for t in "${term_pref:-}" ghostty alacritty x-terminal-emulator xterm; do
+    [ -n "$t" ] || continue
+    if command -v "$t" >/dev/null 2>&1; then
+      term_found="$t"
+      break
+    fi
+  done
+  printf '  终端：偏好=%s，实际可用=%s\n' "${term_pref:-未设置}" "${term_found:-无}"
+
+  doctor_deps
+
+  local vol=""
+  for t in wpctl pactl amixer; do
+    if command -v "$t" >/dev/null 2>&1; then
+      vol="$t"
+      break
+    fi
+  done
+  printf '\n音量后端（wpctl / pactl / amixer 任一）\n'
+  if [ -n "$vol" ]; then
+    printf '  ✓ %s\n' "$vol"
+  else
+    printf '  ✗ 一个都没有：音量键与 OSD 不可用\n'
+  fi
+
+  printf '\n会话（systemd user）\n'
+  if systemctl --user show-environment 2>/dev/null | grep -q '^DISPLAY='; then
+    printf '  ✓ user 环境里有 DISPLAY\n'
+  else
+    printf '  ✗ user 环境里没有 DISPLAY：session / 屏保 / sxhkd 会空转\n'
+    printf '     修法：会话启动脚本里 `systemctl --user import-environment DISPLAY XAUTHORITY`\n'
+  fi
+  local u st
+  for u in omakase-session.service omakase-session-watch.service idle-screensaver.service idle-screensaver-dbus.service sxhkd.service; do
+    st="$(systemctl --user is-active "$u" 2>/dev/null || true)"
+    if [ "$st" = "active" ]; then
+      printf '  ✓ %s\n' "$u"
+    else
+      local result
+      result="$(systemctl --user show "$u" -p Result --value 2>/dev/null || true)"
+      printf '  ✗ %s（%s%s）\n' "$u" "${st:-not-found}" "${result:+，上次结果 $result}"
+      printf '     systemctl --user status %s / journalctl --user -u %s\n' "$u" "$u"
+    fi
+  done
+
+  doctor_render_conf
+  doctor_wiring
+  doctor_wallpaper
+  doctor_screensaver
+
+  local -a names=()
+  mapfile -t names < <(theme_names)
+  printf '\n主题（%s 个）\n' "${#names[@]}"
+  local n
+  for n in "${names[@]}"; do printf '  %s\n' "$n"; done
+
+  printf '\n开关（缺依赖的开关不在这里）\n'
+  local key label state any=0
+  while IFS=$'\t' read -r key label state; do
+    printf '  %-20s %s：%s\n' "$key" "$label" "$(state_mark "$state")"
+    any=1
+  done < <(toggles_lines)
+  [ "$any" = 1 ] || printf '  （无）\n' 
+}
