@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# toggle - 开关的命令行入口
+#
+#   toggle                     列出全部开关与状态
+#   toggle <key>               翻转
+#   toggle <key> <0|1>         设为指定状态（[settle] 用于登录时的批量套用）
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/toggles.sh"
+
+usage() {
+  printf '用法: omakase toggle [<key> [0|1]]\n\n可用开关:\n' >&2
+  toggles_keys | sed 's/^/  /' >&2
+  exit 2
+}
+
+list_toggles() {
+  local key label state
+  while IFS=$'\t' read -r key label state; do
+    printf '%-16s %s：%s\n' "$key" "$label" "$(state_mark "$state")"
+  done < <(toggles_lines)
+}
+
+flip_toggle() { # <key>
+  local key="$1" label new
+  [ -x "$(toggle_script "$key")" ] || usage
+  label="$(toggle_label "$key")"
+  if ! new="$(toggle_flip "$key")"; then
+    printf '开关 %s 切换失败（原因见上）\n' "$key" >&2
+    return 1
+  fi
+  printf '已%s：%s\n' "$(state_mark "$new" | sed 's/开/开启/; s/关/关闭/')" "$label"
+}
+
+set_toggle() { # <key> <0|1>
+  local key="$1" state="$2"
+  [ -x "$(toggle_script "$key")" ] || usage
+  case "$state" in 0 | 1) ;; *) usage ;; esac
+  toggle_set "$key" "$state"
+  printf '%s = %s\n' "$key" "$state"
+}
+
+case "$#" in
+  0) toggles_warm_cache; list_toggles ;;
+  1) flip_toggle "$1" ;;
+  2) set_toggle "$1" "$2" ;;
+  *) usage ;;
+esac

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# settings - 设置入口菜单
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/menu.sh"
+ui_boot "$@"
+
+declare -A SETTINGS_SCRIPT=(
+  [主题]=setting-theme.sh
+  [壁纸]=setting-wallpaper.sh
+  [字体]=setting-font.sh
+  [开关]=setting-toggles.sh
+  [快捷键]=setting-keybindings.sh
+  [关于]=setting-about.sh
+)
+
+settings_items() { printf '%s\n' 主题 壁纸 字体 开关 快捷键 关于; }
+
+handle_settings() {
+  local script="${SETTINGS_SCRIPT[$1]:-}"
+  if [ -n "$script" ]; then
+    "$OMAKASE_HOME/settings/$script"
+  fi
+}
+
+menu_loop "设置" settings_items handle_settings --root

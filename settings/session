@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# session - 会话初始化：熄屏策略 + 开关状态 + 壁纸（omakase-session.service 调用）
+
+set -euo pipefail
+
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/toggles.sh"
+source "$OMAKASE_HOME/lib/wallpaper.sh"
+
+omakase_log session "start DISPLAY=${DISPLAY:-} XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-未设置}"
+
+# X 自带屏保与 DPMS 属于用户的 X 资源：由配置决定要不要碰，并在日志里留痕
+if [ "$(omakase_conf x_screensaver off)" != leave ]; then
+  if xset s off 2>/dev/null; then
+    omakase_log session "已关闭 X 自带屏保（x_screensaver=off）"
+  else
+    omakase_log session "xset s off 失败"
+  fi
+fi
+
+dpms_minutes="$(omakase_conf dpms_off_minutes 30)"
+if [ "$dpms_minutes" -gt 0 ] 2>/dev/null; then
+  if xset dpms 0 0 $((dpms_minutes * 60)) 2>/dev/null; then
+    omakase_log session "DPMS 熄屏设为 ${dpms_minutes} 分钟"
+  else
+    omakase_log session "xset dpms 失败"
+  fi
+else
+  omakase_log session "dpms_off_minutes=0，不改 DPMS"
+fi
+
+toggles_apply_all settle
+
+style="$(wallpaper_current)"
+if [ -z "$style" ]; then
+  omakase_log session "壁纸：没有记录风格，跳过"
+elif ! wallpaper_validate "$style"; then
+  omakase_log session "壁纸：风格 $style 不在图源目录里，跳过"
+elif wallpaper_apply "$style" >>"$(omakase_log_path session)" 2>&1; then
+  omakase_log session "壁纸：已应用 $style"
+else
+  omakase_log session "壁纸：应用 $style 失败"
+fi
+
+omakase_log session "done"
