@@ -150,8 +150,31 @@ doctor_wiring() {
     printf '  ✗ rofi colors.rasi 缺失：先跑一次 `omakase theme <主题>`，否则 menu/keys 起不来\n'
   fi
 
+  # rofi 是 polybar 三个模块的交互入口，主题缺失时点击没反应
+  local rasi missing=()
+  for rasi in omakase-launcher omakase-powermenu omakase-calendar; do
+    [ -f "$cfg/rofi/$rasi.rasi" ] || missing+=("$rasi")
+  done
+  if [ "${#missing[@]}" -eq 0 ]; then
+    printf '  ✓ rofi launcher / powermenu / calendar 已生成\n'
+  else
+    printf '  ✗ rofi 主题缺失：%s（跑一次 `omakase theme <主题>`）\n' "${missing[*]}"
+  fi
+
   if command -v polybar >/dev/null 2>&1; then
     _wire polybar "colors.ini" 'colors.ini 缺失时 polybar 启动失败' "$cfg"/polybar/*.ini
+    _wire 'polybar 模块' "share/polybar/modules.ini" \
+      'launcher/powermenu/date 三个模块要在 include-modules.ini 里 include-file 指向 share/polybar/modules.ini' "$cfg"/polybar/*.ini
+    # 模块硬依赖 font-2 / font-3 / font-5 三个槽位（format-font / label-font），缺了图标是空白
+    local -a pbfiles=("$cfg"/polybar/*.ini "$cfg"/polybar/*/*.ini)
+    if [ -f "${pbfiles[0]}" ]; then
+      local slot missing_slots=()
+      for slot in 2 3 5; do
+        grep -qE "^[[:space:]]*font-${slot}[[:space:]]*=" "${pbfiles[@]}" 2>/dev/null || missing_slots+=("font-$slot")
+      done
+      [ "${#missing_slots[@]}" -eq 0 ] ||
+        printf '  ✗ polybar 配置缺字体槽：%s（模块的 format-font/label-font 指向它们，缺了图标会空白）\n' "${missing_slots[*]}"
+    fi
   fi
   if command -v alacritty >/dev/null 2>&1; then
     _wire alacritty "colors.toml" '需在 [general] import 里引入' "$cfg"/alacritty/alacritty.toml
@@ -359,6 +382,22 @@ doctor() {
       x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$vv" ;;
     esac
   done
+  local pm_item pm_bad=() pm_missing=()
+  while IFS= read -r pm_item; do
+    case "$pm_item" in
+      lock | logout | suspend | back) ;;
+      win) command -v reboot2win >/dev/null 2>&1 || pm_missing+=("win→reboot2win") ;;
+      bios) command -v reboot2bios >/dev/null 2>&1 || pm_missing+=("bios→reboot2bios") ;;
+      '') ;;
+      *) pm_bad+=("$pm_item") ;;
+    esac
+  done < <(omakase_conf_list powermenu_advanced)
+  if [ "${#pm_bad[@]}" -gt 0 ]; then
+    printf '  ✗ powermenu_advanced 里有未知项：%s（可选：lock logout suspend win bios back）\n' "${pm_bad[*]}"
+  fi
+  if [ "${#pm_missing[@]}" -gt 0 ]; then
+    printf '  ✗ powermenu_advanced 里的项缺命令，菜单会跳过它们：%s\n' "${pm_missing[*]}"
+  fi
   for vk in capture_mode capture_mode_native; do
     vv="$(omakase_conf "$vk" "")"
     [ -n "$vv" ] || continue

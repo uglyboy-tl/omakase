@@ -41,9 +41,11 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
   omakase osd volume {up|down|mute}           音量指示条
   omakase osd brightness {up|down}            亮度指示条（DDC/CI）
   omakase bluetooth                           蓝牙菜单
+  omakase popup {launcher|powermenu|calendar} 状态栏三个模块的弹窗（polybar 点击调用）
   omakase session            会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸
   omakase session-watch      会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用会话
   omakase screensaver        屏保常驻进程（前台运行，由 systemd unit 管）
+  omakase screensaver show   立即显示屏保（有输入就退出）；另有 stop / status
   omakase screensaver-dbus   屏保抑制服务（D-Bus，由 systemd unit 管）
   omakase targets            列出全部渲染目标（安装器写安装清单用）
   omakase sxhkd              快捷键守护进程（前台运行，由 systemd unit 管）
@@ -219,7 +221,13 @@ main() {
       session_watch
       ;;
     screensaver)
-      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver.sh" daemon
+      # 不带参数时是常驻模式（systemd unit 用）；show/stop/status 由调用方指定
+      # 只接受 0 或 1 个参数（0 = 常驻），多给的直接报用法
+      if [ "$#" -gt 1 ]; then
+        printf '用法: omakase screensaver [daemon|show|stop|status]\n' >&2
+        exit 1
+      fi
+      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver.sh" "${1:-daemon}"
       ;;
     screensaver-dbus)
       exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver-dbus.py"
@@ -238,7 +246,21 @@ main() {
       exec "$OMAKASE_HOME/scripts/screenshot" "$@"
       ;;
     bluetooth)
-      exec "$OMAKASE_HOME/scripts/bluetooth" "$@"
+      exec "$OMAKASE_HOME/scripts/menus/bluetooth" "$@"
+      ;;
+    popup)
+      # polybar 的 click 命令走这里：路径由 $OMAKASE_HOME 现算，不写死在配置里
+      local what="${1:-}"
+      shift || true
+      case "$what" in
+        launcher) exec "$OMAKASE_HOME/scripts/menus/launcher.sh" "$@" ;;
+        powermenu) exec "$OMAKASE_HOME/scripts/menus/powermenu.sh" "$@" ;;
+        calendar) exec "$OMAKASE_HOME/scripts/menus/calendar-view.py" "$@" ;;
+        *)
+          printf '用法: omakase popup {launcher|powermenu|calendar}\n' >&2
+          exit 1
+          ;;
+      esac
       ;;
     osd)
       case "${1:-}" in

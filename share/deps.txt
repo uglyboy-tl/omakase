@@ -24,6 +24,7 @@ sxhkd                       # 快捷键守护进程（omakase sxhkd 管理其生
 dunst                       # 通知 + OSD（音量/亮度指示条、免打扰开关）
 feh                         # 壁纸与屏保的图片渲染器（dwall / idle-screensaver）
 rofi                        # 选择界面主体（设置菜单 / 主题 / 壁纸 / 快捷键 / 关于）；fzf 缺失时自动用它
+polybar                     # 状态栏；颜色由本项目渲染，开始菜单/电源/日期模块的脚本也归本项目
 
 # ===== feature =====
 fzf                         # TUI 选择界面（无图形会话，或 `--tui` 时用；缺了自动走 rofi）
@@ -52,7 +53,6 @@ picom                       # 圆角/阴影/模糊；也是 polybar-float 开关
 
 # ===== theme =====
 # 这些是「主题渲染目标」：装了才会被渲染，没装则由 render.conf 的 command -v 自动跳过。
-polybar                     # 只消费生成的 colors.ini（配置归用户）
 alacritty
 ghostty
 rxvt-unicode                # 提供 urxvt [cmd: urxvt]
