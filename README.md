@@ -57,7 +57,7 @@ setup        安装器
 | [docs/extending.md](docs/extending.md) | 加主题 / 模板 / 开关 / 配置项 / 部件 |
 | [docs/known-issues.md](docs/known-issues.md) | 已知限制与明确的取舍 |
 
-测试：`bash tests/run`
+测试：`bash tests/run`；静态检查：`./tests/lint`
 
 ## 许可
 

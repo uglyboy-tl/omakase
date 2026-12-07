@@ -11,4 +11,4 @@
 | [extending.md](extending.md) | 加一套主题、一个模板、一个开关、一个配置项、一个桌面部件 |
 | [known-issues.md](known-issues.md) | 已知限制：改不了的外部机制、运行时副作用、备份与卸载的边界 |
 
-跑测试：`bash tests/run`。
+跑测试：`bash tests/run`；静态检查：`./tests/lint`。

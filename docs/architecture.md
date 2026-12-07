@@ -8,7 +8,7 @@ lib/        shell 库与 python 小工具，被上面的脚本 source / 调用
 settings/   设置菜单这一功能单元：入口、六个菜单项、会话初始化、开关引擎的调用方
 scripts/    桌面部件：截图、音量/亮度、蓝牙、屏保
 share/      只读资源：主题源与模板、sxhkd 片段、systemd 单元、默认配置、依赖清单、壁纸图源
-tests/      纯 assert 的用例（bash tests/run）
+tests/      纯 assert 的用例（bash tests/run）与静态检查基线（tests/lint）
 ```
 
 职责上只有一条规则：**`bin/` 只做分发，逻辑落在 `lib/`**。三处例外：

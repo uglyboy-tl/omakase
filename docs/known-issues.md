@@ -23,7 +23,7 @@
 
 ## 依赖外部条件
 
-- **外接屏亮度**需要 ddcutil 的 i2c 权限或免密 sudo；多显示器只能通过 `ddc_display` 指定一台；缓存 30 秒内的物理按键改动不会被发现（`brightness_cache_seconds`）。
+- **外接屏亮度**需要把自己加入 `i2c` 组（本项目不借 sudo）；多显示器只能通过 `ddc_display` 指定一台；缓存 30 秒内的物理按键改动不会被发现（`brightness_cache_seconds`）。
 - **音量后端**用默认 sink（`@DEFAULT_AUDIO_SINK@` / `@DEFAULT_SINK@` / `Master`），不支持指定某个 sink。
 - **首次使用有顺序依赖**：没跑过 `omakase theme` 就没有 `~/.config/rofi/colors.rasi` 与 `omakase-*.rasi`。缺主题文件时选择界面会退到 rofi/fzf 的默认外观（不会报错），但和主题不一致。
 - **主题预览图**靠 `share/themes/capture.sh` 生成，它绑定作者自己的 tmux 场景，别人贡献主题时无法自动出图。
@@ -45,6 +45,14 @@
 - systemd ≥ 229（`StartLimitIntervalSec` 在 `[Unit]` 段里可用），且 **systemd user session 必须存在**。
 - X socket 在 `/tmp/.X11-unix/`（unit 的等待逻辑基于这个路径）。
 - `x-terminal-emulator` 是 Debian 的 alternatives 名字，其他发行版会退到 `xterm` 或直接用 `terminal` 配置项。
+
+## 测试与验证的边界
+
+- `tests/run` 是**单元级**：57 条断言全部在临时 XDG 目录里跑 lib 函数，不碰真实桌面。
+- **没有端到端冒烟测试**：`setup → 渲染 → doctor → uninstall` 这条整链路靠手工验证。
+  已知代价是「只有真用才暴露」的 bug 不会被测试拦住（例如 polybar 因 `include-file` 指向的
+  `colors.ini` 被卸载删除而退出、fcitx5 被 `fcitx5 -r` 重启后 rime 没抢到活动输入法）。
+- 6 个交互式设置页（主题/壁纸/字体/键位/开关/关于）没有自动化覆盖，改动它们后需要手点一遍。
 
 ## 明确暂不做
 

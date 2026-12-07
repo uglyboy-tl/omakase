@@ -1,6 +1,7 @@
 # 扩展
 
-改动都应当先跑 `bash tests/run`；新增能力的用例写在 `tests/`，用 `tests/lib.sh` 的断言与 `isolate`。
+改动都应当先跑 `bash tests/run`（单元用例）和 `./tests/lint`（`bash -n` + shellcheck warning 级 + python 编译）。
+新增能力的用例写在 `tests/`，用 `tests/lib.sh` 的断言与 `isolate`。
 
 ## 加一套主题
 
@@ -60,6 +61,7 @@
 
 ```
 tests/run                 跑全部 *-test.sh
+tests/lint                静态检查基线（语法 / shellcheck / python 编译）
 tests/lib.sh              ok / bad / eq / has / lacks / check / isolate / finish
 tests/<主题>-test.sh      用例：先 source lib.sh，再 isolate，再断言，最后 finish
 ```

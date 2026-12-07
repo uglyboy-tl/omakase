@@ -22,10 +22,22 @@
 `session-watch` 是 `on-failure`（注销后正常退出就不该再拉起）；
 `idle-screensaver` 加了 `RestartPreventExitStatus=1`（缺依赖时只失败一次，不反复重启）。
 
+## 生成物与重渲染
+
+每次渲染成功都会把「版本 + 渲染声明 + 全部模板」的校验和写进 `$XDG_STATE_HOME/omakase/render.sig`。
+改了模板或升了版本之后，`doctor` 的「生成物」段会显示：
+
+```
+✗ 生成物来自旧模板/旧版本，跑一次 `omakase theme <当前主题>` 刷新
+```
+
+按提示重跑一次即可；`git pull` 之后也该看一眼这一段。
+
 ## 日志
 
 本机的 systemd user journal 收不到 unit 的 stdout/stderr，所以每个常驻进程自己写日志
-（目录可用 `OMAKASE_LOG_DIR` 覆盖，默认 `$XDG_STATE_HOME/omakase/logs/`）：
+（目录可用 `OMAKASE_LOG_DIR` 覆盖，默认 `$XDG_STATE_HOME/omakase/logs/`；
+单个文件超过 256K 会在下次写入前自动截到尾部 128K，不需要 logrotate）：
 
 | 文件（`$XDG_STATE_HOME/omakase/logs/`） | 内容 |
 |---|---|
@@ -69,7 +81,7 @@
 | 主题切换后边框色回来又变回去 | 你的 `bspwmrc` 需要 `source ~/.config/bspwm/colors.sh`；`bspc wm -r` 会重跑 `bspwmrc`，没 source 就会打回原形 |
 | unit 起不来 / 空转 | `doctor` 的「会话」段；`journalctl --user -u <unit>`；确认 `DISPLAY` 已 import 进 user 环境 |
 | 屏保不出现 | `doctor` 的「屏保」段；`logs/screensaver.log`；确认空闲阈值与图源 |
-| 亮度键没反应 | `doctor` 的「依赖」与 `ddc_display`；外接屏需要 i2c 组权限或免密 sudo（见 `share/deps.txt` 文末） |
+| 亮度键没反应 | `doctor` 的「依赖」与 `ddc_display`；外接屏需要 `i2c` 组权限（`sudo usermod -aG i2c $USER` 后重新登录） |
 | 音量键没反应 | `doctor` 的「音量后端」；确认 `wpctl` / `pactl` / `amixer` 至少有一个 |
 
 ## 卸载
