@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # 上游调色板里有几个色值只留给主题扩展，不算漏用
 ## dwall - 按时段切换壁纸（本项目内使用的补丁版）
 ##
 ## 来源：adi1090x/dynamic-wallpaper（MIT）的 dwall.sh，见 share/dynamic-wallpaper/。
@@ -89,7 +90,7 @@ usage() {
 		   
 	EOF
 
-	styles=(`ls "$DIR"`)
+	mapfile -t styles < <(ls "$DIR")
 	printf ${GREEN}"Available styles:  "
 	printf -- ${ORANGE}'%s  ' "${styles[@]}"
 	printf -- '\n\n'${WHITE}
@@ -113,7 +114,7 @@ set_kde() {
 			d.currentConfigGroup = Array('Wallpaper',
 										'org.kde.image',
 										'General');
-			d.writeConfig('Image', 'file://"$1"')
+			d.writeConfig('Image', 'file://$1')
 		}"
 }
 
@@ -138,7 +139,7 @@ case "$OSTYPE" in
 				elif [[ "$DESKTOP_SESSION" =~ ^(Xfce Session|xfce session|XFCE|xfce|Xubuntu|xubuntu)$ ]]; then
 					SCREEN="$(xrandr --listactivemonitors | awk -F ' ' 'END {print $1}' | tr -d \:)"
 					MONITOR="$(xrandr --listactivemonitors | awk -F ' ' 'END {print $2}' | tr -d \*+)"
-					SETTER=(xfconf-query --channel xfce4-desktop --property /backdrop/screen$SCREEN/monitor$MONITOR/workspace0/last-image --set)
+					SETTER=(xfconf-query --channel xfce4-desktop --property "/backdrop/screen$SCREEN/monitor$MONITOR/workspace0/last-image" --set)
 				elif [[ "$DESKTOP_SESSION" =~ ^(LXDE|Lxde|lxde)$ ]]; then
 					SETTER=(pcmanfm --set-wallpaper)
 				elif [[ "$DESKTOP_SESSION" =~ ^(cinnamon|Cinnamon)$ ]]; then
@@ -235,7 +236,7 @@ set_wallpaper() {
 
 ## Check valid style
 check_style() {
-	styles=(`ls "$DIR"`)
+	mapfile -t styles < <(ls "$DIR")
 	display_info
 	for i in "${styles[@]}"; do
 		if [[ "$i" == "$1" ]]; then
