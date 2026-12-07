@@ -106,12 +106,14 @@ class ScreenSaver(dbus.service.Object):
 
     @dbus.service.method(IFACE, in_signature="", out_signature="")
     def Lock(self):
-        """规范要求的锁屏入口：交给 systemd-logind（真正干活的锁屏器由桌面提供）。"""
+        """规范要求的锁屏入口：本机没有独立锁屏器，改为拉起本项目自己的屏保（遮屏，不含认证）。"""
+        home = os.environ.get("OMAKASE_HOME") or str(Path(__file__).resolve().parents[2])
+        script = Path(home) / "scripts" / "idle-screensaver" / "idle-screensaver.sh"
         try:
-            subprocess.run(["loginctl", "lock-session"], timeout=2,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([str(script), "show"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
         except (OSError, subprocess.SubprocessError):
-            _log("Lock()：loginctl lock-session 不可用，仅当作一次用户活动")
+            _log("Lock()：无法拉起屏保脚本，仅当作一次用户活动")
 
     @dbus.service.method(IFACE, in_signature="", out_signature="")
     def SimulateUserActivity(self):
