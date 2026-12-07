@@ -131,7 +131,10 @@ session_watch() {
 
   local log_file="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/logs/session-watch.log"
   mkdir -p "$(dirname "$log_file")"
-  _wlog() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$log_file"; }
+  _wlog() {
+    omakase_log_trim "$log_file"
+    printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$log_file"
+  }
 
   _wait_bspwm() { # <秒>：bspwm 可用即返回 0
     local ticks=$(( $1 * 5 ))
@@ -194,6 +197,7 @@ main() {
       if [ "${1:-}" = "--refresh" ]; then
         source "$OMAKASE_HOME/lib/wallpaper.sh"
         log_file="$(omakase_log_path wallpaper)"
+        omakase_log_trim "$log_file"
         mkdir -p "$(dirname "$log_file")"
         if wallpaper_refresh >>"$log_file" 2>&1; then
           omakase_log wallpaper "refresh ok"

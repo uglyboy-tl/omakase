@@ -26,6 +26,7 @@ epipe_init() {
     local log
     log="${OMAKASE_LOG_DIR:-${XDG_STATE_HOME}/omakase/logs}/$(basename "${0:-script}").log"
     mkdir -p "$(dirname "$log")"
+    omakase_log_trim "$log"
     exec >> "$log" 2>&1
   fi
 }
