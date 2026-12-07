@@ -63,6 +63,11 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | 换主题（含选择界面） | `omakase theme` |
 | 看有哪些快捷键（选中即执行） | `Super + k` |
 | 蓝牙菜单 | `Super + b` |
+| 应用启动器（状态栏左端） | 点击左端图标 / `scripts/menus/launcher.sh` |
+| 电源菜单（状态栏右端） | 点击电源图标 / `scripts/menus/powermenu.sh`（`-c` 危险动作前确认，`-a` 直接开高级项） |
+| 状态栏三模块 | 模块定义在 `share/polybar/modules.ini`；在自己的 polybar 配置里一行 `include-file` 指向它即可（不需要跑 setup）。点击命令走 `omakase popup {launcher\|powermenu\|calendar}` |
+| 高级电源项 | 状态栏电源菜单里的 `󰐦`：内容与顺序由 `powermenu_advanced` 决定（默认 锁定 / 注销 / 返回）。其中「锁定」= 立即拉起屏保（`omakase screensaver show`） |
+| 月历（点击状态栏时间） | `scripts/menus/calendar-view.py`，方向键翻月、`Ctrl+t` 回到本月 |
 | 截图 | `Print`（区域）/ `Shift + Print`（全屏）/ 加 `Ctrl` 为仅复制 |
 | 音量 / 亮度 | `XF86Audio*` / `XF86MonBrightness*` |
 
@@ -85,10 +90,11 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | `omakase osd volume {up\|down\|mute}` | 音量指示条 |
 | `omakase osd brightness {up\|down}` | 亮度指示条 |
 | `omakase bluetooth` | 蓝牙菜单 |
+| `omakase screensaver show` | 立即显示屏保（电源菜单的「锁定」也走这条）；`stop` 结束、`status` 看空闲与抑制原因 |
 | `omakase doctor` | 体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关 |
 | `omakase version` · `omakase help` | 版本与帮助 |
 
-由 systemd 单元调用的内部子命令（不用手敲）：`session`、`session-watch`、`screensaver`、
+由 systemd 单元调用的内部子命令（不用手敲）：`session`、`session-watch`、`screensaver`（不带参数 = 常驻）、
 `screensaver-dbus`、`sxhkd`、`targets`（安装器用）。
 
 ## 配置
@@ -115,6 +121,7 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | `brightness_step` | 5 | 亮度步进（百分比） |
 | `brightness_cache_seconds` | 30 | DDC/CI 亮度缓存保鲜秒数；0 = 每次读硬件 |
 | `ddc_display` | 空 | 多显示器时指定 ddcutil 的显示器编号 |
+| `powermenu_advanced` | `lock,logout,back` | 电源菜单「高级」里有哪几项，按顺序：`lock` `logout` `suspend` `win` `bios` `back`；`win`/`bios` 需要你自己装好 `reboot2win`/`reboot2bios` |
 | `osd` | dunst | 指示条后端：`dunst` / `notify-send` / `none` |
 | `osd_timeout_ms` | 1500 | 指示条停留毫秒 |
 | `bluetooth_scan_seconds` | 10 | 蓝牙菜单里「扫描」持续秒数 |

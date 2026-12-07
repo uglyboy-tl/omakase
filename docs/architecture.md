@@ -6,7 +6,7 @@
 bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）
 lib/        shell 库与 python 小工具，被上面的脚本 source / 调用
 settings/   设置菜单这一功能单元：入口、六个菜单项、会话初始化、开关引擎的调用方
-scripts/    桌面部件：截图、音量/亮度、蓝牙、屏保
+scripts/    桌面部件：截图、音量/亮度、蓝牙、屏保、polybar 的三个交互入口（rofi 启动器/电源/月历）
 share/      只读资源：主题源与模板、sxhkd 片段、systemd 单元、默认配置、依赖清单、壁纸图源
 tests/      纯 assert 的用例（bash tests/run）与静态检查基线（tests/lint）
 ```
@@ -16,7 +16,22 @@ tests/      纯 assert 的用例（bash tests/run）与静态检查基线（test
 `sxhkd` 与 `session-watch` 本身就是常驻进程的入口。
 
 `settings/` 与 `scripts/` 的分界是「谁在调它」：`settings/` 的脚本由设置菜单或
-`omakase` 子命令调用；`scripts/` 的脚本大多由快捷键直接调用（截图、音量、亮度、蓝牙、屏保）。
+`omakase` 子命令调用；`scripts/` 的脚本大多由快捷键或状态栏直接调用
+（截图、音量、亮度、蓝牙、屏保，以及 polybar 的开始菜单/电源/月历）。
+
+polybar 的三个交互入口（launcher / powermenu / date）整块归本项目管：
+
+- **模块定义**：`share/polybar/modules.ini`（静态文件，不经 setup、不渲染——颜色引用 `${colors.*}`，
+  换肤靠 colors.ini），使用者的 `include-modules.ini` 里一行 `include-file` 直接指向它
+- **点击动作**：配置里写 `omakase popup {launcher,powermenu,calendar}`，由 `bin/omakase` 现算
+  `$OMAKASE_HOME` 后转到 `scripts/menus/`（月历是 `calendar-view.py`——不能叫 `calendar.py`，会遮住标准库）。
+  这样即使仓库不在默认位置，点击也不会失效
+- **菜单外观**：`templates/rofi/{launcher,powermenu,calendar}.rasi.tpl` → `~/.config/rofi/omakase-*.rasi`
+
+脚本本身不含任何颜色，外观都来自渲染；使用者只保留栏位排布。
+
+模板按应用分子目录（`templates/rofi/` 等），文件名不再带前缀：
+`templates/rofi/colors.rasi.tpl` 渲染成 `~/.config/rofi/colors.rasi`。
 
 ## lib 一览
 
