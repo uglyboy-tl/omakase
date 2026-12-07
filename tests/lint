@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# 静态检查基线：语法、shellcheck（warning 及以上）、python 编译。
+# 放在这里而不是 .shellcheckrc —— rc 的自动发现不可靠，显式参数才可复现。
+set -uo pipefail
+
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 1
+
+fail=0
+mapfile -t scripts < <(git ls-files --cached --others --exclude-standard \
+  '*.sh' 'setup' 'bin/*' 'scripts/*' 'settings/*' 'tests/*' 'share/themes/capture.sh' |
+  grep -v '\.py$' | sort -u)
+mapfile -t pys < <(git ls-files '*.py')
+
+for f in "${scripts[@]}"; do
+  bash -n "$f" || { printf '语法错误: %s\n' "$f" >&2; fail=1; }
+done
+
+if [ "${#scripts[@]}" -eq 0 ]; then
+  printf '没找到要检查的脚本（不在仓库根，或 git ls-files 不可用）\n' >&2
+  exit 1
+fi
+
+if command -v shellcheck >/dev/null 2>&1; then
+  # info 级里这两条是有意为之：SC2016（配置模板里的字面 $HOME）、SC2012（用 ls 读目录）
+  shellcheck -S warning -e SC2012,SC2016 "${scripts[@]}" || fail=1
+else
+  printf '跳过 shellcheck（未安装）\n' >&2
+fi
+
+if [ "${#pys[@]}" -gt 0 ]; then
+  # 编译产物写到临时目录，别在仓库里留 __pycache__
+  PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/omakase-pyc" python3 -m py_compile "${pys[@]}" || fail=1
+fi
+
+[ "$fail" -eq 0 ] && printf '静态检查通过（%d 个脚本，%d 个 py）\n' "${#scripts[@]}" "${#pys[@]}"
+exit "$fail"

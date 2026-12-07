@@ -6,7 +6,8 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export OMAKASE_HOME="$(cd "$here/.." && pwd)"
+OMAKASE_HOME="$(cd "$here/.." && pwd)"
+export OMAKASE_HOME
 
 failed=0
 total=0
