@@ -35,7 +35,7 @@ x11-xserver-utils           # xset / xrdb：熄屏策略与 urxvt 颜色重载 [
 xdotool                     # 按 class 找 Polybar 窗口
 xprintidle                  # 空闲检测（屏保）
 bluez                       # 蓝牙菜单 [cmd: bluetoothctl]
-ddcutil                     # 外接屏亮度 DDC/CI（需 i2c 组或免密 sudo，见文末）
+ddcutil                     # 外接屏亮度 DDC/CI（需 i2c 组权限，见文末）
 brightnessctl               # 内置屏亮度之一（与 xbacklight 二者其一即可）
 xbacklight                  # 内置屏亮度之一（RandR 背光）
 libnotify-bin               # 桌面通知；notify-send 是 OSD 与提示的回退后端 [cmd: notify-send]
@@ -48,7 +48,6 @@ fontconfig                  # 字体切换与样张（fc-list / fc-match / fc-ca
 wireplumber                 # 音量后端之一；pactl / amixer 作为回退，三者有其一即可 [cmd: wpctl]
 python3-dbus                # 屏保抑制服务（org.freedesktop.ScreenSaver）[py: dbus]
 python3-gi                  # 同上（GLib 主循环）[py: gi]
-
 picom                       # 圆角/阴影/模糊；也是 polybar-float 开关的依赖（缺了该开关自动隐藏）
 
 # ===== theme =====
@@ -65,10 +64,10 @@ fcitx5
 git                         # clone 仓库与初始化 submodule；运行时不需要
 
 # ===== [非 apt] 必须人工确认的前置条件 =====
-# 1) ddcutil 访问 /dev/i2c-* 的权限，二选一：
+# 1) ddcutil 访问 /dev/i2c-* 的权限：
 #      sudo usermod -aG i2c "$USER"        # 然后重新登录
-#      或给 ddcutil 配免密 sudo（scripts/brightness 会用 `sudo -n ddcutil`）
-#    两者都没有时，亮度会静默回退到 brightnessctl / xbacklight，外接屏就不受控。
+#    本项目不借 sudo 调亮度：没有 i2c 组权限时外接屏一律不可调，其余功能照常。
+#    没有这个权限时，亮度回退到 brightnessctl / xbacklight，外接屏就不受控。
 # 2) systemd user 环境要有 DISPLAY / XAUTHORITY（否则 session / 屏保 / sxhkd / 壁纸轮换 全部空转）：
 #      在会话启动脚本里 `systemctl --user import-environment DISPLAY XAUTHORITY`
 #    `omakase doctor` 会检查这一项。
