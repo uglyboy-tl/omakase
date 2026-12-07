@@ -334,6 +334,41 @@ doctor() {
     done < "$OMAKASE_CONF_LOCAL"
   fi
 
+  # 值校验：类型/范围写错时渲染或运行时才出怪结果，这里提前说一声
+  local vk vv
+  for vk in font_size corner_radius volume_step brightness_step \
+    screensaver_idle_seconds screensaver_slide_seconds dpms_off_minutes \
+    osd_timeout_ms bluetooth_scan_seconds session_watch_grace_minutes \
+    brightness_cache_seconds capture_rate capture_rate_native; do
+    vv="$(omakase_conf "$vk" "")"
+    [ -n "$vv" ] || continue
+    case "$vv" in
+      *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$vk" "$vv" ;;
+    esac
+  done
+  for vk in osd x_screensaver; do
+    vv="$(omakase_conf "$vk" "")"
+    if [ -z "$vv" ]; then
+      printf '  ✗ %s 被置空（删掉这一行用默认值）\n' "$vk"
+      continue
+    fi
+    case "$vk:$vv" in
+      osd:dunst | osd:notify-send | osd:none) ;;
+      osd:*) printf '  ✗ osd 只能是 dunst / notify-send / none：%s\n' "$vv" ;;
+      x_screensaver:off | x_screensaver:leave) ;;
+      x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$vv" ;;
+    esac
+  done
+  for vk in capture_mode capture_mode_native; do
+    vv="$(omakase_conf "$vk" "")"
+    [ -n "$vv" ] || continue
+    local w="${vv%%x*}" h="${vv##*x}" bad=0
+    case "$vv" in *x*x*) bad=1 ;; esac   # 多于一个 x
+    case "$w" in '' | *[!0-9]* | 0*) bad=1 ;; esac
+    case "$h" in '' | *[!0-9]* | 0*) bad=1 ;; esac
+    [ "$bad" = 0 ] || printf '  ✗ %s 应形如 2560x1440：%s\n' "$vk" "$vv"
+  done
+
   local key value mark
   while IFS= read -r key; do
     [ -n "$key" ] || continue
@@ -396,6 +431,22 @@ doctor() {
 
   local -a names=()
   mapfile -t names < <(theme_names)
+  printf '\n生成物\n'
+  local sig_file="$state_home/omakase/render.sig" cur_sig=""
+  cur_sig="$(render_signature || true)"
+  if [ -z "$cur_sig" ]; then
+    printf '  ✗ 算不出渲染签名（模板目录缺失？检查 %s）\n' "$OMAKASE_THEMES_DIR/templates"
+  elif [ -f "$sig_file" ]; then
+    if [ "$(cat "$sig_file" 2>/dev/null)" = "$cur_sig" ]; then
+      printf '  ✓ 生成物与当前模板一致\n'
+    else
+      printf '  ✗ 生成物来自旧模板/旧版本，跑一次 `omakase theme %s` 刷新\n' \
+        "$(cat "$state_home/omakase/theme/current" 2>/dev/null || printf '<当前主题>')"
+    fi
+  else
+    printf '  - 还没有渲染记录（跑一次 `omakase theme <主题>` 会留下）\n'
+  fi
+
   printf '\n主题（%s 个）\n' "${#names[@]}"
   local n
   for n in "${names[@]}"; do printf '  %s\n' "$n"; done

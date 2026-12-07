@@ -6,6 +6,9 @@ _RENDER_LOADED=1
 
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.sh"
 
+# 与其它 lib 一致：单独 source 本文件时也要有状态目录
+: "${XDG_STATE_HOME:=${OMAKASE_STATE_HOME:-$HOME/.local/state}}"
+
 # 颜色派生规则：colors.toml 只声明上游真实色值，UI 专用色（暗底、次要文字、accent）在此算。
 # 语法 "<键>=<表达式>"，表达式三选一：
 #   @<键> | scale:<键>:<百分比> | mix:<键A>:<键B>:<百分比>（百分比指 B 的权重）
@@ -219,6 +222,31 @@ render_targets() {
   done < "$RENDER_CONF_FILE"
 }
 
+# 渲染签名：版本号 + 渲染声明 + 全部模板的校验和。
+# 记在状态目录里，用于判断「磁盘上这批生成物是不是当前模板渲染的」——
+# 模板改过而生成物没重渲染时，doctor 会指出来。
+render_signature() {
+  local tpl="${TEMPLATES_DIR:-$OMAKASE_THEMES_DIR/templates}"
+  local colors="${COLORS_DIR:-$OMAKASE_THEMES_DIR/colors}"
+  local had_nullglob=0
+  shopt -q nullglob && had_nullglob=1
+  shopt -s nullglob
+  local -a tpls=("$tpl"/*.tpl) palettes=("$colors"/*/colors.toml)
+  [ "$had_nullglob" = 1 ] || shopt -u nullglob
+
+  # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
+  [ "${#tpls[@]}" -gt 0 ] || return 1
+
+  {
+    cat "$OMAKASE_HOME/VERSION" 2>/dev/null
+    cat "$RENDER_CONF_FILE" 2>/dev/null
+    # 派生规则就写在 render.sh 里，改规则等于改产物
+    cat "$OMAKASE_HOME/lib/render.sh" 2>/dev/null
+    cat "${tpls[@]}"
+    cat "${palettes[@]}" 2>/dev/null
+  } | cksum | cut -d' ' -f1
+}
+
 # 输出路径：`data:` 前缀相对 XDG_DATA_HOME，其余相对 XDG_CONFIG_HOME
 # 两者都优先认 OMAKASE_* 覆盖，否则沙盒测试会写到真实家目录
 render_dest() {
@@ -265,6 +293,13 @@ render_theme() { # <主题名>：先全部渲染到暂存目录，全部成功�
     }
   done
   rm -rf "$stage"
+
+  local sig_dir="$XDG_STATE_HOME/omakase" sig
+  if sig="$(render_signature)" && [ -n "$sig" ] && mkdir -p "$sig_dir" 2>/dev/null; then
+    printf '%s\n' "$sig" > "$sig_dir/render.sig.tmp" 2>/dev/null &&
+      mv -f "$sig_dir/render.sig.tmp" "$sig_dir/render.sig" 2>/dev/null
+  fi
+  return 0
 }
 
 # 按 render.conf 的重载命令刷新已运行的应用（OMAKASE_DRY_RUN=1 时跳过）
