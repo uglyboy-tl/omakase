@@ -27,8 +27,9 @@ echo "全部主题 x 全部模板都能渲染"
 broken=0
 for theme_dir in "$COLORS_DIR"/*/; do
   theme="$(basename "$theme_dir")"
-  for tpl in "$TEMPLATES_DIR"/*.tpl; do
-    out="$TEST_BASE/out/$theme-$(basename "$tpl")"
+  for tpl in "$TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*/*.tpl; do
+    [ -f "$tpl" ] || continue
+    out="$TEST_BASE/out/$theme-$(printf '%s' "${tpl#$TEMPLATES_DIR/}" | tr '/' '-')"
     if ! render "$theme_dir/colors.toml" "$tpl" "$out" >/dev/null 2>&1; then
       bad "渲染失败：$theme / $(basename "$tpl")"
       broken=1
@@ -46,9 +47,17 @@ echo "字体与圆角来自配置"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
 printf 'font_family=TestFont\nfont_size=14\ncorner_radius=7\n' > "$OMAKASE_CONF_LOCAL"
 _config_load
-render "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi-settings.rasi.tpl" "$TEST_BASE/s.rasi" >/dev/null 2>&1
+render "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/settings.rasi.tpl" "$TEST_BASE/s.rasi" >/dev/null 2>&1
 rasi="$(cat "$TEST_BASE/s.rasi")"
 has "字体按配置渲染" "$rasi" "font: \"TestFont 12\""
 has "圆角按配置渲染" "$rasi" "border-radius: 7px"
+
+echo "polybar 的三个模块是静态定义（使用者 include-file 直接引用）"
+mods="$(cat "$OMAKASE_HOME/share/polybar/modules.ini")"
+has "定义 launcher" "$mods" "[module/launcher]"
+has "定义 powermenu" "$mods" "[module/powermenu]"
+has "定义 date" "$mods" "[module/date]"
+has "点击动作走 omakase popup" "$mods" "omakase popup powermenu"
+has "颜色用 polybar 变量而非写死" "$mods" '${colors.magenta}'
 
 finish

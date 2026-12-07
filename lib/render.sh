@@ -111,6 +111,18 @@ render_build_sed_script() {
     [ -n "$cval" ] && colors_values["$ckey"]="$cval"
   done
 
+  # 图标字体：回退链的第一项（一般是 Nerd Font）。
+  # 界面字体往往不包含 Nerd Font 的私有区码位（Maple Mono Normal CN 就不包含），
+  # 用它画图标会得到空白，所以图标单独取一个字体。
+  local icon_font="" fam_font
+  read -r icon_font < <(omakase_conf_list font_fallback) || true
+  fam_font="${colors_values[font_family]:-}"
+  colors_values["font_icon"]="${icon_font:-$fam_font}"
+  if [ -z "${colors_values[font_icon]}" ]; then
+    printf '错误: font_family 与 font_fallback 都为空，无法确定字体\n' >&2
+    return 1
+  fi
+
   for key in "${!colors_values[@]}"; do
     value="${colors_values[$key]}"
     _render_escape_var esc "$value"
@@ -159,7 +171,10 @@ render() {
   fi
 
   local sed_script
-  sed_script="$(render_build_sed_script "$colors_file")"
+  # 失败原因由 render_build_sed_script 自己报（字体为空、配置有问题各说各的），这里不重复
+  if ! sed_script="$(render_build_sed_script "$colors_file")"; then
+    return 1
+  fi
   if [ -z "$sed_script" ]; then
     echo "错误: colors.toml 中没有找到颜色定义" >&2
     return 1
@@ -222,7 +237,7 @@ render_targets() {
   done < "$RENDER_CONF_FILE"
 }
 
-# 渲染签名：版本号 + 渲染声明 + 全部模板的校验和。
+# 渲染签名：版本号 + 渲染声明 + 全部模板（含 templates/<应用>/ 子目录）的校验和。
 # 记在状态目录里，用于判断「磁盘上这批生成物是不是当前模板渲染的」——
 # 模板改过而生成物没重渲染时，doctor 会指出来。
 render_signature() {
@@ -231,7 +246,8 @@ render_signature() {
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
-  local -a tpls=("$tpl"/*.tpl) palettes=("$colors"/*/colors.toml)
+  # 只扫模板目录的一层子目录（templates/rofi/*.tpl）；更深的层级不计入签名
+  local -a tpls=("$tpl"/*.tpl "$tpl"/*/*.tpl) palettes=("$colors"/*/colors.toml)
   [ "$had_nullglob" = 1 ] || shopt -u nullglob
 
   # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
