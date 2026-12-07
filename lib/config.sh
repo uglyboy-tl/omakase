@@ -46,11 +46,16 @@ omakase_conf() { # <key> [默认值]
   _expand_home "$value"
 }
 
-omakase_conf_list() { # <key>：逗号分隔 → 一行一项
-  local value
+omakase_conf_list() { # <key>：逗号分隔 → 一行一项（两端空白去掉，允许 `a, b` 这种写法）
+  local value item
   value="$(omakase_conf "$1")"
   [ -n "$value" ] || return 0
-  printf '%s\n' "${value//,/$'\n'}"
+  # 用 read 逐项读，不用 `for item in $value`：后者会做路径展开（值里的 * 会变文件名）
+  while IFS= read -r item; do
+    item="${item#"${item%%[![:space:]]*}"}"
+    item="${item%"${item##*[![:space:]]}"}"
+    [ -n "$item" ] && printf '%s\n' "$item"
+  done <<< "${value//,/$'\n'}"
 }
 
 omakase_conf_keys() { # 默认配置里声明的 key（一行一个）

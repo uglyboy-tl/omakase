@@ -34,6 +34,17 @@ keys="$(omakase_conf_keys)"
 has "keys 含 dpms_off_minutes" "$keys" "dpms_off_minutes"
 has "keys 含 x_screensaver" "$keys" "x_screensaver"
 
+echo "列表解析不展开 glob、且去掉两端空白"
+printf 'font_fallback=*.conf, Maple*\n' > "$OMAKASE_CONF_LOCAL"
+_config_load
+list="$(omakase_conf_list font_fallback)"
+has "glob 字符原样保留" "$list" "*.conf"
+has "第二项去掉了前导空格" "$list" "Maple*"
+lacks "没有展开成文件名" "$list" "colors.toml"
+printf 'powermenu_advanced=lock, logout, back\n' > "$OMAKASE_CONF_LOCAL"
+_config_load
+eq "空格分隔的三项都认" "3" "$(omakase_conf_list powermenu_advanced | wc -l)"
+
 echo "空值语义"
 printf 'wallpaper_dir=\n' > "$OMAKASE_CONF_LOCAL"
 _config_load
