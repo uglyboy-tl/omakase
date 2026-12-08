@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# screenshot - 截图：保存（目录见配置 screenshot_dir）+ 复制到剪贴板 + 通知
+# screenshot - 截图插件：保存（目录见配置 screenshot_dir）+ 复制到剪贴板 + 通知
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
 # 不强制 gui：有 DISPLAY 时自动走 rofi/notify-send，纯 tty 下提示才会打到终端
 ui_boot "$@"
 

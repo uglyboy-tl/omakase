@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""calendar-view.py - 月历弹出（polybar 的 date 模块点击时调用），Esc 关闭。
+"""calendar_view.py - 月历插件：月历弹出（状态栏 date 模块点击时调用），Esc 关闭。
 
 文件名不能叫 calendar.py：脚本所在目录会进 sys.path[0]，会遮住标准库的 calendar。
 
-主题由 `omakase theme` 渲染到 ~/.config/rofi/omakase-calendar.rasi。
+主题由 `omakase theme` 渲染到 ~/.config/rofi/plugins/calendar/calendar.rasi。
 """
 
 import calendar
@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-THEME = os.path.join(CONFIG_HOME, "rofi", "omakase-calendar.rasi")
+THEME = os.path.join(CONFIG_HOME, "rofi", "plugins", "calendar", "calendar.rasi")
 
 WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 OUT_MARK = "·"

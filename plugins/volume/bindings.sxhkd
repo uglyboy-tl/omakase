@@ -1,0 +1,3 @@
+# omakase 插件 volume：音量 -/+ 与静音（指示条由 omakase osd 负责）
+XF86Audio{RaiseVolume,LowerVolume,Mute}
+	omakase plugin run volume {up,down,mute}

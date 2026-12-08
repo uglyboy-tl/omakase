@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# powermenu.sh - 电源菜单（关机 / 重启 / 高级 → 锁定 / 注销 / 重启到 Windows / BIOS）
+# powermenu - 电源菜单插件（关机 / 重启 / 高级 → 锁定 / 注销 / 重启到 Windows / BIOS）
 #
 # 走 systemd + polkit，不用 sudo：本项目所有动作都在使用者权限内完成。
 # 「锁定」= 拉起本项目自己的屏保（遮屏，不含认证，有输入即退出）。
 # 「重启到 Windows / BIOS」只在使用者自己有 reboot2win / reboot2bios 时出现。
 #
-# 用法: powermenu.sh [-a] [-c]
+# 用法: powermenu [-a] [-c]
 #   -a  直接打开高级菜单
 #   -c  关机/重启/注销前再确认一次
 #
-# 高级菜单的内容由配置项 powermenu_advanced 决定（见 share/defaults/default.conf），
+# 高级菜单的内容由配置项 powermenu_advanced 决定（默认值见本插件目录的 defaults.conf），
 # 所以不需要的动作直接从那行里删掉即可。
 
 set -euo pipefail
@@ -48,6 +48,12 @@ if ! command -v rofi >/dev/null 2>&1; then
 	exit 1
 fi
 
+THEME="$(rofi_plugin_theme powermenu)"
+if [ ! -f "$THEME" ]; then
+	notify_error "powermenu 主题缺失：$THEME（跑一次 omakase theme）"
+	exit 1
+fi
+
 # rofi 的 -format i 给出被选中项的下标，靠它把「显示文字」和「动作」解耦，
 # 不用解析图标字符，也不会因为标签里带空格而错位。
 # 主题里的 window 宽度是按 3 个图标调的，项数不同会溢出（图标被截成省略号），
@@ -57,7 +63,7 @@ _pick() { # <提示> <行...>  → 打印下标
 	shift
 	width=$(($# * 112 + 40))
 	printf '%s\n' "$@" |
-		rofi -dmenu -theme omakase-powermenu -theme-str "window { width: ${width}px; }" \
+		rofi -dmenu -theme "$THEME" -theme-str "window { width: ${width}px; }" \
 			-format i -p "$prompt" -selected-row 0
 }
 
@@ -69,7 +75,7 @@ _valid_index() { # <下标> <元素个数>
 
 _confirm() { # <提示> → 0 = 确认
 	local answer
-	answer="$(printf '否\n是\n' | rofi -dmenu -theme omakase-powermenu -p "$1")" || return 1
+	answer="$(printf '否\n是\n' | rofi -dmenu -theme "$THEME" -p "$1")" || return 1
 	[ "$answer" = "是" ]
 }
 

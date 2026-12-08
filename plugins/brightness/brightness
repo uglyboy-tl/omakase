@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# 亮度控制 + 指示条；后端自适应：ddcutil（外接屏）→ brightnessctl / xbacklight（内置屏）
+# brightness - 亮度插件：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
 #
-# 用法: brightness up|down|get
+#   不带参数 / up|down   调一格并显示指示条
+#   get                  打印当前百分比（脚本内部用）
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
 
 VCP=10      # MCCS 亮度代码
 STEP="$(omakase_conf brightness_step 5)"
@@ -116,9 +117,11 @@ step_percent() {
 	case "$BACKEND" in
 		ddcutil)
 			# DDC/I2C 单次往返 ~300ms，丢后台串行执行；flock 防止连按并发访问
+			# 不加 --noverify：ddcutil 2.x 默认自带了 verify，再传它就报
+			# “Both --verify and --noverify specified” 并拒绝执行
 			(
 				flock -x 9
-				_ddc --noverify setvcp "$VCP" "$sign" "$STEP"
+				_ddc setvcp "$VCP" "$sign" "$STEP"
 			) 9>"$LOCK" >/dev/null 2>&1 &
 			;;
 		brightnessctl)

@@ -5,6 +5,8 @@
 _RENDER_LOADED=1
 
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.sh"
+# 插件发现（plugin_ids / plugin_dir）只此一份；渲染声明与签名都靠它
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/plugins.sh"
 
 # 与其它 lib 一致：单独 source 本文件时也要有状态目录
 : "${XDG_STATE_HOME:=${OMAKASE_STATE_HOME:-$HOME/.local/state}}"
@@ -221,6 +223,24 @@ COLORS_DIR="$OMAKASE_THEMES_DIR/colors"
 TEMPLATES_DIR="$OMAKASE_THEMES_DIR/templates"
 RENDER_CONF_FILE="${RENDER_CONF_FILE:-$OMAKASE_THEMES_DIR/render.conf}"
 
+# 模板路径：先找 share/themes/templates/，找不到再按 $OMAKASE_HOME/share/ 解析。
+# 插件专属模板放在插件目录里（plugins/<id>/*.tpl），不塞进公共模板目录，
+# 插件的 render.conf 里写相对插件目录的文件名即可。
+render_template_path() {
+  local tmpl="$1"
+  [ -n "$tmpl" ] || return 1
+  if [ -n "$tmpl" ] && [ "${tmpl#/}" != "$tmpl" ] && [ -f "$tmpl" ]; then
+    # 插件声明的模板：render_targets 已补成绝对路径（相对名不认，避免命中当前目录的同名文件）
+    printf '%s' "$tmpl"
+  elif [ -f "$TEMPLATES_DIR/$tmpl" ]; then
+    printf '%s' "$TEMPLATES_DIR/$tmpl"
+  elif [ -n "${OMAKASE_HOME:-}" ] && [ -f "$OMAKASE_HOME/share/$tmpl" ]; then
+    printf '%s' "$OMAKASE_HOME/share/$tmpl"
+  else
+    return 1
+  fi
+}
+
 # 已安装主题名（一行一个）
 theme_names() {
   [ -d "$COLORS_DIR" ] || return 0
@@ -235,6 +255,20 @@ render_targets() {
     case "$app" in '' | '#'*) continue ;; esac
     printf '%s|%s|%s|%s|%s\n' "$app" "$tmpl" "$out" "$reload" "$flags"
   done < "$RENDER_CONF_FILE"
+
+  # 插件自带的产物声明：模板列写相对插件目录的文件名，这里补成绝对路径。
+  # 与 bar/键位一致：第一方常驻，第三方要已启用，否则拿掉插件后旧产物还会被重建
+  local dir id
+  while IFS= read -r id; do
+    if ! plugin_first_party "$id" && ! plugin_enabled "$id"; then continue; fi
+    dir="$(plugin_dir "$id")" || continue
+    [ -f "$dir/render.conf" ] || continue
+    while IFS='|' read -r app tmpl out reload flags; do
+      case "$app" in '' | '#'*) continue ;; esac
+      [ -n "$tmpl" ] || continue
+      printf '%s|%s|%s|%s|%s\n' "$app" "$dir/$tmpl" "$out" "$reload" "$flags"
+    done < "$dir/render.conf"
+  done < <(plugin_ids)
 }
 
 # 渲染签名：版本号 + 渲染声明 + 全部模板（含 templates/<应用>/ 子目录）的校验和。
@@ -246,8 +280,14 @@ render_signature() {
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
-  # 只扫模板目录的一层子目录（templates/rofi/*.tpl）；更深的层级不计入签名
+  # 只扫模板目录的一层子目录（templates/rofi/*.tpl）与插件目录里的模板；更深的层级不计入签名
   local -a tpls=("$tpl"/*.tpl "$tpl"/*/*.tpl) palettes=("$colors"/*/colors.toml)
+  if [ -n "${OMAKASE_HOME:-}" ]; then
+    tpls+=("$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf)
+  fi
+  # 用户自己的插件（~/.config/omakase/plugins/<id>/）同样影响产物
+  tpls+=("${XDG_CONFIG_HOME:-$HOME/.config}"/omakase/plugins/*/*.tpl)
+  tpls+=("${XDG_CONFIG_HOME:-$HOME/.config}"/omakase/plugins/*/render.conf)
   [ "$had_nullglob" = 1 ] || shopt -u nullglob
 
   # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
@@ -283,7 +323,13 @@ render_theme() { # <主题名>：先全部渲染到暂存目录，全部成功�
     [[ ",$flags," == *",always,"* ]] || command -v "$app" >/dev/null 2>&1 || continue
     dest="$(render_dest "$out")"
     tmp="$stage/$(printf '%s' "$dest" | tr '/' '_')"
-    if ! render "$COLORS_DIR/$theme/colors.toml" "$TEMPLATES_DIR/$tmpl" "$tmp"; then
+    local tpl_path
+    if ! tpl_path="$(render_template_path "$tmpl")"; then
+      printf '模板不存在：%s\n' "$tmpl" >&2
+      rm -rf "$stage"
+      return 1
+    fi
+    if ! render "$COLORS_DIR/$theme/colors.toml" "$tpl_path" "$tmp"; then
       rm -rf "$stage"
       return 1
     fi

@@ -1,0 +1,3 @@
+# omakase 插件 bluetooth：蓝牙菜单
+super + b
+	omakase plugin run bluetooth

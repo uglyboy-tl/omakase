@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# bluetooth - 蓝牙菜单：适配器开关、扫描、设备连接/配对/信任
+# bluetooth - 蓝牙插件：适配器开关、扫描、设备连接/配对/信任
 #
-#   bluetooth            交互菜单
-#   bluetooth --status   单行状态，给状态栏用
+#   不带参数      交互菜单（rofi）
+#   --status      单行图标，给 polybar 模块用
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
 source "$OMAKASE_HOME/lib/menu.sh"
 
 DIVIDER="────────────"

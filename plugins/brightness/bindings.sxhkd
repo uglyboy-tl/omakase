@@ -1,0 +1,3 @@
+# omakase 插件 brightness：亮度 -/+（指示条由 omakase osd 负责）
+XF86MonBrightness{Up,Down}
+	omakase plugin run brightness {up,down}

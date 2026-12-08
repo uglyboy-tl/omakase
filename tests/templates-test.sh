@@ -27,7 +27,7 @@ echo "全部主题 x 全部模板都能渲染"
 broken=0
 for theme_dir in "$COLORS_DIR"/*/; do
   theme="$(basename "$theme_dir")"
-  for tpl in "$TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*/*.tpl; do
+  for tpl in "$TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*/*.tpl "$OMAKASE_HOME"/plugins/*/*.tpl; do
     [ -f "$tpl" ] || continue
     out="$TEST_BASE/out/$theme-$(printf '%s' "${tpl#$TEMPLATES_DIR/}" | tr '/' '-')"
     if ! render "$theme_dir/colors.toml" "$tpl" "$out" >/dev/null 2>&1; then
@@ -52,12 +52,24 @@ rasi="$(cat "$TEST_BASE/s.rasi")"
 has "字体按配置渲染" "$rasi" "font: \"TestFont 12\""
 has "圆角按配置渲染" "$rasi" "border-radius: 7px"
 
-echo "polybar 的三个模块是静态定义（使用者 include-file 直接引用）"
-mods="$(cat "$OMAKASE_HOME/share/polybar/modules.ini")"
-has "定义 launcher" "$mods" "[module/launcher]"
-has "定义 powermenu" "$mods" "[module/powermenu]"
-has "定义 date" "$mods" "[module/date]"
-has "点击动作走 omakase popup" "$mods" "omakase popup powermenu"
-has "颜色用 polybar 变量而非写死" "$mods" '${colors.magenta}'
+echo "插件的渲染声明从各自目录合并进来"
+targets="$(render_targets)"
+has "launcher 声明可用" "$targets" "plugins/launcher/launcher.rasi.tpl"
+has "powermenu 声明可用" "$targets" "plugins/powermenu/powermenu.rasi.tpl"
+has "calendar 声明可用" "$targets" "plugins/calendar/calendar.rasi.tpl"
+lacks "中心声明里不再罗列插件产物" "$(cat "$RENDER_CONF_FILE")" "plugins/launcher/launcher.rasi.tpl"
+
+echo "polybar 模块定义在各插件目录，插件清单统一引用"
+first="$(cat "$OMAKASE_HOME/plugins/polybar.ini")"
+has "引用第三方生成物" "$first" "omakase/polybar/plugins.ini"
+has "清单含启动器" "$first" "plugins/launcher/polybar.ini"
+has "清单含电源菜单" "$first" "plugins/powermenu/polybar.ini"
+has "清单含日期" "$first" "plugins/calendar/polybar.ini"
+pm="$(cat "$OMAKASE_HOME/plugins/powermenu/polybar.ini")"
+has "定义 powermenu 模块" "$pm" "[module/powermenu]"
+has "点击动作走 plugin run" "$pm" "omakase plugin run powermenu"
+date_mod="$(cat "$OMAKASE_HOME/plugins/calendar/polybar.ini")"
+has "定义 date 模块" "$date_mod" "[module/date]"
+has "颜色用 polybar 变量而非写死" "$date_mod" '${colors.magenta}'
 
 finish

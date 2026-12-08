@@ -1,14 +1,15 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# volume - 音量插件：后端自适应（wpctl → pactl → amixer）+ 指示条
+#
+#   up | down | mute   调一格 / 切换静音，随后用 osd() 显示当前值
+#
+# 原作者：Patrick Wicki <patrick.wicki96 at gmail dot com>
 
-# Author: Patrick Wicki <patrick.wicki96 at gmail dot com>
-# 音量调整 + dunst 指示条；后端自适应：wpctl → pactl → amixer
+set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
 
-usage="Usage: $(basename "$0") {volume|vol|v} {up|u|inc|i|down|dec|d|mute|m}
-
-示例: $(basename "$0") v up
-亮度：omakase osd brightness up"
+usage="用法: omakase plugin run volume {up|down|mute}"
 
 ACTION_INCREASE=1
 ACTION_DECREASE=2
@@ -19,15 +20,7 @@ ICON_MUTE=󰝟
 
 action=
 
-case "$1" in
-	v*) ;;
-	*)
-		echo "$usage"
-		exit 1
-		;;
-esac
-
-case "$2" in
+case "${1:-}" in
 	up | u | inc | i) action=$ACTION_INCREASE ;;
 	down | dec | d) action=$ACTION_DECREASE ;;
 	mute | m) action=$ACTION_MUTE ;;
@@ -38,7 +31,7 @@ case "$2" in
 esac
 
 # 连按时避免多个实例交叉执行，否则指示条会来回跳
-LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/omakase-barify-$(id -u).lock"
+LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/omakase-volume-$(id -u).lock"
 TIMEOUT=0.1
 touch "$LOCKFILE"
 exec {FD}<>"$LOCKFILE"
