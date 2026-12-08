@@ -63,12 +63,12 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | 换主题（含选择界面） | `omakase theme` |
 | 看有哪些快捷键（选中即执行） | `Super + k` |
 | 蓝牙菜单 | `Super + b` |
-| 应用启动器（状态栏左端） | 点击左端图标 / `scripts/menus/launcher.sh` |
-| 电源菜单（状态栏右端） | 点击电源图标 / `scripts/menus/powermenu.sh`（`-c` 危险动作前确认，`-a` 直接开高级项） |
-| 状态栏三模块 | 模块定义在 `share/polybar/modules.ini`；在自己的 polybar 配置里一行 `include-file` 指向它即可（不需要跑 setup）。点击命令走 `omakase popup {launcher\|powermenu\|calendar}` |
+| 应用启动器（状态栏左端） | 点击左端图标 / `omakase plugin run launcher` |
+| 电源菜单（状态栏右端） | 点击电源图标 / `omakase plugin run powermenu`（`-c` 危险动作前确认，`-a` 直接开高级项） |
+| 状态栏模块 | 定义在各插件目录（第一方清单在 `plugins/polybar.ini`）；在自己的 polybar 配置里一行 `include-file` 指向 `plugins/polybar.ini` 即可（不需要跑 setup）。点击命令走 `omakase plugin run <id>` |
 | 高级电源项 | 状态栏电源菜单里的 `󰐦`：内容与顺序由 `powermenu_advanced` 决定（默认 锁定 / 注销 / 返回）。其中「锁定」= 立即拉起屏保（`omakase lock`） |
-| 月历（点击状态栏时间） | `scripts/menus/calendar-view.py`，方向键翻月、`Ctrl+t` 回到本月 |
-| 截图 | `Print`（区域）/ `Shift + Print`（全屏）/ 加 `Ctrl` 为仅复制 |
+| 月历（点击状态栏时间） | `omakase plugin run calendar`（实现见 `plugins/calendar/`），方向键翻月、`Ctrl+t` 回到本月 |
+| 截图 | `Print`（区域）/ `Shift + Print`（全屏）/ 加 `Ctrl` 为仅复制；由 `screenshot` 插件提供 |
 | 音量 / 亮度 | `XF86Audio*` / `XF86MonBrightness*` |
 
 第一次换完主题后，如果某个应用颜色没变，看 `omakase doctor` 的「生成物接线」：
@@ -107,29 +107,29 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 `omakase theme <当前主题>`；**运行时类**（屏保、亮度、音量、OSD、蓝牙、DPMS）下一次调用
 或下一次 unit 启动时生效，改完可以 `systemctl --user restart idle-screensaver` 之类主动刷一次。
 
-| 键 | 默认 | 作用 |
-|---|---|---|
-| `wallpaper_dir` | 空 | 壁纸图源目录；空 = 仓库内的 `share/dynamic-wallpaper/images` |
-| `wallpaper_command` | 空 | 壁纸命令；空 = 仓库内的 `bin/dwall` |
-| `screenshot_dir` | 空 | 截图保存目录；空 = `$XDG_PICTURES_DIR/Screenshots` |
-| `screensaver_dir` | 空 | 屏保图源；空 = 同 `wallpaper_dir` |
-| `screensaver_idle_seconds` | 300 | 空闲多少秒后出屏保 |
-| `screensaver_slide_seconds` | 10 | 屏保单张停留秒数 |
-| `dpms_off_minutes` | 30 | 熄屏时间；0 = 不改 DPMS |
-| `x_screensaver` | off | `off` = 关掉 X 自带屏保；`leave` = 不碰用户的设置 |
-| `session_watch_grace_minutes` | 5 | 会话断开后等多久认定「已注销」 |
-| `volume_step` | 5 | 音量步进（百分比） |
-| `brightness_step` | 5 | 亮度步进（百分比） |
-| `brightness_cache_seconds` | 30 | DDC/CI 亮度缓存保鲜秒数；0 = 每次读硬件 |
-| `ddc_display` | 空 | 多显示器时指定 ddcutil 的显示器编号 |
-| `powermenu_advanced` | `lock,logout,back` | 电源菜单「高级」里有哪几项，按顺序：`lock` `logout` `suspend` `win` `bios` `back`；`win`/`bios` 需要你自己装好 `reboot2win`/`reboot2bios` |
-| `osd` | dunst | 指示条后端：`dunst` / `notify-send` / `none` |
-| `osd_timeout_ms` | 1500 | 指示条停留毫秒 |
-| `bluetooth_scan_seconds` | 10 | 蓝牙菜单里「扫描」持续秒数 |
-| `terminal` | ghostty | 终端偏好；`doctor` 会探测实际可用的那个 |
-| `corner_radius` | 10 | 圆角半径（rofi 主题渲染用，需与 picom 一致） |
-| `font_family` | monospace | 界面字体（rofi 主题渲染用） |
-| `font_size` | 11 | 界面字号 |
+| 键 | 默认 | 作用 | 声明方 |
+|---|---|---|---|
+| `wallpaper_dir` | 空 | 壁纸图源目录；空 = 仓库内的 `share/dynamic-wallpaper/images` | 系统 |
+| `wallpaper_command` | 空 | 壁纸命令；空 = 仓库内的 `bin/dwall` | 系统 |
+| `screensaver_dir` | 空 | 屏保图源；空 = 同 `wallpaper_dir` | 系统 |
+| `screensaver_idle_seconds` | 300 | 空闲多少秒后出屏保 | 系统 |
+| `screensaver_slide_seconds` | 10 | 屏保单张停留秒数 | 系统 |
+| `dpms_off_minutes` | 30 | 熄屏时间；0 = 不改 DPMS | 系统 |
+| `x_screensaver` | off | `off` = 关掉 X 自带屏保；`leave` = 不碰用户的设置 | 系统 |
+| `session_watch_grace_minutes` | 5 | 会话断开后等多久认定「已注销」 | 系统 |
+| `osd` | dunst | 指示条后端：`dunst` / `notify-send` / `none` | 系统 |
+| `osd_timeout_ms` | 1500 | 指示条停留毫秒 | 系统 |
+| `terminal` | ghostty | 终端偏好；`doctor` 会探测实际可用的那个 | 系统 |
+| `corner_radius` | 10 | 圆角半径（rofi 主题渲染用，需与 picom 一致） | 系统 |
+| `font_family` | monospace | 界面字体（rofi 主题渲染用） | 系统 |
+| `font_size` | 11 | 界面字号 | 系统 |
+| `screenshot_dir` | 空 | 截图保存目录；空 = `$XDG_PICTURES_DIR/Screenshots` | screenshot 插件 |
+| `volume_step` | 5 | 音量步进（百分比） | volume 插件 |
+| `brightness_step` | 5 | 亮度步进（百分比） | brightness 插件 |
+| `brightness_cache_seconds` | 30 | DDC/CI 亮度缓存保鲜秒数；0 = 每次读硬件 | brightness 插件 |
+| `ddc_display` | 空 | 多显示器时指定 ddcutil 的显示器编号 | brightness 插件 |
+| `powermenu_advanced` | `lock,logout,back` | 电源菜单「高级」里有哪几项，按顺序：`lock` `logout` `suspend` `win` `bios` `back`；`win`/`bios` 需要你自己装好 `reboot2win`/`reboot2bios` | powermenu 插件 |
+| `bluetooth_scan_seconds` | 10 | 蓝牙菜单里「扫描」持续秒数 | bluetooth 插件 |
 | `font_fallback` | 见文件 | 字体回退链，逗号分隔；只用本机已安装的 |
 | `capture_output` | 空 | 主题预览截图用的 xrandr 输出名；空则拒绝截图 |
 | `capture_mode` | 2560x1440 | 截图用分辨率 |

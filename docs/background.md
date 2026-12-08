@@ -31,8 +31,8 @@ Xorg 上长期缺少一套「开箱可用、又能统一管理」的系统级工
 
 - 不接管窗口管理：窗口规则、桌面数量、窗口管理器的键位仍归使用者。
 - 不提供状态栏本身的布局：polybar 属于核心依赖，本项目提供它要读的颜色，
-  以及开始菜单 / 电源 / 日期三个模块的完整定义（`scripts/menus/launcher.sh`、`powermenu.sh`、
-  `calendar-view.py`，以及 `share/polybar/modules.ini`），
+  以及开始菜单 / 电源 / 日期三个模块的完整定义（`plugins/{launcher,powermenu}/{launcher,powermenu}`、
+  `plugins/calendar/calendar_view.py`，以及 `plugins/polybar.ini` 汇总的模块清单），
   使用者只需在自己的 polybar 配置里 `include-file` 引入；栏位怎么排、放哪些模块仍归使用者。
 - 不安装、不升级、不卸载任何软件。
 - 不写系统级路径，不需要 root；所有改动都在使用者自己的用户目录内。

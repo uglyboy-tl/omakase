@@ -25,7 +25,7 @@
 
 - **外接屏亮度**需要把自己加入 `i2c` 组（本项目不借 sudo）；多显示器只能通过 `ddc_display` 指定一台；缓存 30 秒内的物理按键改动不会被发现（`brightness_cache_seconds`）。
 - **音量后端**用默认 sink（`@DEFAULT_AUDIO_SINK@` / `@DEFAULT_SINK@` / `Master`），不支持指定某个 sink。
-- **首次使用有顺序依赖**：没跑过 `omakase theme` 就没有 `~/.config/rofi/colors.rasi` 与 `omakase-*.rasi`。缺主题文件时选择界面会退到 rofi/fzf 的默认外观（不会报错），但和主题不一致。
+- **首次使用有顺序依赖**：没跑过 `omakase theme` 就没有 `~/.config/rofi/colors.rasi` 与 `rofi/plugins/<id>/*.rasi`。缺主题文件时选择界面会退到 rofi/fzf 的默认外观（不会报错），但和主题不一致。
 - **主题预览图**靠 `share/themes/capture.sh` 生成，它绑定作者自己的 tmux 场景，别人贡献主题时无法自动出图。
 - **壁纸图源是 submodule**：`bin/dwall` 是上游 `dynamic-wallpaper` 的补丁版，两者约 40 行差异；上游更新需要手工对齐（子模块固定在某个 commit）。
 

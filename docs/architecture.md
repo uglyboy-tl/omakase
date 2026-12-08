@@ -5,8 +5,9 @@
 ```
 bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）
 lib/        shell 库与 python 小工具，被上面的脚本 source / 调用
+plugins/    可插拔能力：每个目录一个插件（声明 + 实现 + polybar 模块 + 键位片段 + 模板）
 settings/   设置菜单这一功能单元：入口、六个菜单项、会话初始化、开关引擎的调用方
-scripts/    桌面部件：截图、音量/亮度、蓝牙、屏保、polybar 的三个交互入口（rofi 启动器/电源/月历）
+scripts/    不属于任何插件的常驻部件：屏保（含 D-Bus 抑制服务）
 share/      只读资源：主题源与模板、sxhkd 片段、systemd 单元、默认配置、依赖清单、壁纸图源
 tests/      纯 assert 的用例（bash tests/run）与静态检查基线（tests/lint）
 ```
@@ -15,18 +16,18 @@ tests/      纯 assert 的用例（bash tests/run）与静态检查基线（test
 `list-themes` / `targets` 这类一两行的查询直接写在对应用户命令旁边；
 `sxhkd` 与 `session-watch` 本身就是常驻进程的入口。
 
-`settings/` 与 `scripts/` 的分界是「谁在调它」：`settings/` 的脚本由设置菜单或
-`omakase` 子命令调用；`scripts/` 的脚本大多由快捷键或状态栏直接调用
-（截图、音量、亮度、蓝牙、屏保，以及 polybar 的开始菜单/电源/月历）。
+`settings/` 与 `plugins/` 的分界是「谁拥有它」：`settings/` 是本项目自己的设置界面
+（主题/壁纸/字体/开关/键位/关于）；`plugins/` 是可直接拿掉的能力单元，由快捷键、状态栏
+或 `omakase plugin run <id>` 触发。
 
-polybar 的三个交互入口（launcher / powermenu / date）整块归本项目管：
+polybar 的交互入口（launcher / powermenu / date 模块）由插件提供：
 
-- **模块定义**：`share/polybar/modules.ini`（静态文件，不经 setup、不渲染——颜色引用 `${colors.*}`，
-  换肤靠 colors.ini），使用者的 `include-modules.ini` 里一行 `include-file` 直接指向它
-- **点击动作**：配置里写 `omakase popup {launcher,powermenu,calendar}`，由 `bin/omakase` 现算
-  `$OMAKASE_HOME` 后转到 `scripts/menus/`（月历是 `calendar-view.py`——不能叫 `calendar.py`，会遮住标准库）。
-  这样即使仓库不在默认位置，点击也不会失效
-- **菜单外观**：`templates/rofi/{launcher,powermenu,calendar}.rasi.tpl` → `~/.config/rofi/omakase-*.rasi`
+- **模块定义**：各插件的 `polybar.ini`，由 `plugins/polybar.ini` 汇总（静态文件，不经 setup、
+  不渲染——颜色引用 `${colors.*}`，换肤靠 colors.ini），使用者的 `include-modules.ini` 里一行
+  `include-file` 直接指向它
+- **点击动作**：`omakase plugin run <id>`；若 polybar 配置不在默认位置，动作也不会失效
+- **菜单外观**：插件的 `*.rasi.tpl` 由 `omakase theme` 渲染到
+  `~/.config/rofi/plugins/<id>/<id>.rasi`（一个插件可以有多个），插件传绝对路径给 rofi
 
 脚本本身不含任何颜色，外观都来自渲染；使用者只保留栏位排布。
 
@@ -71,7 +72,8 @@ share/themes/templates/<模板>
 目标路径（$XDG_CONFIG_HOME 或 $XDG_DATA_HOME 下）
 ```
 
-`share/themes/render.conf` 每行一条：`应用|模板|输出|重载命令|标记`。
+`share/themes/render.conf` 每行一条：`应用|模板|输出|重载命令|标记`，只放与主题相关的产物。
+插件把自己的声明放在 `plugins/<id>/render.conf`，由 `render_targets()` 合并后一起渲染。
 
 - **应用门控**：默认只有 `command -v <应用>` 成功时才渲染；标记写 `always` 则无条件渲染
   （gtk3/gtk4 这种「不需要程序存在也要铺色」的例外）。
@@ -117,6 +119,61 @@ share/defaults/default.conf    默认值（随版本库分发）
 | `$XDG_RUNTIME_DIR` 下的 `omakase-*.lock` | 一次性进程的互斥锁 |
 
 仓库目录永远只读：产物绝不写回仓库，这是所有脚本自定位根目录的前提。
+
+## 系统与插件的边界
+
+### 系统不依赖插件
+
+去掉整个 `plugins/` 目录后，主题、壁纸、字体、快捷键、屏保、会话、体检全部仍可用：
+
+| 位置 | 对插件的关系 | 没有插件时 |
+|---|---|---|
+| `bin/omakase` 分发 | 未知子命令回落到「同名插件 id」再回落到「`alias=`」 | 报「未知子命令」 |
+| `lib/render.sh` | 读 `plugins/*/render.conf` 追加渲染目标 | 只渲染主题自己的产物 |
+| `lib/doctor.sh` | 多一个「插件」段落 | 不显示该段 |
+| `settings/settings` | 追加启用了 `kinds=menu` 的插件 | 菜单少几项 |
+| `setting-keybindings.sh` | 把插件键位一并列出 | 只列框架键位 |
+| `setup` | 链接插件键位片段、生成第三方装配产物 | 跳过这两步 |
+
+原则：**系统只认机制（id / alias / kinds / render.conf）不认具体插件名**。
+
+### 插件依赖系统的通用能力
+
+| 能力 | 提供者 |
+|---|---|
+| 仓库定位、XDG 变量、日志、界面解析 | `lib/bootstrap.sh` |
+| 配置读取（含插件自己的 defaults） | `omakase_conf` / `omakase_conf_list` |
+| 选择界面（rofi 优先，fzf 兜底） | `select_ui` |
+| 菜单循环与退出传播 | `menu_loop` |
+| 指示条（音量/亮度 OSD） | `osd` |
+| 通知 | `notify` / `notify_error` |
+| 插件自己的 rasi 路径 | `rofi_plugin_theme <id>` |
+
+插件不应该依赖**具体功能**（比如「系统的音量功能」）；它依赖的是上面这些能力，以及
+自己的外部命令（`bluetoothctl`、`maim`、`ddcutil`…）。
+
+### 配置归属
+
+| 归属 | 位置 |
+|---|---|
+| 系统自己的键 | `share/defaults/default.conf` |
+| 插件自己的键 | `plugins/<id>/defaults.conf` |
+| 用户的覆盖 | `~/.config/omakase/local.conf`（唯一入口） |
+
+读取顺序：系统 defaults → 仓库插件 defaults → 用户插件 defaults → local.conf。
+加一个插件不需要改系统配置，`doctor` 会自动列出并校验（默认值是数字的键按数值校验；
+枚举/取值范围的校验由声明方负责：核心的在 doctor，插件自己的在插件里）。
+
+### 插件能力的边界
+
+- **不带 systemd unit、不装后台服务**：需要常驻的东西归系统（屏保就是系统服务）。
+- **不跨插件依赖**：插件只用系统通用能力，不用另一个插件的实现。
+- **不改使用者配置**：只往 `~/.config/omakase/` 与自己的渲染产物目录写东西。
+- **产物不落仓库**：插件目录里都是静态文件；生成物按 `rofi/plugins/<id>/` 这类路径落到 XDG 下。
+- **缺依赖就整块消失**：`requires` 不满足时插件是 `blocked`，菜单/键位不出现，命令报清楚原因。
+
+已知并接受的耦合：`powermenu` 的「锁定」调 `omakase lock`（本项目的屏保），而不是
+`loginctl lock-session`。后者的桥接会引入新的 systemd 层，按当前边界不做。
 
 ## 错误与降级
 
