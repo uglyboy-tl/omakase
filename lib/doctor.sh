@@ -13,6 +13,7 @@ source "$OMAKASE_HOME/lib/render.sh"
 source "$OMAKASE_HOME/lib/sxhkd.sh"
 source "$OMAKASE_HOME/lib/toggles.sh"
 source "$OMAKASE_HOME/lib/wallpaper.sh"
+source "$OMAKASE_HOME/lib/plugins.sh"
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -91,14 +92,14 @@ doctor_deps() {
 
 doctor_render_conf() {
   local app tmpl out _ flags dst missing=0
-  printf '\n渲染声明（share/themes/render.conf）\n'
+  printf '\n渲染声明（share/themes/render.conf + 各插件的 render.conf）\n'
   if ! render_targets >/dev/null; then
     printf '  ✗ 缺 %s\n' "$RENDER_CONF_FILE"
     return 0
   fi
   while IFS='|' read -r app tmpl out _ flags; do
     [ -n "$app" ] || continue
-    if [ ! -f "$TEMPLATES_DIR/$tmpl" ]; then
+    if ! render_template_path "$tmpl" >/dev/null; then
       printf '  ✗ %-10s 模板缺失：%s\n' "$app" "$tmpl"
       missing=$((missing + 1))
       continue
@@ -150,21 +151,12 @@ doctor_wiring() {
     printf '  ✗ rofi colors.rasi 缺失：先跑一次 `omakase theme <主题>`，否则 menu/keys 起不来\n'
   fi
 
-  # rofi 是 polybar 三个模块的交互入口，主题缺失时点击没反应
-  local rasi missing=()
-  for rasi in omakase-launcher omakase-powermenu omakase-calendar; do
-    [ -f "$cfg/rofi/$rasi.rasi" ] || missing+=("$rasi")
-  done
-  if [ "${#missing[@]}" -eq 0 ]; then
-    printf '  ✓ rofi launcher / powermenu / calendar 已生成\n'
-  else
-    printf '  ✗ rofi 主题缺失：%s（跑一次 `omakase theme <主题>`）\n' "${missing[*]}"
-  fi
+  # 插件自己的 rasi 由各插件的 render.conf 声明，已在「渲染声明」段逐个检查，这里不单独列名字
 
   if command -v polybar >/dev/null 2>&1; then
     _wire polybar "colors.ini" 'colors.ini 缺失时 polybar 启动失败' "$cfg"/polybar/*.ini
-    _wire 'polybar 模块' "share/polybar/modules.ini" \
-      'launcher/powermenu/date 三个模块要在 include-modules.ini 里 include-file 指向 share/polybar/modules.ini' "$cfg"/polybar/*.ini
+    _wire 'polybar 模块' "plugins/polybar.ini" \
+      '在自己的 polybar 配置里 include-file 指向 plugins/polybar.ini' "$cfg"/polybar/*.ini
     # 模块硬依赖 font-2 / font-3 / font-5 三个槽位（format-font / label-font），缺了图标是空白
     local -a pbfiles=("$cfg"/polybar/*.ini "$cfg"/polybar/*/*.ini)
     if [ -f "${pbfiles[0]}" ]; then
@@ -301,6 +293,94 @@ doctor_screensaver() {
   fi
 }
 
+# --- 插件（启用状态 / 依赖 / 装配产物）---------------------------------------
+
+# 清单里是手写的路径（$HOME/...）：仓库不在默认位置时会指向不存在的文件，
+# 而 polybar 遇到缺失的 include-file 会直接退出，所以替使用者看一眼。
+doctor_plugin_includes() { # <清单文件>
+  local list="$1" inc inc_exp broken=()
+  [ -f "$list" ] || return 0
+  while IFS= read -r inc; do
+    inc="${inc#*=}"
+    inc="${inc#"${inc%%[![:space:]]*}"}"
+    inc="${inc%"${inc##*[![:space:]]}"}"
+    case "$inc" in
+      '') continue ;;
+      *'/plugins/'*)
+        # 只做前缀展开，不用 eval：这行来自配置文本，不做命令求值也不分词
+        case "$inc" in
+          '$HOME/'*) inc_exp="$HOME/${inc:6}" ;;
+          ~/*) inc_exp="$HOME/${inc:2}" ;;
+          *) inc_exp="$inc" ;;
+        esac
+        # 第一方条目形如 …/plugins/<id>/polybar.ini；第三方生成物是 …/polybar/plugins.ini（不属于这里）
+        case "$inc_exp" in
+          */plugins/*/*.ini) [ -f "$inc_exp" ] || broken+=("$inc") ;;
+        esac
+        ;;
+    esac
+  done < <(grep -E '^[[:space:]]*include-file' "$list")
+  if [ "${#broken[@]}" -gt 0 ]; then
+    printf '  ✗ %s 里有 %s 条 include 指向不存在的文件（仓库不在默认位置？）：\n' "${list##*/}" "${#broken[@]}"
+    printf '      %s\n' "${broken[@]}"
+  fi
+}
+
+doctor_plugins() {
+  local ok="✓" no="✗" dash="-" id state deps any=0
+  printf '\n插件\n'
+  while IFS= read -r id; do
+    state="$(plugin_state "$id")"
+    deps="$(plugin_missing_deps "$id")"
+    any=1
+    case "$state" in
+      enabled) printf '  %s %-12s %s\n' "$ok" "$id" "$(plugin_field "$id" name)" ;;
+      bundled) printf '  %s %-12s %s\n' "$ok" "$id" "$(plugin_field "$id" name)" ;;
+      disabled) printf '  %s %-12s %s（未启用）\n' "$dash" "$id" "$(plugin_field "$id" name)" ;;
+      blocked) printf '  %s %-12s %s（缺 %s）\n' "$no" "$id" "$(plugin_field "$id" name)" "$deps" ;;
+    esac
+  done < <(plugin_ids)
+  [ "$any" = 1 ] || printf '  （没有发现插件）\n'
+
+  # 有 plugin.conf 但 id 缺失/非法的目录：插件会静默消失，必须报出来
+  local bad
+  while IFS= read -r bad; do
+    [ -n "$bad" ] && printf '  %s %s\n' "$no" "$bad"
+  done < <(plugin_bad_dirs)
+
+  local f
+  for f in "$PLUGINS_POLYBAR_OUT" "$PLUGINS_SXHKD_OUT"; do
+    if [ ! -f "$f" ]; then
+      printf '  %s %s 不存在（跑一次 ./setup 或 omakase plugin render）\n' "$no" "$(_shrink_path "$f")"
+    fi
+  done
+
+  local stale=()
+  while IFS= read -r id; do
+    plugin_wired "$id" || stale+=("$id")
+  done < <(plugin_merged_ids)
+  if [ "${#stale[@]}" -gt 0 ]; then
+    printf '  %s 生成物少了这些插件的段落：%s（跑一次 omakase plugin render）\n' "$no" "${stale[*]}"
+  elif [ "$any" = 1 ]; then
+    printf '  %s 生成物与启用列表一致\n' "$ok"
+  fi
+
+  # 插件模块要能出现在 bar 上，得有人在 polybar 配置里 include 本项目的插件清单
+  local wired=0 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar" cfg
+  for cfg in "$cfgdir"/*.ini; do
+    [ -f "$cfg" ] || continue
+    grep -q "plugins/polybar.ini" "$cfg" 2>/dev/null && wired=1 && break
+  done
+  if [ "$wired" = 0 ] && [ "$any" = 1 ]; then
+    printf '  %s 没有任何 polybar 配置引用 plugins/polybar.ini：插件里的 bar 模块不会显示\n' "$dash"
+  fi
+
+  doctor_plugin_includes "$OMAKASE_HOME/plugins/polybar.ini"
+  if command -v polybar >/dev/null 2>&1 && ! pgrep -x polybar >/dev/null 2>&1; then
+    printf '  %s polybar 没在运行：插件里的 bar 模块看不到（插件本身不受影响）\n' "$dash"
+  fi
+}
+
 # --- 主体 -------------------------------------------------------------------
 
 doctor() {
@@ -357,18 +437,24 @@ doctor() {
     done < "$OMAKASE_CONF_LOCAL"
   fi
 
-  # 值校验：类型/范围写错时渲染或运行时才出怪结果，这里提前说一声
-  local vk vv
-  for vk in font_size corner_radius volume_step brightness_step \
-    screensaver_idle_seconds screensaver_slide_seconds dpms_off_minutes \
-    osd_timeout_ms bluetooth_scan_seconds session_watch_grace_minutes \
-    brightness_cache_seconds capture_rate capture_rate_native; do
+  # 值校验：默认值是数字的键就当数值键（含插件自己声明的键，这里不列名单）
+  # 空值 = 用调用方的内置默认（见 docs/usage.md），不算错
+  local vk vv vd
+  while IFS= read -r vk; do
+    vd="$(omakase_conf_default "$vk")"
+    case "$vd" in '' | *[!0-9]*) continue ;; esac
     vv="$(omakase_conf "$vk" "")"
     [ -n "$vv" ] || continue
     case "$vv" in
       *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$vk" "$vv" ;;
     esac
-  done
+  done < <(omakase_conf_keys)
+  # 同一个 key 被多个 defaults 声明时后者静默覆盖前者，容易踩坑
+  local dup
+  while IFS= read -r dup; do
+    [ -n "$dup" ] && printf '  ✗ %s 被多个 defaults 文件重复声明（后者覆盖前者）\n' "$dup"
+  done < <(omakase_conf_duplicate_keys)
+  # 枚举型的核心键：值域写在这里，因为它们是本项目自己的开关
   for vk in osd x_screensaver; do
     vv="$(omakase_conf "$vk" "")"
     if [ -z "$vv" ]; then
@@ -382,22 +468,7 @@ doctor() {
       x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$vv" ;;
     esac
   done
-  local pm_item pm_bad=() pm_missing=()
-  while IFS= read -r pm_item; do
-    case "$pm_item" in
-      lock | logout | suspend | back) ;;
-      win) command -v reboot2win >/dev/null 2>&1 || pm_missing+=("win→reboot2win") ;;
-      bios) command -v reboot2bios >/dev/null 2>&1 || pm_missing+=("bios→reboot2bios") ;;
-      '') ;;
-      *) pm_bad+=("$pm_item") ;;
-    esac
-  done < <(omakase_conf_list powermenu_advanced)
-  if [ "${#pm_bad[@]}" -gt 0 ]; then
-    printf '  ✗ powermenu_advanced 里有未知项：%s（可选：lock logout suspend win bios back）\n' "${pm_bad[*]}"
-  fi
-  if [ "${#pm_missing[@]}" -gt 0 ]; then
-    printf '  ✗ powermenu_advanced 里的项缺命令，菜单会跳过它们：%s\n' "${pm_missing[*]}"
-  fi
+  # 插件自己的键（如 powermenu_advanced）由插件在运行时校验并提示，doctor 不替它维护枚举
   for vk in capture_mode capture_mode_native; do
     vv="$(omakase_conf "$vk" "")"
     [ -n "$vv" ] || continue
@@ -464,6 +535,7 @@ doctor() {
   done
 
   doctor_render_conf
+  doctor_plugins
   doctor_wiring
   doctor_wallpaper
   doctor_screensaver

@@ -13,9 +13,33 @@ OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$XDG_CONFIG_HOME/omakase/local.conf}"
 
 declare -A _OMAKASE_CONF=()
 
+# 插件默认值来源：仓库插件 + 用户插件（目录名不参与，按文件 glob）
+: "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
+: "${OMAKASE_PLUGIN_USER_DIR:=$XDG_CONFIG_HOME/omakase/plugins}"
+
+# 插件的 defaults.conf：先仓库后用户，后者覆盖前者。
+# 用 while read 而不是 $(...)：路径含空格时不会断。
+_plugin_defaults_files() {
+  local d
+  for d in "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf; do
+    [ -f "$d" ] && printf '%s\n' "$d"
+  done
+}
+
+# 默认值文件列表：系统 -> 仓库插件 -> 用户插件（_plugin_defaults_files）
+# 不包含 local.conf；调用方自己追加。
+_defaults_files() {
+  local d
+  printf '%s\n' "$OMAKASE_CONF_DEFAULTS"
+  while IFS= read -r d; do printf '%s\n' "$d"; done < <(_plugin_defaults_files)
+}
+
 _config_load() {
   local file line key value
-  for file in "$OMAKASE_CONF_DEFAULTS" "$OMAKASE_CONF_LOCAL"; do
+  local -a files=()
+  mapfile -t files < <(_defaults_files)
+  files+=("$OMAKASE_CONF_LOCAL")
+  for file in "${files[@]}"; do
     [ -f "$file" ] || continue
     while IFS= read -r line; do
       case "$line" in '' | '#'*) continue ;; esac
@@ -58,7 +82,52 @@ omakase_conf_list() { # <key>：逗号分隔 → 一行一项（两端空白去�
   done <<< "${value//,/$'\n'}"
 }
 
-omakase_conf_keys() { # 默认配置里声明的 key（一行一个）
-  [ -f "$OMAKASE_CONF_DEFAULTS" ] || return 0
-  grep -vE '^[[:space:]]*(#|$)' "$OMAKASE_CONF_DEFAULTS" | cut -d= -f1
+# 声明的 key：系统默认配置 + 各插件的 defaults.conf（一行一个，去重）
+omakase_conf_keys() {
+  local f
+  local -a files=()
+  mapfile -t files < <(_defaults_files)
+  declare -A seen=()
+  for f in "${files[@]}"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      [ -n "${seen[$key]:-}" ] && continue
+      seen[$key]=1
+      printf '%s\n' "$key"
+    done < <(grep -vE '^[[:space:]]*(#|$)' "$f" | cut -d= -f1)
+  done
+}
+
+# 被多个默认值文件重复声明的 key（后一个会静默覆盖前一个，值得报一声）
+# 同一层内被重复声明的 key：仓库内部、或用户目录内部。
+# 跨层（用户覆盖仓库）是设计上允许的，不算问题。
+omakase_conf_duplicate_keys() {
+  local layer d
+  for layer in "$OMAKASE_PLUGIN_REPO_DIR" "$OMAKASE_PLUGIN_USER_DIR"; do
+    [ -d "$layer" ] || continue
+    for d in "$layer"/*/defaults.conf; do
+      [ -f "$d" ] && grep -vE '^[[:space:]]*(#|$)' "$d" | cut -d= -f1 | sed 's/[[:space:]]//g'
+    done | sort | uniq -d
+  done | sort -u
+}
+
+# 某个 key 的默认值（不看 local.conf），用于 doctor 判断“这个键是不是数值型”。
+# 与 _config_load 一致：后面的文件覆盖前面的，所以取最后一个命中值。
+omakase_conf_default() {
+  local key="$1" f line k found=""
+  local -a files=()
+  mapfile -t files < <(_defaults_files)
+  for f in "${files[@]}"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line; do
+      case "$line" in '' | '#'*) continue ;; esac
+      k="${line%%=*}"
+      k="${k//[[:space:]]/}"
+      [ "$k" = "$key" ] || continue
+      found="${line#*=}"
+      found="${found%"${found##*[![:space:]]}"}" # 与 _config_load 一致：去行尾空白
+    done < "$f"
+  done
+  printf '%s' "$found"
 }
