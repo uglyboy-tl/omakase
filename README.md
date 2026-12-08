@@ -13,7 +13,7 @@ bspwm + sxhkd + rofi + dunst + feh。
 | 主题切换（10 套 + 渲染器 + 选择界面） | `omakase theme` |
 | 设置菜单（主题 / 壁纸 / 字体 / 开关 / 快捷键 / 关于） | `omakase menu` |
 | 壁纸（含按小时轮换） | `omakase wall` |
-| 屏保（空闲轮播 + D-Bus 抑制） | `systemctl --user status idle-screensaver` |
+| 屏保（空闲轮播 + D-Bus 抑制） | `omakase screensaver`（unit 管）；`omakase lock` 立即拉起 |
 | 快捷键一览（选中即执行） | `omakase keys` |
 | 终端字体切换 | `omakase font` |
 | 开关（免打扰、Polybar 悬浮） | `omakase toggle` |
@@ -25,10 +25,13 @@ bspwm + sxhkd + rofi + dunst + feh。
 ```bash
 git clone <repo> ~/.local/share/omakase
 cd ~/.local/share/omakase
-git submodule update --init
+git submodule update --init   # 必需：壁纸图源（share/dynamic-wallpaper/images）
 ./setup
 omakase doctor
 ```
+
+**子模块必须初始化**：`share/dynamic-wallpaper` 是壁纸图源，不初始化的话 `omakase wall`
+与屏保没有图可显示（其余功能不受影响）。装完可以用 `ls share/dynamic-wallpaper/images` 确认。
 
 依赖由使用者自己装，清单在 [`share/deps.txt`](share/deps.txt)，本项目只判断存在性与可用性。
 详见 [docs/usage.md](docs/usage.md)。
@@ -61,6 +64,11 @@ setup        安装器
 
 ## 许可
 
-MIT（见 [LICENSE](LICENSE)）。主题配色来自各上游项目，逐套在
-`share/themes/colors/<名字>/colors.toml` 文件头注明来源，遵循各自许可。
+本项目（除下列例外）以 MIT 发布，见 [LICENSE](LICENSE)。
+
+**例外**：`bin/dwall` 是 [adi1090x/dynamic-wallpaper](https://github.com/adi1090x/dynamic-wallpaper)
+的 `dwall.sh` 的修改版，上游以 **GPL-3.0** 发布，因此该文件也适用 GPL-3.0，全文见
+[LICENSE.GPL-3.0](LICENSE.GPL-3.0)。`share/dynamic-wallpaper` 子模块整体同样为 GPL-3.0。
+
+主题配色来自各上游项目，逐套在 `share/themes/colors/<名字>/colors.toml` 文件头注明来源，遵循各自许可。
 屏保与预览图相关代码中内联的上游片段，许可见 `lib/LICENSE.kittytgp`。
