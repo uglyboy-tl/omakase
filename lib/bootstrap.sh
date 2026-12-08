@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # bootstrap.sh - 入口脚本的公共前置：定位仓库根、加载库、接管输出、解析界面
 #
-# 用法（位于 settings/ 或 scripts/ 下、深度为 1 的脚本）：
-#   source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+# 用法：`..` 的层数按脚本自身深度定，下面的 <..> 自己替换：
+#   settings/*.sh                        <..> = /..
+#   plugins/<id>/<id>、services/<组>/<脚本>  <..> = /../..
+#   source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")<..>}/lib/bootstrap.sh"
 #   ui_boot "$@"      # 需要选择界面时
 
 [[ -n "${_BOOTSTRAP_LOADED:-}" ]] && return 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# omakase - 唯一入口，负责把子命令分发到 settings/ 与 scripts/ 下的实现。
+# omakase - 唯一入口，负责把子命令分发到 settings/、services/ 与 plugins/ 的实现。
 #
 # 约束（见 docs/architecture.md）：自定位仓库根、产物不写回仓库、
 # 状态进 $XDG_STATE_HOME/omakase、缓存进 $XDG_CACHE_HOME/omakase。
@@ -320,7 +320,7 @@ main() {
         printf '用法: omakase lock\n' >&2
         exit 1
       fi
-      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver.sh" show
+      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver.sh" show
       ;;
     screensaver)
       # 不带参数时是常驻模式（systemd unit 用）；show/stop/status 由调用方指定
@@ -329,10 +329,10 @@ main() {
         printf '用法: omakase screensaver [daemon|show|stop|status]\n' >&2
         exit 1
       fi
-      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver.sh" "${1:-daemon}"
+      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver.sh" "${1:-daemon}"
       ;;
     screensaver-dbus)
-      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver-dbus.py"
+      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver-dbus.py"
       ;;
     targets)
       # 渲染目标（绝对路径，一行一个），安装器据此写安装清单

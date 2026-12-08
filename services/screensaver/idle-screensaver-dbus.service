@@ -9,7 +9,8 @@ Type=simple
 ExecStart=%h/.local/bin/omakase screensaver-dbus
 Restart=on-failure
 RestartSec=3
-# 只有 SimulateUserActivity 会用到 X，失败也无害，因此不依赖 DISPLAY
+# 不在此处等 X：抑制接口要尽早可用。只有 Lock 显式检查 DISPLAY 并记日志，
+# SimulateUserActivity 缺 X 时静默跳过，都不影响抑制本身
 
 [Install]
 WantedBy=default.target
