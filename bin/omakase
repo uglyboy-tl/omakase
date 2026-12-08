@@ -21,6 +21,9 @@ source "$OMAKASE_HOME/lib/log.sh"
 source "$OMAKASE_HOME/lib/config.sh"
 # 渲染声明解析（doctor 校验生成物时用同一套，见 lib/render.sh）
 source "$OMAKASE_HOME/lib/render.sh"
+source "$OMAKASE_HOME/lib/selectors.sh"
+source "$OMAKASE_HOME/lib/notify.sh"
+source "$OMAKASE_HOME/lib/plugins.sh"
 
 usage() {
   cat <<EOF
@@ -37,11 +40,10 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
   omakase wall --refresh     按当前风格重设当前时段图（omakase-wallpaper.timer 调）
   omakase font [字体名]      等宽字体切换
   omakase toggle [key [0|1]] 列出开关 / 翻转 / 设为指定状态
-  omakase shot [region|full|copy|copy-full]   截图（保存 + 剪贴板 + 通知）
-  omakase osd volume {up|down|mute}           音量指示条
-  omakase osd brightness {up|down}            亮度指示条（DDC/CI）
-  omakase bluetooth                           蓝牙菜单
-  omakase popup {launcher|powermenu|calendar} 状态栏三个模块的弹窗（polybar 点击调用）
+  omakase plugin <list|info|enable|disable|run> [id]
+                             插件：列出 / 详情 / 启用 / 停用 / 执行
+  omakase <插件 id | 别名>   直接执行对应插件（如 bluetooth、shot、launcher）
+  omakase osd <插件 id> …     拿该插件的指示条（如 omakase osd volume up）
   omakase session            会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸
   omakase session-watch      会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用会话
   omakase lock               立即拉起屏保（遮屏，无认证，有输入即退出）
@@ -59,7 +61,7 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
   OMAKASE_CONFIG_HOME   渲染产物目录（默认 \$XDG_CONFIG_HOME）
   OMAKASE_STATE_HOME    状态目录（默认 \$XDG_STATE_HOME）
   OMAKASE_DRY_RUN=1     渲染但不执行重载命令
-  SELECTOR_UI=rofi|fzf  选择界面；默认有图形会话用 rofi
+  SELECTOR_UI=gui|tui|auto  选择界面；默认 auto（有图形会话用 rofi，否则 fzf）
 EOF
 }
 
@@ -98,7 +100,9 @@ sxhkd_run() {
     return 1
   fi
 
-  if pgrep -x sxhkd >/dev/null; then
+  # systemd 拉起时（INVOCATION_ID 存在）不与其他实例互杀：unit 是唯一持有者，
+  # 此时再 pkill 会杀死 systemd 刚启动的自己，引发 restart 循环
+  if [ -z "${INVOCATION_ID:-}" ] && pgrep -x sxhkd >/dev/null; then
     _sxhkd_log "接管已有实例 -> $(pgrep -ax sxhkd | tr '\n' ' ')"
     pkill -x sxhkd 2>/dev/null || true
     for _ in $(seq 1 20); do
@@ -118,6 +122,10 @@ sxhkd_run() {
 
   flock -u 9
   exec 9>&-
+  # systemd 模式下不清理其他实例，但要说一声：两份 sxhkd 会抢同一批键
+  if [ -n "${INVOCATION_ID:-}" ] && [ "$(pgrep -c -x sxhkd)" -gt 1 ]; then
+    _sxhkd_log "systemd 模式：另有 sxhkd 实例在跑（$(pgrep -ax sxhkd | tr '\n' ' ')），请手动清理"
+  fi
   exec sxhkd "${args[@]}"
 }
 
@@ -178,6 +186,91 @@ session_watch() {
     _reapply
     sleep 1
   done
+}
+
+plugin_cli() {
+  local sub="${1:-list}" id
+  shift || true
+  case "$sub" in
+    list)
+      local state deps
+      while IFS= read -r id; do
+        state="$(plugin_state "$id")"
+        deps="$(plugin_missing_deps "$id")"
+        printf '%-12s %-8s %s' "$id" "$state" "$(plugin_field "$id" name)"
+        [ -n "$deps" ] && printf '（缺 %s）' "$deps"
+        case "$(plugin_dir "$id")" in
+          "$PLUGINS_USER_DIR"/*) printf '  [覆盖第一方]' ;;
+        esac
+        printf '\n'
+      done < <(plugin_ids)
+      # 有声明但没能采纳的目录：不列出来就永远不知道它为何没生效
+      local bad
+      while IFS= read -r bad; do
+        [ -n "$bad" ] && printf '! %s\n' "$bad" >&2
+      done < <(plugin_bad_dirs)
+      return 0
+      ;;
+    info)
+      id="${1:-}"
+      if ! plugin_dir "$id" >/dev/null; then
+        printf '未知插件：%s\n' "${id:-<空>}" >&2
+        return 1
+      fi
+      printf 'id          %s\n' "$id"
+      printf '名称        %s\n' "$(plugin_field "$id" name)"
+      printf '说明        %s\n' "$(plugin_field "$id" description)"
+      printf '状态        %s\n' "$(plugin_state "$id")"
+      printf 'kinds       %s\n' "$(plugin_field "$id" kinds)"
+      printf '实现        %s\n' "$(plugin_field "$id" bin)"
+      printf '依赖        %s\n' "$(plugin_field "$id" requires)"
+      local alias_of
+      alias_of="$(plugin_field "$id" alias)"
+      [ -z "$alias_of" ] || printf '别名        %s\n' "$alias_of"
+      printf '目录        %s\n' "$(plugin_dir "$id")"
+      local problems
+      if problems="$(plugin_validate "$id")"; then
+        printf '校验        通过\n'
+      else
+        printf '校验        有问题\n'
+        printf '%s' "$problems" | sed 's/^/            /'
+      fi
+      ;;
+    enable | disable)
+      id="${1:-}"
+      if [ -z "$id" ]; then
+        printf '用法: omakase plugin %s <id>\n' "$sub" >&2
+        return 2
+      fi
+      if [ "$sub" = enable ]; then
+        plugin_enable "$id" || return 1
+        printf '已启用 %s\n' "$id"
+      else
+        plugin_disable "$id" || return 1
+        printf '已停用 %s\n' "$id"
+      fi
+      ;;
+    run)
+      id="${1:-}"
+      shift || true
+      plugin_run "$id" "$@"
+      ;;
+    render)
+      plugin_render
+      ;;
+    paths)
+      # 安装器用：每个插件目录里存在的某个文件，输出 "id\t路径"（已考虑用户覆盖版）
+      [ -n "${1:-}" ] || {
+        printf '用法: omakase plugin paths <文件名>\n' >&2
+        return 2
+      }
+      plugin_paths_with_id "$1"
+      ;;
+    *)
+      printf '用法: omakase plugin {list|info <id>|enable <id>|disable <id>|run <id> [参数…]}\n' >&2
+      return 2
+      ;;
+  esac
 }
 
 main() {
@@ -251,64 +344,47 @@ main() {
     sxhkd)
       sxhkd_run
       ;;
-    shot)
-      exec "$OMAKASE_HOME/scripts/screenshot" "$@"
-      ;;
-    bluetooth)
-      exec "$OMAKASE_HOME/scripts/menus/bluetooth" "$@"
-      ;;
-    popup)
-      # polybar 的 click 命令走这里：路径由 $OMAKASE_HOME 现算，不写死在配置里
+    osd)
+      # osd 只管「把某个指示条交给提供它的插件」，不列清单：第一个参数就是插件 id
       local what="${1:-}"
       shift || true
-      case "$what" in
-        launcher) exec "$OMAKASE_HOME/scripts/menus/launcher.sh" "$@" ;;
-        powermenu) exec "$OMAKASE_HOME/scripts/menus/powermenu.sh" "$@" ;;
-        calendar) exec "$OMAKASE_HOME/scripts/menus/calendar-view.py" "$@" ;;
-        *)
-          printf '用法: omakase popup {launcher|powermenu|calendar}\n' >&2
-          exit 1
-          ;;
-      esac
+      if [ -z "$what" ]; then
+        printf '用法: omakase osd <插件 id> [参数…]（如 omakase osd volume up）\n' >&2
+        return 2
+      fi
+      plugin_run "$what" "$@"
       ;;
-    osd)
-      case "${1:-}" in
-        volume)
-          shift
-          local act="${1:-}"
-          case "$act" in
-            up | u | inc | i) exec "$OMAKASE_HOME/scripts/barify" v i ;;
-            down | d | dec) exec "$OMAKASE_HOME/scripts/barify" v d ;;
-            mute | m) exec "$OMAKASE_HOME/scripts/barify" v m ;;
-            *)
-              printf '用法: omakase osd volume {up|down|mute}\n' >&2
-              return 2
-              ;;
-          esac
-          ;;
-        brightness)
-          shift
-          exec "$OMAKASE_HOME/scripts/brightness" "$@"
-          ;;
-        *)
-          printf '用法: omakase osd {volume|brightness} ...\n' >&2
-          return 2
-          ;;
-      esac
+    plugin)
+      plugin_cli "$@"
       ;;
     toggle)
       exec "$OMAKASE_HOME/settings/toggle" "$@"
       ;;
     doctor)
       source "$OMAKASE_HOME/lib/doctor.sh"
-      doctor
+      # 保持边跑边打（依赖探测、systemctl 调用不缓冲），退出码从落盘的输出里判
+      local log rc=0
+      log="$(mktemp)"
+      doctor 2>&1 | tee "$log"
+      grep -q '✗' "$log" && rc=1
+      rm -f "$log"
+      return "$rc"
       ;;
     version | --version | -v) printf 'omakase %s\n' "$VERSION" ;;
     help | -h | --help) usage ;;
     *)
-      printf '未知子命令: %s\n\n' "$cmd" >&2
-      usage >&2
-      return 2
+      # 未知子命令回落到插件：先看同名插件 id，再看 plugin.conf 里声明的 alias。
+      # 这样旧命令（omakase shot）照旧能用，而 bin/omakase 不需要维护插件名单。
+      local fallback
+      if plugin_dir "$cmd" >/dev/null 2>&1; then
+        plugin_run "$cmd" "$@"
+      elif fallback="$(plugin_for_alias "$cmd")"; then
+        plugin_run "$fallback" "$@"
+      else
+        printf '未知子命令: %s\n\n' "$cmd" >&2
+        usage >&2
+        return 2
+      fi
       ;;
   esac
 }

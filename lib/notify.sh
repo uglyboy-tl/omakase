@@ -4,14 +4,13 @@
 [[ -n "${_NOTIFY_LOADED:-}" ]] && return 0
 _NOTIFY_LOADED=1
 
-: "${SELECTOR_UI:=tui}"
-
 _notify_impl() {
   local urgency="$1"
   shift
   local msg="$1" title="${2:-设置}"
 
-  if [ "$SELECTOR_UI" = gui ] && command -v notify-send >/dev/null 2>&1 \
+  # 有图形会话就发桌面通知，否则打到命令行（SELECTOR_UI 只描述选择界面，不代表会话）
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v notify-send >/dev/null 2>&1 \
     && notify-send -u "$urgency" "$title" "$msg"; then
     return 0
   fi

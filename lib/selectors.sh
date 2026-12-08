@@ -16,7 +16,9 @@ ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
 ROFI_SETTINGS_THEME="$ROFI_THEME_DIR/omakase-settings.rasi"
 
-: "${SELECTOR_UI:=tui}"
+# 默认为 auto：让 ui_boot 按「有图形会话就用 rofi，否则 fzf」自动选。
+# 写死 tui 会让从 sxhkd 启动的命令（stdin 是 /dev/null）落到 fzf 上并立即退出，界面根本不出来。
+: "${SELECTOR_UI:=auto}"
 
 # 忽略 SIGPIPE；stdout 不是终端时改写到日志：从 sxhkd 启动时 stdout 是 socket，
 # 写到无读方的管道会 EPIPE 并在 set -e 下中断。
@@ -140,7 +142,30 @@ _rofi_icon_worker() {
 export -f _rofi_icon_worker
 
 # rofi 选择器：用户选择的内容走 stdout；0=成功, 1=取消
+# 插件自己的 rasi 路径：<config>/rofi/plugins/<id>/<id>.rasi（由 `omakase theme` 渲染）
+rofi_plugin_theme() { # <id>
+  printf '%s/rofi/plugins/%s/%s.rasi' "${XDG_CONFIG_HOME:-$HOME/.config}" "$1" "$1"
+}
+
+# rofi 只允许一个实例（它用 pidfile 锁）：已有实例时新调用会直接退出，屏幕上什么都不发生。
+# 返回 0 = 被占用（已把原因说出去），调用方据此放弃本次弹窗。
+rofi_busy_guard() {
+  local pidfile="${XDG_RUNTIME_DIR:-/tmp}/rofi.pid" pid comm
+  [ -f "$pidfile" ] || return 1
+  pid="$(cat "$pidfile" 2>/dev/null)" || return 1
+  case "$pid" in '' | *[!0-9]*) return 1 ;; esac
+  [ -d "/proc/$pid" ] || return 1 # 陈旧 pidfile 交给 rofi 自己清
+  comm="$(cat "/proc/$pid/comm" 2>/dev/null)" || return 1
+  [ "$comm" = rofi ] || return 1
+  printf 'omakase: 另一个 rofi 还开着（pid %s），先关掉它再试\n' "$pid" >&2
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    notify_error "另一个 rofi 还开着（pid $pid），先关掉它再试" "omakase" 2>/dev/null || true
+  fi
+  return 0
+}
+
 rofi_selector() {
+  rofi_busy_guard && return 1
   _selector_parse_args "$@"
   local prompt="$SELECTOR_PROMPT" data="$SELECTOR_DATA" selected="$SELECTOR_SELECTED"
   local image_cmd="$SELECTOR_IMAGE_CMD"
