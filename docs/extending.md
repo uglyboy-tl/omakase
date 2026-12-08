@@ -71,15 +71,21 @@
 3. 路径类的值允许 `~/` 与 `$HOME/` 前缀；空值语义约定为「用调用方的内置默认」。
 4. 默认值是数字的键，`doctor` 会通用校验；枚举/取值范围由声明方自己校验（核心的 `osd` / `x_screensaver` 在 doctor，插件自己的在插件里）。
 
-## 加一个桌面部件
+## 加一个常驻功能（services/）
 
-1. 脚本放 `scripts/`，第一行 `source .../lib/bootstrap.sh`（拿到仓库根、XDG 变量、配置与通知）。
-2. 需要选择界面就调 `ui_boot "$@"` 与 `select_ui`，不要自己拼 rofi/fzf 命令。
-3. 在 `bin/omakase` 加一个子命令转发；需要常驻的话再加 `share/units/` 下的 unit
-   （命令写成 `%h/.local/bin/omakase <子命令>`，这样与仓库位置无关）。
-4. 新依赖写进 `share/deps.txt`：包名与检查命令不同时用 `[cmd: xxx]`，
+常驻的东西按功能分组：一个目录里放 unit 定义与它跑的脚本。
+
+1. 建 `services/<名字>/`，把 unit 放进去（文件名保持平铺，systemd 不读子目录）。
+   `ExecStart` 写 `%h/.local/bin/omakase <子命令>`，这样与仓库位置无关。
+2. 要实现就放同目录（脚本第一行 `source .../lib/bootstrap.sh`），在 `bin/omakase` 加子命令转发。
+3. `./setup` 会递归找 `services/` 下所有 `*.service` / `*.timer`，平铺软链到
+   `~/.config/systemd/user/`；没有 `[Install]` 的 unit 只由 timer/依赖触发。
+   **文件名必须唯一**（平铺后会同名互相覆盖），重名时 `./setup` 直接报错不继续
+   （卸载时只警告并尽力清理，不会因为仓库残缺卡住）。
+4. 需要选择界面就调 `ui_boot "$@"` 与 `select_ui`，不要自己拼 rofi/fzf 命令。
+5. 新依赖写进 `share/deps.txt`：包名与检查命令不同时用 `[cmd: xxx]`，
    任一满足即可时用 `[cmd: a|b]`，python 模块用 `[py: xxx]`。
-5. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `notify_error`。
+6. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `notify_error`。
 
 ## 测试约定
 

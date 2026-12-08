@@ -6,9 +6,9 @@
 bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）
 lib/        shell 库与 python 小工具，被上面的脚本 source / 调用
 plugins/    可插拔能力：每个目录一个插件（声明 + 实现 + polybar 模块 + 键位片段 + 模板）
+services/   常驻功能：每个目录一组 systemd unit + 它跑的脚本
 settings/   设置菜单这一功能单元：入口、六个菜单项、会话初始化、开关引擎的调用方
-scripts/    不属于任何插件的常驻部件：屏保（含 D-Bus 抑制服务）
-share/      只读资源：主题源与模板、sxhkd 片段、systemd 单元、默认配置、依赖清单、壁纸图源
+share/      只读资源：主题源与模板、sxhkd 片段、默认配置、依赖清单、壁纸图源
 tests/      纯 assert 的用例（bash tests/run）与静态检查基线（tests/lint）
 ```
 

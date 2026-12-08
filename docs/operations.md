@@ -2,7 +2,21 @@
 
 ## systemd user unit
 
-`share/units/` 下 8 个文件，由 `./setup` 软链到 `~/.config/systemd/user/`：
+`services/` 下按功能分组，共 7 个 unit 文件，由 `./setup` 递归找出来、平铺软链到 `~/.config/systemd/user/`：
+
+```
+services/
+├── session/     omakase-session.service  omakase-session-watch.service
+├── sxhkd/       sxhkd.service
+├── wallpaper/   omakase-wallpaper.service  omakase-wallpaper.timer
+└── screensaver/ idle-screensaver.service  idle-screensaver-dbus.service
+                 idle-screensaver.sh  idle-screensaver-dbus.py
+```
+
+规则：**一个常驻功能 = 一个目录**（unit 定义 + 它跑的脚本）。目录里的 `*.service` / `*.timer`
+是上面那张表的来源，其余文件（如 `idle-screensaver.sh`、`*.py`）是被 unit 调起的实现，不是 unit。
+unit 文件名保持平铺（systemd 不读子目录），`setup` 会在重名时报错而不是静默覆盖；
+卸载时仓库残缺只警告，并按 `$UNIT_DIR` 里指向本仓库的链接兜底清理。
 
 | 单元 | 类型 | 做什么 |
 |---|---|---|

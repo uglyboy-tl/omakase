@@ -42,8 +42,9 @@ omakase doctor
 bin/         入口：omakase、dwall
 lib/         shell 库与 python 小工具
 settings/    设置菜单单元：入口、菜单项、会话初始化、开关实现
-scripts/     桌面部件：截图、音量/亮度、蓝牙、屏保
-share/       只读资源：主题与模板、sxhkd 片段、systemd 单元、默认配置、依赖清单、壁纸图源
+plugins/     可插拔能力：一个目录一个插件（声明 + 实现 + 模块/键位/模板）
+services/    常驻功能：一个目录一组 unit + 它跑的脚本
+share/       只读资源：主题与模板、sxhkd 片段、默认配置、依赖清单、壁纸图源
 tests/       纯 assert 的用例
 docs/        文档
 setup        安装器
