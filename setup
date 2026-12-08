@@ -77,8 +77,16 @@ link() {
       say "  = $(short "$at")"
       return 0
     fi
-    warn "$(short "$at") 指向别处（$(readlink "$at")），跳过"
-    return 0
+    # 断链且原本指向本仓库（文件被搬过位置）：直接重建
+    if [ ! -e "$at" ]; then
+      case "$(readlink "$at")" in
+        "$ROOT"/*) run rm -f "$at" ;;
+      esac
+    fi
+    if [ -L "$at" ]; then
+      warn "$(short "$at") 指向别处（$(readlink "$at")），跳过"
+      return 0
+    fi
   fi
   if [ -e "$at" ]; then
     warn "$(short "$at") 是已存在的文件，跳过（请自行移走）"
@@ -192,8 +200,27 @@ install() {
   link "$ROOT/bin/dwall" "$BIN_DIR/dwall"
 
   say
+  say "插件"
+  run mkdir -p "$CONF_DIR/polybar" "$CONF_DIR/hooks"
+  run "$ROOT/bin/omakase" plugin render
+  # 两个产物必须始终存在：polybar 把 plugins.ini 当 include-file，缺失会直接退出；
+  # sxhkd 同理，所以这里把它们登记为生成物，卸载时按标记回收。
+  local artifact
+  for artifact in "$CONF_DIR/polybar/plugins.ini" "$CONF_DIR/hooks/plugins.sxhkd"; do
+    [ -f "$artifact" ] && manifest_add "generated $artifact" && say "  + $(short "$artifact")"
+  done
+
+  say
   say "sxhkd 片段"
   link "$ROOT/share/hooks/omakase.sxhkd" "$SXHKD_DROPIN_DIR/omakase.sxhkd"
+  link "$CONF_DIR/hooks/plugins.sxhkd" "$SXHKD_DROPIN_DIR/omakase-plugins.sxhkd"
+  # 第一方插件的键位片段是静态文件，逐个链进 conf.d（链接名用插件 id，目录名不参与）。
+  # 列表由 `omakase plugin paths` 给：它认用户目录的覆盖版，setup 里不重复 glob。
+  local frag pid
+  while IFS=$'\t' read -r pid frag; do
+    [ -n "$pid" ] && [ -n "$frag" ] || continue
+    link "$frag" "$SXHKD_DROPIN_DIR/omakase-plugin-$pid.sxhkd"
+  done < <("$ROOT/bin/omakase" plugin paths bindings.sxhkd)
 
   say
   say "systemd user unit"
@@ -297,6 +324,12 @@ uninstall() {
   say
   say "sxhkd 片段与命令"
   unlink_ours "$SXHKD_DROPIN_DIR/omakase.sxhkd"
+  unlink_ours "$SXHKD_DROPIN_DIR/omakase-plugins.sxhkd"
+  local frag
+  for frag in "$SXHKD_DROPIN_DIR"/omakase-plugin-*.sxhkd; do
+    [ -e "$frag" ] || continue
+    unlink_ours "$frag"
+  done
   unlink_ours "$BIN_DIR/omakase"
   unlink_ours "$BIN_DIR/dwall"
 

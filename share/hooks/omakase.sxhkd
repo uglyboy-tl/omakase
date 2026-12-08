@@ -21,27 +21,7 @@ super + semicolon
 super + k
 	omakase keys --gui
 
-# === 蓝牙 ===
-super + b
-	omakase bluetooth
+# 其余桌面操作（蓝牙 / 截图 / 音量 / 亮度 / 状态栏三模块）由插件提供，
+# 见 plugins/<id>/bindings.sxhkd；插件键位由 setup 链到 conf.d。
 
-# === 截图（保存 + 剪贴板 + 通知）===
-Print
-	omakase shot
 
-shift + Print
-	omakase shot full
-
-ctrl + Print
-	omakase shot copy
-
-ctrl + shift + Print
-	omakase shot copy-full
-
-# === 音量（Dunst 指示条）===
-XF86Audio{RaiseVolume,LowerVolume,Mute}
-	omakase osd volume {up,down,mute}
-
-# === 亮度（外接显示器 DDC/CI，走 ddcutil）===
-XF86MonBrightness{Up,Down}
-	omakase osd brightness {up,down}

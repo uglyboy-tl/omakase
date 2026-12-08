@@ -29,24 +29,24 @@ polybar                     # 状态栏；颜色由本项目渲染，开始菜�
 # ===== feature =====
 fzf                         # TUI 选择界面（无图形会话，或 `--tui` 时用；缺了自动走 rofi）
 imagemagick                 # 预览缩放、字体样张（IM7 的 magick 或 IM6 的 convert）[cmd: magick|convert]
-maim                        # 截图（omakase shot）
+maim                        # 截图（screenshot 插件的 requires；缺了该插件 blocked）
 xclip                       # 剪贴板（截图复制；缺了截图仍可保存）
 x11-utils                   # xprop：Polybar 悬浮开关写窗口属性 [cmd: xprop]
 x11-xserver-utils           # xset / xrdb：熄屏策略与 urxvt 颜色重载 [cmd: xset]
 xdotool                     # 按 class 找 Polybar 窗口
 xprintidle                  # 空闲检测（屏保）
-bluez                       # 蓝牙菜单 [cmd: bluetoothctl]
+bluez                       # 蓝牙菜单（bluetooth 插件的 requires）[cmd: bluetoothctl]
 ddcutil                     # 外接屏亮度 DDC/CI（需 i2c 组权限，见文末）
 brightnessctl               # 内置屏亮度之一（与 xbacklight 二者其一即可）
 xbacklight                  # 内置屏亮度之一（RandR 背光）
 libnotify-bin               # 桌面通知；notify-send 是 OSD 与提示的回退后端 [cmd: notify-send]
-pulseaudio-utils            # 音量后端之一（pactl，兼容 pipewire-pulse）[cmd: pactl]
-alsa-utils                  # 音量后端之一（amixer，裸 ALSA）[cmd: amixer]
+pulseaudio-utils            # 音量后端之一（pactl，兼容 pipewire-pulse；volume 插件的 requires）[cmd: pactl]
+alsa-utils                  # 音量后端之一（amixer，裸 ALSA；volume 插件的 requires）[cmd: amixer]
 tmux                        # 可选：在 tmux 里判断外层终端是否支持图片预览
 jq                          # 开发工具：share/themes/capture.sh 生成主题预览图时才用
 fastfetch                   # 「关于」菜单（缺了用内置的最小系统信息兜底）
 fontconfig                  # 字体切换与样张（fc-list / fc-match / fc-cache）[cmd: fc-list]
-wireplumber                 # 音量后端之一；pactl / amixer 作为回退，三者有其一即可 [cmd: wpctl]
+wireplumber                 # 音量后端之一；pactl / amixer 作为回退，三者有其一即可（volume 插件的 requires）[cmd: wpctl]
 python3-dbus                # 屏保抑制服务（org.freedesktop.ScreenSaver）[py: dbus]
 python3-gi                  # 同上（GLib 主循环）[py: gi]
 picom                       # 圆角/阴影/模糊；也是 polybar-float 开关的依赖（缺了该开关自动隐藏）
