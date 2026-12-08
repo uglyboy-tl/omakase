@@ -98,7 +98,7 @@ _run() {
 		poweroff) systemctl poweroff ;;
 		reboot) systemctl reboot ;;
 		suspend) systemctl suspend ;;
-		lock) "$OMAKASE_HOME/bin/omakase" screensaver show ;;
+		lock) "$OMAKASE_HOME/bin/omakase" lock ;;
 		logout) _logout ;;
 		win) exec reboot2win ;;
 		bios) exec reboot2bios ;;

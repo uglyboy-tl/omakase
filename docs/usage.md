@@ -66,7 +66,7 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | 应用启动器（状态栏左端） | 点击左端图标 / `scripts/menus/launcher.sh` |
 | 电源菜单（状态栏右端） | 点击电源图标 / `scripts/menus/powermenu.sh`（`-c` 危险动作前确认，`-a` 直接开高级项） |
 | 状态栏三模块 | 模块定义在 `share/polybar/modules.ini`；在自己的 polybar 配置里一行 `include-file` 指向它即可（不需要跑 setup）。点击命令走 `omakase popup {launcher\|powermenu\|calendar}` |
-| 高级电源项 | 状态栏电源菜单里的 `󰐦`：内容与顺序由 `powermenu_advanced` 决定（默认 锁定 / 注销 / 返回）。其中「锁定」= 立即拉起屏保（`omakase screensaver show`） |
+| 高级电源项 | 状态栏电源菜单里的 `󰐦`：内容与顺序由 `powermenu_advanced` 决定（默认 锁定 / 注销 / 返回）。其中「锁定」= 立即拉起屏保（`omakase lock`） |
 | 月历（点击状态栏时间） | `scripts/menus/calendar-view.py`，方向键翻月、`Ctrl+t` 回到本月 |
 | 截图 | `Print`（区域）/ `Shift + Print`（全屏）/ 加 `Ctrl` 为仅复制 |
 | 音量 / 亮度 | `XF86Audio*` / `XF86MonBrightness*` |
@@ -90,7 +90,8 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | `omakase osd volume {up\|down\|mute}` | 音量指示条 |
 | `omakase osd brightness {up\|down}` | 亮度指示条 |
 | `omakase bluetooth` | 蓝牙菜单 |
-| `omakase screensaver show` | 立即显示屏保（电源菜单的「锁定」也走这条）；`stop` 结束、`status` 看空闲与抑制原因 |
+| `omakase lock` | 立即拉起屏保（= 电源菜单的「锁定」）。只遮屏、无认证，动键鼠即退出 |
+| `omakase screensaver show` · `stop` · `status` | 同上，另加 `stop` 结束、`status` 看空闲与抑制原因 |
 | `omakase doctor` | 体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关 |
 | `omakase version` · `omakase help` | 版本与帮助 |
 

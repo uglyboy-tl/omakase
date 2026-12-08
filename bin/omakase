@@ -44,8 +44,9 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
   omakase popup {launcher|powermenu|calendar} 状态栏三个模块的弹窗（polybar 点击调用）
   omakase session            会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸
   omakase session-watch      会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用会话
+  omakase lock               立即拉起屏保（遮屏，无认证，有输入即退出）
   omakase screensaver        屏保常驻进程（前台运行，由 systemd unit 管）
-  omakase screensaver show   立即显示屏保（有输入就退出）；另有 stop / status
+  omakase screensaver stop   结束正在显示的屏保；omakase screensaver status 看空闲与抑制原因
   omakase screensaver-dbus   屏保抑制服务（D-Bus，由 systemd unit 管）
   omakase targets            列出全部渲染目标（安装器写安装清单用）
   omakase sxhkd              快捷键守护进程（前台运行，由 systemd unit 管）
@@ -219,6 +220,14 @@ main() {
       ;;
     session-watch)
       session_watch
+      ;;
+    lock)
+      # 「锁定」= 拉起屏保：遮屏、无认证，有输入即退出
+      if [ "$#" -gt 0 ]; then
+        printf '用法: omakase lock\n' >&2
+        exit 1
+      fi
+      exec "$OMAKASE_HOME/scripts/idle-screensaver/idle-screensaver.sh" show
       ;;
     screensaver)
       # 不带参数时是常驻模式（systemd unit 用）；show/stop/status 由调用方指定

@@ -3,7 +3,7 @@
 #
 # 用法:（-h 会打印本段，格式勿随意改）
 #   idle-screensaver.sh [daemon]   常驻：空闲 IDLE_SCREENSAVER_TIMEOUT 秒后开始轮播
-#   idle-screensaver.sh show       立即显示一次
+#   idle-screensaver.sh show       立即显示一次（= 电源菜单的「锁定」，也等于 `omakase lock`）
 #   idle-screensaver.sh stop       结束正在显示的屏保
 #   idle-screensaver.sh status     打印空闲时间与抑制原因
 # 配置：screensaver_dir / screensaver_idle_seconds / screensaver_slide_seconds
@@ -45,6 +45,17 @@ feh_pid() {
 	[ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = feh ] && printf '%s' "$pid"
 }
 running() { feh_pid >/dev/null; }
+
+# 只认自己启动的 show：pid 文件 + cmdline 校验，PID 被复用时不至于让「锁定」静默无动作
+show_pid() {
+	[ -s "$STATE/show.pid" ] || return 1
+	local pid cmdline
+	pid="$(cat "$STATE/show.pid" 2>/dev/null)" || return 1
+	[ -n "$pid" ] || return 1
+	cmdline="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+	[[ $cmdline == *idle-screensaver.sh* ]] || return 1
+	printf '%s' "$pid"
+}
 start_feh() {
 	if running; then
 		return 0
@@ -101,15 +112,36 @@ dpms_release() {
 }
 
 # 先等用户停止操作，再监听新的输入结束（避免启动那一下被当成活动）
+# 退出路径（包括被杀、终端关闭）统一走 trap 收尾，不让 feh 变孤儿留在屏上
 show() {
-	mkdir -p "$STATE"; : > "$STATE/hold"
+	mkdir -p "$STATE"
+	if show_pid >/dev/null; then
+		return 0 # 已经在显示了，不叠一层
+	fi
+	rm -f "$STATE/show.pid"
+	printf '%s' "$$" > "$STATE/show.pid"
+	: > "$STATE/hold"
+	trap 'stop_feh; rm -f "$STATE/hold" "$STATE/show.pid"' EXIT INT TERM
+
 	start_feh
-	while running && [ "$(xprintidle)" -lt 1000 ]; do sleep 0.2; done
-	while running; do
-		[ "$(xprintidle)" -lt 300 ] && stop_feh
+
+	# feh 起不来（无 DISPLAY、feh 异常退出）时不能让「锁定」静默成功：屏幕上什么都没有更糟
+	sleep 0.3
+	if ! running; then
+		printf '屏保启动失败：feh 没能显示图片（检查 DISPLAY 与 screensaver_dir）\n' >&2
+		return 1
+	fi
+
+	# 起来后先给 1 秒宽限期：鼠标点击菜单那一下不算「要退出」，也不至于把人卡在屏幕外。
+	# 宽限用固定时长而不是「等到空闲 ≥1s」：后者在用户连续晃动时永远不会开始监听。
+	sleep 1
+
+	local idle
+	while running; do # 宽限期之后，任何输入（<300ms 前）就结束
+		idle="$(xprintidle 2>/dev/null)" || { sleep 0.2; continue; } # 取数失败当作无输入，别退化成「刚有输入」
+		[ "$idle" -lt 300 ] && break
 		sleep 0.2
 	done
-	rm -f "$STATE/hold"
 }
 
 daemon() {
@@ -158,7 +190,7 @@ trap 'exit 0' INT TERM
 case "${1:-daemon}" in
 	daemon)        daemon ;;
 	show | now)    show ;;
-	stop)          rm -f "$STATE/hold"; stop_feh ;;
+	stop)          rm -f "$STATE/hold" "$STATE/show.pid"; stop_feh ;;
 	status)        status ;;
 	-h | --help)   sed -n '/^# 用法:/,/^#$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*)             echo "用法: ${0##*/} [daemon|show|stop|status]" >&2; exit 2 ;;

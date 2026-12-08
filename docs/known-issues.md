@@ -59,7 +59,7 @@
 
 ## 明确暂不做
 
-- 锁屏：屏保只负责显示与抑制。「锁定」和外部程序发来的 `Lock()` 都只拉起屏保（`omakase screensaver show`），
+- 锁屏：屏保只负责显示与抑制。「锁定」和外部程序发来的 `Lock()` 都只拉起屏保（`omakase lock`，等价 `omakase screensaver show`），
   **不含认证**，任何输入就退出；要密码锁定得自己装锁屏器。
 - 安装包（`.deb` / AUR / 包仓库）：现阶段只有 `git clone` + `./setup`。
 - 状态栏默认配置：polybar 只消费生成的颜色文件，布局归使用者。
