@@ -98,16 +98,24 @@ link() {
   say "  + $(short "$at")"
 }
 
+# 链接是否指向本仓库：未解析的指向先看（旧布局搬家后的断链只有它认得），再看向解析后的绝对路径
+is_ours() {
+  local at="$1" target
+  for target in "$(readlink "$at")" "$(readlink -f "$at" 2>/dev/null)"; do
+    case "$target" in "$ROOT"/*) return 0 ;; esac
+  done
+  return 1
+}
+
 unlink_ours() {
   local at="$1"
   [ -L "$at" ] || return 0
-  case "$(readlink -f "$at")" in
-    "$ROOT"/*)
-      run rm -f "$at"
-      say "  - $(short "$at")"
-      ;;
-    *) warn "$(short "$at") 不属于本仓库，保留" ;;
-  esac
+  if is_ours "$at"; then
+    run rm -f "$at"
+    say "  - $(short "$at")"
+  else
+    warn "$(short "$at") 不属于本仓库，保留"
+  fi
 }
 
 short() { printf '%s' "${1/#$HOME/~}"; }
@@ -133,14 +141,42 @@ manifest_commit() {
 
 # --- systemd --------------------------------------------------------------
 
-units() { find "$ROOT/share/units" -maxdepth 1 -type f \( -name '*.service' -o -name '*.timer' \) -printf '%f\n' | sort; }
+# 单元文件按功能分组在 services/<名字>/；这里递归取，目标目录保持平铺（systemd 不读子目录）
+units() { find "$ROOT/services" -type f \( -name '*.service' -o -name '*.timer' \) | sort; }
+unit_name() { printf '%s' "${1##*/}"; }
+
+# 在进程替换里的循环看不到错误，所以先取到数组里并当场校验。
+# strict=1（安装）：异常直接终止；strict=0（卸载）：仓库不完整也要能把已装的东西清完
+# 严格模式（安装）直接失败；宽松模式（卸载）只警告，交给 $UNIT_DIR 扫描兜底
+units_stop() { # <strict> <消息>
+  if [ "$1" = 1 ]; then die "$2"; fi
+  warn "$2"
+  return 1
+}
+
+units_load() { # [--lenient]：设置全局 _UNITS（绝对路径）
+  local strict=1 out dup
+  if [ "${1:-}" = "--lenient" ]; then strict=0; fi
+  _UNITS=()
+  [ -d "$ROOT/services" ] || units_stop "$strict" "找不到 $ROOT/services（仓库不完整？）" || return 0
+  # 用 $(...) 而不是 < <(units)：进程替换吞掉退出码，find 失败会变成静默的半截列表
+  out="$(units)" || units_stop "$strict" "列举 $ROOT/services 失败" || return 0
+  [ -n "$out" ] || units_stop "$strict" "$ROOT/services 下没有任何 .service/.timer" || return 0
+  mapfile -t _UNITS <<<"$out"
+  dup="$(printf '%s\n' "${_UNITS[@]##*/}" | sort | uniq -d)"
+  # 卸载时重名只会让同名的那个少删一次，不该因此卡死清理
+  if [ -n "$dup" ]; then
+    units_stop "$strict" "services/ 里有重名 unit（平铺后互相覆盖）：$dup" || return 0
+  fi
+}
 
 systemd_available() {
   command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
 }
 
-enable_unit() { # <unit>
-  local unit="$1" file="$ROOT/share/units/$1"
+enable_unit() { # <unit 文件路径>
+  local file="$1" unit
+  unit="$(unit_name "$file")"
   if ! grep -q '^\[Install\]' "$file"; then
     say "  · $unit（无 [Install]，由 timer/依赖触发）"
     return 0
@@ -225,18 +261,19 @@ install() {
   say
   say "systemd user unit"
   local unit
-  while IFS= read -r unit; do
-    link "$ROOT/share/units/$unit" "$UNIT_DIR/$unit"
-  done < <(units)
+  units_load
+  for unit in "${_UNITS[@]}"; do
+    link "$unit" "$UNIT_DIR/$(unit_name "$unit")"
+  done
 
   if systemd_available; then
     run systemctl --user daemon-reload
     say
     say "启用 unit"
     # oneshot/timer 与常驻服务分别处理：timer 要 enable --now，oneshot enable 后由 default.target 触发
-    while IFS= read -r unit; do
+    for unit in "${_UNITS[@]}"; do
       enable_unit "$unit"
-    done < <(units)
+    done
     run systemctl --user start omakase-wallpaper.service || true
   else
     warn "systemctl --user 不可用：跳过 unit 启用（进桌面会话后重新跑一次 ./setup）"
@@ -298,28 +335,38 @@ install() {
 
 uninstall() {
   say "omakase 卸载：$ROOT"
-  local unit kind path line
+  local unit kind path line name
+  # 卸载路径略宽：仓库残缺也要把已装的东西清完，剩下靠清单与 unlink_ours 兜底
+  units_load --lenient
   say
   say "systemd user unit"
   if systemd_available; then
-    while IFS= read -r unit; do
+    # 不复用 disable_unit：卸载只 disable 不 --now，且 sxhkd 连 stop 也要跳
+    for unit in "${_UNITS[@]}"; do
+      name="$(unit_name "$unit")"
       # 只 disable，不 --now：立刻停掉 sxhkd 会让用户当场失去所有快捷键
       if [ "$DRY_RUN" = 1 ]; then
-        say "  [dry-run] systemctl --user disable $unit"
+        say "  [dry-run] systemctl --user disable $name"
       else
-        systemctl --user disable "$unit" >/dev/null 2>&1 || true
+        systemctl --user disable "$name" >/dev/null 2>&1 || true
         # sxhkd 立刻停会让用户当场失去所有快捷键，只禁用、等下次登录
-        if [ "$unit" != "sxhkd.service" ]; then
-          systemctl --user stop "$unit" >/dev/null 2>&1 || true
+        if [ "$name" != "sxhkd.service" ]; then
+          systemctl --user stop "$name" >/dev/null 2>&1 || true
         fi
-        say "  - $unit（已禁用）"
+        say "  - $name（已禁用）"
       fi
-    done < <(units)
+    done
     run systemctl --user daemon-reload
   fi
-  while IFS= read -r unit; do
-    unlink_ours "$UNIT_DIR/$unit"
-  done < <(units)
+  for unit in "${_UNITS[@]}"; do
+    unlink_ours "$UNIT_DIR/$(unit_name "$unit")"
+  done
+  # 兜底扫一遍：仓库残缺 / 旧布局残留的链接只靠上面的列表是清不到的
+  if [ -d "$UNIT_DIR" ]; then
+    for unit in "$UNIT_DIR"/*; do
+      [ -L "$unit" ] && is_ours "$unit" && unlink_ours "$unit"
+    done
+  fi
 
   say
   say "sxhkd 片段与命令"
