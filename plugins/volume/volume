@@ -7,15 +7,13 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-
 usage="用法: omakase plugin run volume {up|down|mute}"
 
 ACTION_INCREASE=1
 ACTION_DECREASE=2
 ACTION_MUTE=3
-STEP="$(omakase_conf volume_step 5)"
-ICON_VOLUME=
+STEP="$(omakase conf volume_step)"
+ICON_VOLUME=󰕾
 ICON_MUTE=󰝟
 
 action=
@@ -37,7 +35,7 @@ touch "$LOCKFILE"
 exec {FD}<>"$LOCKFILE"
 
 if ! flock -x -w "$TIMEOUT" "$FD"; then
-	echo "Failed to obtain a lock within $TIMEOUT seconds" >&2
+	echo "等待音量锁超时（$TIMEOUT 秒），本次忽略" >&2
 	exit 1
 fi
 
@@ -99,7 +97,7 @@ _detect_backend() {
 }
 
 if ! _detect_backend; then
-	echo 'Warning: 没有可用的音量后端（wpctl / pactl / amixer）' >&2
+	echo '音量后端都没法用（wpctl / pactl / amixer 已装但读不出音量）' >&2
 	exit 1
 fi
 
@@ -122,8 +120,8 @@ muted=0
 _b_muted "$BACKEND" && muted=1
 if [ -n "$percent" ]; then
 	if [ "$muted" = 1 ]; then
-		osd "$percent" "$ICON_MUTE" "$ICON_MUTE  Muted"
+		omakase osd "$percent" "$ICON_MUTE  已静音"
 	else
-		osd "$percent" "$ICON_VOLUME" "$ICON_VOLUME  ${percent}%"
+		omakase osd "$percent" "$ICON_VOLUME  ${percent}%"
 	fi
 fi

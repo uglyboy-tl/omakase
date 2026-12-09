@@ -10,7 +10,6 @@ import calendar
 import datetime
 import locale
 import os
-import shutil
 import subprocess
 import sys
 
@@ -108,12 +107,6 @@ def next_month(view):
 
 
 def main():
-    if shutil.which("rofi") is None:
-        raise SystemExit("calendar-view.py: 需要 rofi")
-    if not os.path.isfile(THEME):
-        raise SystemExit(
-            f"calendar-view.py: 主题不存在：{THEME}（跑一次 `omakase theme <主题>`）"
-        )
     try:
         locale.setlocale(locale.LC_TIME, "")
     except locale.Error:

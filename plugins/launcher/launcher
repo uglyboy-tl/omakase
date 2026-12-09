@@ -6,19 +6,7 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-
-if ! command -v rofi >/dev/null 2>&1; then
-	printf '需要 rofi（本脚本调 rofi -show drun）\n' >&2
-	exit 1
-fi
-
-# 主题由 `omakase theme` 渲染，传绝对路径免得和别人的名字撞上；
-# 缺主题时 rofi 会直接失败，先说出来（从键位/状态栏触发时只能看到通知）
-THEME="$(rofi_plugin_theme launcher)"
-if [ ! -f "$THEME" ]; then
-	notify_error "launcher 主题缺失：$THEME（跑一次 omakase theme）"
-	exit 1
-fi
-
-exec rofi -no-lazy-grab -show drun -theme "$THEME" "$@"
+# 主题路径手写：与 render.conf 的输出列一一对应（一个插件可以渲染多个 rasi，
+# 所以不能用插件 id 拼）。缺文件是系统侧问题，doctor 会报。
+exec rofi -no-lazy-grab -show drun \
+	-theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/plugins/launcher/launcher.rasi" "$@"

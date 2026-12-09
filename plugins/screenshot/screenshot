@@ -3,33 +3,15 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-# 不强制 gui：有 DISPLAY 时自动走 rofi/notify-send，纯 tty 下提示才会打到终端
-ui_boot "$@"
-
 : "${XDG_PICTURES_DIR:=$HOME/Pictures}"
-SAVE_DIR="${SCREENSHOT_DIR:-$(omakase_conf screenshot_dir)}"
+SAVE_DIR="${SCREENSHOT_DIR:-$(omakase conf screenshot_dir)}"
 [ -n "$SAVE_DIR" ] || SAVE_DIR="$XDG_PICTURES_DIR/Screenshots"
 
-if [ -z "${DISPLAY:-}" ]; then
-  notify_error "截图需要图形会话（DISPLAY 为空）"
-  exit 1
-fi
-
-if ! command -v maim >/dev/null 2>&1; then
-  notify_error "截图需要 maim，请用你的包管理器装上"
-  exit 1
-fi
-
-HAS_XCLIP=0
-command -v xclip >/dev/null 2>&1 && HAS_XCLIP=1
-
-clip() { # <文件>|"-"：文件给 xclip 读，"-" 表示从 stdin 读
-  [ "$HAS_XCLIP" = 1 ] || return 1
+clip() { # <文件>|"-"：后端与失败提示都归 omakase
   if [ "$1" = "-" ]; then
-    xclip -selection clipboard -t image/png 2>/dev/null
+    omakase clipboard -t image/png -
   else
-    xclip -selection clipboard -t image/png < "$1" 2>/dev/null
+    omakase clipboard -t image/png "$1"
   fi
 }
 
@@ -55,14 +37,10 @@ if [ "$save" = 1 ]; then
     rm -f "$file"
     exit 0
   fi
-  if clip "$file"; then
-    notify "截图已保存并复制: $(basename "$file")"
-  else
-    notify "截图已保存: $(basename "$file")（未复制到剪贴板）"
-  fi
-elif clip -; then
-  notify "截图已复制到剪贴板"
+  # 复制是尽力而为：失败已经由 omakase clipboard 自己提示，这里不再分支
+  clip "$file" || true
+  omakase notify "截图已保存: $(basename "$file")"
 else
-  notify_error "复制到剪贴板需要 xclip，请用你的包管理器装上"
-  exit 1
+  # 失败路径同样交给 omakase clipboard，这里只在成功时确认
+  shoot | clip - && omakase notify "截图已复制到剪贴板"
 fi

@@ -14,8 +14,6 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-
 I_POWER="󰐥"
 I_REBOOT="󰑐"
 I_MORE="󰐦"
@@ -43,16 +41,9 @@ for arg in "$@"; do
 	esac
 done
 
-if ! command -v rofi >/dev/null 2>&1; then
-	printf '需要 rofi\n' >&2
-	exit 1
-fi
-
-THEME="$(rofi_plugin_theme powermenu)"
-if [ ! -f "$THEME" ]; then
-	notify_error "powermenu 主题缺失：$THEME（跑一次 omakase theme）"
-	exit 1
-fi
+# 主题路径手写：与 render.conf 的输出列一一对应（一个插件可以渲染多个 rasi，
+# 所以不能用插件 id 拼）；缺文件是系统侧问题，doctor 会报
+THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/plugins/powermenu/powermenu.rasi"
 
 # rofi 的 -format i 给出被选中项的下标，靠它把「显示文字」和「动作」解耦，
 # 不用解析图标字符，也不会因为标签里带空格而错位。
@@ -104,7 +95,7 @@ _run() {
 		poweroff) systemctl poweroff ;;
 		reboot) systemctl reboot ;;
 		suspend) systemctl suspend ;;
-		lock) "$OMAKASE_HOME/bin/omakase" lock ;;
+		lock) omakase lock ;;
 		logout) _logout ;;
 		win) exec reboot2win ;;
 		bios) exec reboot2bios ;;
@@ -119,7 +110,7 @@ _run() {
 _run_or_notify() {
 	if ! _run "$1"; then
 		printf '动作执行失败: %s（权限被拒？）\n' "$1" >&2
-		notify_error "电源菜单：动作执行失败（$1）" 2>/dev/null || true
+		omakase notify -e "电源菜单：动作执行失败（$1）" 2>/dev/null || true
 		return 1
 	fi
 }
@@ -155,8 +146,9 @@ main_menu() {
 advanced_menu() {
 	local -a ids=() rows=()
 	local item icon
-	# 项与顺序来自 powermenu_advanced；未知项与缺命令的项跳过
-	while IFS= read -r item; do
+	# 项与顺序来自 powermenu_advanced（逗号分隔，加载时已规整）
+	IFS=, read -ra adv <<< "$(omakase conf powermenu_advanced)"
+	for item in "${adv[@]}"; do
 		case "$item" in
 			lock) icon="$I_LOCK" ;;
 			logout) icon="$I_LOGOUT" ;;
@@ -189,7 +181,7 @@ advanced_menu() {
 			esac
 		ids+=("$item")
 		rows+=("$icon")
-	done < <(omakase_conf_list powermenu_advanced)
+	done
 
 	if [ "${#ids[@]}" -eq 0 ]; then
 		printf 'powermenu_advanced 为空，没有可显示的高级项\n' >&2

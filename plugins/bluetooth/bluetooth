@@ -6,10 +6,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/menu.sh"
-
 DIVIDER="────────────"
+SCAN_SECONDS=""   # 扫描秒数：只在 main_menu 路径上从配置读，--status 不碰
 
 bt() { bluetoothctl "$@" 2>/dev/null; }
 
@@ -43,7 +41,7 @@ action_scan() {
   if discovering; then
     bt scan off
   else
-    bt --timeout "$(omakase_conf bluetooth_scan_seconds 10)" scan on
+    bt --timeout "$SCAN_SECONDS" scan on
   fi
 }
 
@@ -65,22 +63,25 @@ action_trust() { # <MAC>
 
 # --- 菜单 -------------------------------------------------------------------
 
-pick() { # <提示> <条目...>  → 输出选中行
+pick() { # <提示> <条目...>  → 输出选中行；取消返回非零
   local prompt="$1"
   shift
-  select_ui -p "$prompt" -d "$(printf '%s\n' "$@")"
+  # 不传 -theme：使用者自己的 rofi 配置里已经 @import 了本项目渲染的 colors
+  printf '%s\n' "$@" | rofi -dmenu -p "$prompt" -theme-str 'window { width: 420px; }'
 }
 
-index_of() { # <行号输出变量> <选中行> <条目...>
+index_of() { # <行号输出变量> <选中行> <条目...>：找不到返回非零
   local -n __out="$1"
   local want="$2"
   shift 2
   local item n=0
-  __out=-1
   for item in "$@"; do
     if [ "$item" = "$want" ]; then __out="$n"; return 0; fi
     n=$((n + 1))
   done
+  # 不设 -1：bash 里 actions[-1] 取的是最后一个元素，等于执行了最后一项
+  __out=-1
+  return 1
 }
 
 device_menu() { # <MAC>
@@ -107,7 +108,7 @@ device_menu() { # <MAC>
   while true; do
     choice="$(pick "$name" "${items[@]}")" || return 0
     [ -n "$choice" ] || return 0
-    index_of idx "$choice" "${items[@]}"
+    index_of idx "$choice" "${items[@]}" || continue
     act="${actions[$idx]:-noop}"
     case "$act" in
       connect) action_connect "$mac" ;;
@@ -145,7 +146,7 @@ main_menu() {
     if discovering; then
       items+=("扫描：停止"); actions+=("scan")
     else
-      items+=("扫描：$(omakase_conf bluetooth_scan_seconds 10) 秒"); actions+=("scan")
+      items+=("扫描：${SCAN_SECONDS} 秒"); actions+=("scan")
     fi
     if pairable; then
       items+=("可配对：关"); actions+=("pairable")
@@ -160,7 +161,7 @@ main_menu() {
 
     choice="$(pick "蓝牙" "${items[@]}")" || return 0
     [ -n "$choice" ] || return 0
-    index_of idx "$choice" "${items[@]}"
+    index_of idx "$choice" "${items[@]}" || continue
     act="${actions[$idx]:-noop}"
 
     case "$act" in
@@ -194,16 +195,18 @@ status() {
 }
 
 main() {
+  # --status 被 polybar 周期性调用（interval 10s），不要在这条路径上读配置
   case "${1:-}" in
-    --status) status ;;
-    *)
-      ui_boot "$@"
-      main_menu
+    --status)
+      status
+      return
       ;;
   esac
+  SCAN_SECONDS="$(omakase conf bluetooth_scan_seconds)"
+  main_menu
 }
 
-# 被 source（测试）时不自动执行
+# 被 source 时不自动执行（测试可以逐函数调）
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   main "$@"
 fi

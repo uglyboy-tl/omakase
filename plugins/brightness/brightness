@@ -6,22 +6,24 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-
 VCP=10      # MCCS 亮度代码
-STEP="$(omakase_conf brightness_step 5)"
-ICON=󰃠
+: "${XDG_STATE_HOME:=$HOME/.local/state}"
 STATE="$XDG_STATE_HOME/omakase/brightness/current"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$(id -u).lock"
 BACKEND=""
 
+# 三个可调值一次读完（省两次进程启动）
+mapfile -t cfg < <(omakase conf brightness_step brightness_cache_seconds ddc_display)
+STEP="${cfg[0]}"
+CACHE_TTL="${cfg[1]}"
+DDC_DISPLAY="${cfg[2]}"
+ICON=󰃠
+
 # 访问 /dev/i2c-* 需要 i2c 组权限；没有就如实失败，让后端探测回退到内置屏。
 # 不借 sudo：本项目不假设你有免密 sudo，也不该为了调亮度去要 root。
 _ddc() {
-	local display
-	display="$(omakase_conf ddc_display)"
-	if [ -n "$display" ]; then
-		set -- "--display" "$display" "$@"
+	if [ -n "$DDC_DISPLAY" ]; then
+		set -- "--display" "$DDC_DISPLAY" "$@"
 	fi
 	ddcutil "$@"
 }
@@ -51,34 +53,31 @@ _state_value() {
 }
 
 _state_fresh() {
-	local raw="${1:-}" ts now ttl
+	local raw="${1:-}" ts now
 	ts="${raw##* }"
 	case "$ts" in '' | *[!0-9]*) return 1 ;; esac
 	now="$(date +%s)"
-	ttl="$(omakase_conf brightness_cache_seconds 30)"
-	[ $((now - ts)) -lt "$ttl" ]
+	[ $((now - ts)) -lt "$CACHE_TTL" ]
 }
 
+# 探测就是「能不能跑出数」：命令不在时探针自己会失败，不需要先 command -v
 _detect_backend() {
 	# 缓存新鲜 = 最近一次 ddcutil 读取成功，省掉这次 ~300ms 的探测
-	if _state_fresh "$(read_state)" && command -v ddcutil >/dev/null 2>&1; then
+	if _state_fresh "$(read_state)"; then
 		BACKEND=ddcutil
 		return 0
 	fi
-	if command -v ddcutil >/dev/null 2>&1 &&
-		_ddc getvcp "$VCP" --terse >/dev/null 2>&1; then
+	if _ddc getvcp "$VCP" --terse >/dev/null 2>&1; then
 		BACKEND=ddcutil
 		return 0
 	fi
 	# 探测失败：用户明确配了 ddc_display 才提示补权限，否则静默用内置屏
-	if [ -n "$(omakase_conf ddc_display)" ]; then _ddc_hint; fi
-	if command -v brightnessctl >/dev/null 2>&1 &&
-		brightnessctl -m >/dev/null 2>&1; then
+	if [ -n "$DDC_DISPLAY" ]; then _ddc_hint; fi
+	if brightnessctl -m >/dev/null 2>&1; then
 		BACKEND=brightnessctl
 		return 0
 	fi
-	if command -v xbacklight >/dev/null 2>&1 &&
-		[ -n "$(xbacklight -get 2>/dev/null)" ]; then
+	if [ -n "$(xbacklight -get 2>/dev/null)" ]; then
 		BACKEND=xbacklight
 		return 0
 	fi
@@ -136,13 +135,13 @@ step_percent() {
 notify_brightness() {
   local val="$1"
   [ -n "$val" ] || return 0
-  osd "$val" "$ICON" "$ICON  ${val}%"
+  omakase osd "$val" "$ICON  ${val}%"
 }
 
 if ! _detect_backend; then
 	_ddc_hint
-	printf '没有可用的亮度后端（ddcutil / brightnessctl / xbacklight）\n' >&2
-	notify_error "亮度调节不可用：缺少 ddcutil / brightnessctl / xbacklight"
+	printf '亮度后端都没法用（ddcutil / brightnessctl / xbacklight 已装但读不出数值）\n' >&2
+	omakase notify -e "亮度调节不可用：后端读不出当前值"
 	exit 0   # 键位触发的场景不该让上层报错
 fi
 
