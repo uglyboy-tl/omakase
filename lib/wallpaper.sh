@@ -14,7 +14,7 @@ source "$OMAKASE_HOME/lib/config.sh"
 # 图源目录：配置 wallpaper_dir > 仓库内 submodule > XDG 里的旧位置
 _omakase_wall_dir="$(omakase_conf wallpaper_dir)"
 if [ -z "$_omakase_wall_dir" ]; then
-  for _dir in "$OMAKASE_HOME/share/dynamic-wallpaper/images" "$XDG_DATA_HOME/dynamic-wallpaper/images"; do
+  for _dir in "$OMAKASE_HOME/vendor/dynamic-wallpaper/images" "$XDG_DATA_HOME/dynamic-wallpaper/images"; do
     if [ -d "$_dir" ]; then _omakase_wall_dir="$_dir"; break; fi
   done
 fi

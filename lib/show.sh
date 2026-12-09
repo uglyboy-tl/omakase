@@ -13,9 +13,9 @@ _show_colors_file() {
   local theme_name
   theme_name="$(cat "$state_dir/omakase/theme/current" 2>/dev/null)"
   if [ -z "$theme_name" ]; then
-    theme_name="$(ls "$OMAKASE_HOME/share/themes/colors" 2>/dev/null | sort | head -n1)"
+    theme_name="$(ls "$OMAKASE_HOME/themes/colors" 2>/dev/null | sort | head -n1)"
   fi
-  printf '%s\n' "$OMAKASE_HOME/share/themes/colors/$theme_name/colors.toml"
+  printf '%s\n' "$OMAKASE_HOME/themes/colors/$theme_name/colors.toml"
 }
 
 _show_parse_args() {
@@ -33,7 +33,7 @@ show_terminal() {
   _show_parse_args "$@"
   [ -n "$_SHOW_CMD" ] || { echo "show_terminal: 缺少命令" >&2; return 1; }
 
-  local converter="$OMAKASE_HOME/lib/ansi-to-ansi.py"
+  local converter="$OMAKASE_HOME/lib/py/ansi-to-ansi.py"
   local colors_file; colors_file="$(_show_colors_file)"
   local placeholder="(预览) - 按 Esc/← 返回"
 
@@ -53,7 +53,7 @@ show_gui() {
   _show_parse_args "$@"
   [ -n "$_SHOW_CMD" ] || { echo "show_gui: 缺少命令" >&2; return 1; }
 
-  local converter="$OMAKASE_HOME/lib/ansi-to-pango.py"
+  local converter="$OMAKASE_HOME/lib/py/ansi-to-pango.py"
   local rasi="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-viewer.rasi"
   local colors_file; colors_file="$(_show_colors_file)"
 

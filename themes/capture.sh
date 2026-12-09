@@ -21,8 +21,8 @@
 
 set -euo pipefail
 
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/bootstrap.sh"
-COLORS_DIR="$OMAKASE_HOME/share/themes/colors"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/bootstrap.sh"
+COLORS_DIR="$OMAKASE_HOME/themes/colors"
 STATE_FILE="$XDG_STATE_HOME/omakase/theme/current"
 
 ALL=0

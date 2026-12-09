@@ -216,14 +216,14 @@ render() {
   mv -f "$tmp" "$output_file"
 }
 
-# ---- 渲染声明（share/themes/render.conf）与批量应用 --------------------------
+# ---- 渲染声明（themes/render.conf）与批量应用 --------------------------
 
-OMAKASE_THEMES_DIR="${OMAKASE_THEMES_DIR:-${OMAKASE_HOME:-}/share/themes}"
+OMAKASE_THEMES_DIR="${OMAKASE_THEMES_DIR:-${OMAKASE_HOME:-}/themes}"
 COLORS_DIR="$OMAKASE_THEMES_DIR/colors"
 TEMPLATES_DIR="$OMAKASE_THEMES_DIR/templates"
 RENDER_CONF_FILE="${RENDER_CONF_FILE:-$OMAKASE_THEMES_DIR/render.conf}"
 
-# 模板路径：先找 share/themes/templates/，找不到再按 $OMAKASE_HOME/share/ 解析。
+# 模板路径：先找 themes/templates/，找不到再按 $OMAKASE_HOME/ 解析。
 # 插件专属模板放在插件目录里（plugins/<id>/*.tpl），不塞进公共模板目录，
 # 插件的 render.conf 里写相对插件目录的文件名即可。
 render_template_path() {
@@ -234,8 +234,8 @@ render_template_path() {
     printf '%s' "$tmpl"
   elif [ -f "$TEMPLATES_DIR/$tmpl" ]; then
     printf '%s' "$TEMPLATES_DIR/$tmpl"
-  elif [ -n "${OMAKASE_HOME:-}" ] && [ -f "$OMAKASE_HOME/share/$tmpl" ]; then
-    printf '%s' "$OMAKASE_HOME/share/$tmpl"
+  elif [ -n "${OMAKASE_HOME:-}" ] && [ -f "$OMAKASE_HOME/$tmpl" ]; then
+    printf '%s' "$OMAKASE_HOME/$tmpl"
   else
     return 1
   fi

@@ -2,12 +2,12 @@
 # shellcheck disable=SC2034  # 上游调色板里有几个色值只留给主题扩展，不算漏用
 ## dwall - 按时段切换壁纸（本项目内使用的补丁版）
 ##
-## 来源：adi1090x/dynamic-wallpaper 的 dwall.sh，见 share/dynamic-wallpaper/。
-## 许可：上游项目以 **GPL-3.0** 发布（share/dynamic-wallpaper/LICENSE），本文件作为它的修改版
+## 来源：adi1090x/dynamic-wallpaper 的 dwall.sh，见 vendor/dynamic-wallpaper/。
+## 许可：上游项目以 **GPL-3.0** 发布（vendor/dynamic-wallpaper/LICENSE），本文件作为它的修改版
 ##       也适用 GPL-3.0；仓库其余部分为 MIT，见 LICENSE 与 README 的「许可」一节。
 ## 与原版的主要差异：壁纸目录改为本仓库的 submodule（上游写死 /usr/share）、
 ## 设壁纸失败时不再静默返回 0、状态文件改到 XDG_STATE_HOME。
-## 不要直接改 share/dynamic-wallpaper/ 里的文件——那是 submodule，改这里。
+## 不要直接改 vendor/dynamic-wallpaper/ 里的文件——那是 submodule，改这里。
 
 ## Author  : Aditya Shakya (adi1090x)
 ## Mail    : adi1090x@gmail.com
@@ -31,7 +31,7 @@ MAGENTABG="$(printf '\033[45m')"  CYANBG="$(printf '\033[46m')"
 WHITEBG="$(printf '\033[47m')"    BLACKBG="$(printf '\033[40m')"
 
 ## Wallpaper directory（由配置 wallpaper_dir 决定，见 lib/wallpaper.sh）
-DIR="${WALLPAPER_DIR:-$OMAKASE_HOME/share/dynamic-wallpaper/images}"
+DIR="${WALLPAPER_DIR:-$OMAKASE_HOME/vendor/dynamic-wallpaper/images}"
 HOUR=`date +%k`
 
 ## Wordsplit in ZSH

@@ -21,7 +21,7 @@ shebang_scripts() {
 mapfile -t scripts < <(
   {
     git ls-files --cached --others --exclude-standard \
-      '*.sh' 'setup' 'bin/*' 'settings/*' 'tests/*' 'share/themes/capture.sh'
+      '*.sh' 'setup' 'bin/*' 'settings/*' 'tests/*' 'themes/capture.sh'
     shebang_scripts
   } | grep -v '\.py$' | sort -u |
     # 已从索引删除但还没提交的文件仍在 ls-files 里，跳过实际不存在的

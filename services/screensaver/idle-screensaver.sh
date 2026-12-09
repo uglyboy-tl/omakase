@@ -7,7 +7,7 @@
 #   idle-screensaver.sh stop       结束正在显示的屏保
 #   idle-screensaver.sh status     打印空闲时间与抑制原因
 # 配置：screensaver_dir / screensaver_idle_seconds / screensaver_slide_seconds
-#   （share/defaults/default.conf，可用 ~/.config/omakase/local.conf 覆盖）
+#   （defaults/default.conf，可用 ~/.config/omakase/local.conf 覆盖）
 #
 
 set -u
@@ -17,7 +17,7 @@ source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/l
 # 优先级：环境变量 > 配置文件 > 内置默认
 IMAGES="${IDLE_SCREENSAVER_DIR:-$(omakase_conf screensaver_dir)}"
 [ -n "$IMAGES" ] || IMAGES="$(omakase_conf wallpaper_dir)"
-[ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/share/dynamic-wallpaper/images"
+[ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
 TIMEOUT="${IDLE_SCREENSAVER_TIMEOUT:-$(omakase_conf screensaver_idle_seconds 300)}"
 DELAY="${IDLE_SCREENSAVER_DELAY:-$(omakase_conf screensaver_slide_seconds 10)}"
 STATE="${XDG_RUNTIME_DIR:-/tmp}/idle-screensaver"

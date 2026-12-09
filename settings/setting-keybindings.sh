@@ -12,8 +12,8 @@ source "$OMAKASE_HOME/lib/sxhkd.sh"
 source "$OMAKASE_HOME/lib/plugins.sh" # 键位一览包含插件提供的键位
 ui_boot "$@"
 
-SXHKD_CMD="$OMAKASE_HOME/lib/sxhkd-shortcuts.py"
-ALIGN_CMD="$OMAKASE_HOME/lib/column_align.py"
+SXHKD_CMD="$OMAKASE_HOME/lib/py/sxhkd-shortcuts.py"
+ALIGN_CMD="$OMAKASE_HOME/lib/py/column_align.py"
 
 # 框架自己的键位说明；插件提供的键位不写在这里（标签用插件自己的 name）
 declare -A SHORTCUTS=(

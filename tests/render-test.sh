@@ -9,8 +9,8 @@ isolate
 # 主题源与 render.conf 都用副本，避免测试污染仓库
 export OMAKASE_THEMES_DIR="$TEST_BASE/themes"
 export RENDER_CONF_FILE="$TEST_BASE/render.conf"
-cp -r "$OMAKASE_HOME/share/themes" "$OMAKASE_THEMES_DIR"
-cp "$OMAKASE_HOME/share/themes/render.conf" "$RENDER_CONF_FILE"
+cp -r "$OMAKASE_HOME/themes" "$OMAKASE_THEMES_DIR"
+cp "$OMAKASE_HOME/themes/render.conf" "$RENDER_CONF_FILE"
 source "$OMAKASE_HOME/lib/render.sh"
 
 echo "渲染一套主题"

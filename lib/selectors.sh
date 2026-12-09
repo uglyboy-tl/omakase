@@ -10,7 +10,7 @@ _SELECTORS_LOADED=1
 : "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
 export OMAKASE_HOME
 
-IMG_PREVIEW="$OMAKASE_HOME/lib/img-preview.py"
+IMG_PREVIEW="$OMAKASE_HOME/lib/py/img-preview.py"
 # rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
@@ -140,12 +140,6 @@ _rofi_icon_worker() {
   fi
 }
 export -f _rofi_icon_worker
-
-# rofi 选择器：用户选择的内容走 stdout；0=成功, 1=取消
-# 插件自己的 rasi 路径：<config>/rofi/plugins/<id>/<id>.rasi（由 `omakase theme` 渲染）
-rofi_plugin_theme() { # <id>
-  printf '%s/rofi/plugins/%s/%s.rasi' "${XDG_CONFIG_HOME:-$HOME/.config}" "$1" "$1"
-}
 
 # rofi 只允许一个实例（它用 pidfile 锁）：已有实例时新调用会直接退出，屏幕上什么都不发生。
 # 返回 0 = 被占用（已把原因说出去），调用方据此放弃本次弹窗。

@@ -248,7 +248,7 @@ install() {
 
   say
   say "sxhkd 片段"
-  link "$ROOT/share/hooks/omakase.sxhkd" "$SXHKD_DROPIN_DIR/omakase.sxhkd"
+  link "$ROOT/defaults/omakase.sxhkd" "$SXHKD_DROPIN_DIR/omakase.sxhkd"
   link "$CONF_DIR/hooks/plugins.sxhkd" "$SXHKD_DROPIN_DIR/omakase-plugins.sxhkd"
   # 第一方插件的键位片段是静态文件，逐个链进 conf.d（链接名用插件 id，目录名不参与）。
   # 列表由 `omakase plugin paths` 给：它认用户目录的覆盖版，setup 里不重复 glob。
@@ -289,7 +289,7 @@ install() {
     theme="$(cat "$state_file")"
   fi
   if [ -z "$theme" ]; then
-    theme="$(ls "$ROOT/share/themes/colors" 2>/dev/null | head -n1)"
+    theme="$(ls "$ROOT/themes/colors" 2>/dev/null | head -n1)"
   fi
   if [ -z "$theme" ]; then
     warn "仓库里没有主题，跳过渲染"

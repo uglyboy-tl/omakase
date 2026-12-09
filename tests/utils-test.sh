@@ -5,8 +5,8 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 isolate
-SXHKD_PY="$OMAKASE_HOME/lib/sxhkd-shortcuts.py"
-ALIGN_PY="$OMAKASE_HOME/lib/column_align.py"
+SXHKD_PY="$OMAKASE_HOME/lib/py/sxhkd-shortcuts.py"
+ALIGN_PY="$OMAKASE_HOME/lib/py/column_align.py"
 
 fixture="$TEST_BASE/sxhkdrc"
 cat > "$fixture" <<'EOF'
