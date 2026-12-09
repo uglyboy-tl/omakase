@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# config.sh - 配置读取：share/defaults/default.conf 提供默认值，~/.config/omakase/local.conf 覆盖
+# config.sh - 配置读取：defaults/default.conf 提供默认值，~/.config/omakase/local.conf 覆盖
 #
 # 脚本不写死本地路径/数值，一律走 omakase_conf <key> [默认值]。
 # 值里允许以 `~/` 或 `$HOME/` 开头，读取时展开。
@@ -8,7 +8,7 @@
 _CONFIG_LOADED=1
 
 : "${XDG_CONFIG_HOME:=$HOME/.config}"
-OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/share/defaults/default.conf}"
+OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/defaults/default.conf}"
 OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$XDG_CONFIG_HOME/omakase/local.conf}"
 
 declare -A _OMAKASE_CONF=()
@@ -48,9 +48,32 @@ _config_load() {
       key="${key//[[:space:]]/}"
       value="${value%"${value##*[![:space:]]}"}"
       [ -n "$key" ] || continue
+      # 逗号分隔的值在加载时规整：每项去两端空白、丢空项、再拼回逗号。
+      # 读的时候就能直接 IFS=, 切，不用每处再做一遍防御。
+      case "$value" in
+        *,*)
+          _normalize_list "$value"
+          value="$_NORM_RESULT"
+          ;;
+      esac
       _OMAKASE_CONF["$key"]="$value"
     done < "$file"
   done
+}
+
+# 结果写进 _NORM_RESULT（不靠 echo，避免加载时为每个键 fork 一次）
+_normalize_list() { # <value>
+  local item out=""
+  local -a parts=()
+  local IFS=','
+  read -ra parts <<< "$1"
+  for item in "${parts[@]}"; do
+    item="${item#"${item%%[![:space:]]*}"}"
+    item="${item%"${item##*[![:space:]]}"}"
+    [ -n "$item" ] || continue
+    out="${out:+$out,}$item"
+  done
+  _NORM_RESULT="$out"
 }
 _config_load
 
@@ -70,16 +93,11 @@ omakase_conf() { # <key> [默认值]
   _expand_home "$value"
 }
 
-omakase_conf_list() { # <key>：逗号分隔 → 一行一项（两端空白去掉，允许 `a, b` 这种写法）
-  local value item
+omakase_conf_list() { # <key>：逗号分隔 → 一行一项（值在加载时已规整）
+  local value
   value="$(omakase_conf "$1")"
   [ -n "$value" ] || return 0
-  # 用 read 逐项读，不用 `for item in $value`：后者会做路径展开（值里的 * 会变文件名）
-  while IFS= read -r item; do
-    item="${item#"${item%%[![:space:]]*}"}"
-    item="${item%"${item##*[![:space:]]}"}"
-    [ -n "$item" ] && printf '%s\n' "$item"
-  done <<< "${value//,/$'\n'}"
+  printf '%s\n' "${value//,/$'\n'}"
 }
 
 # 声明的 key：系统默认配置 + 各插件的 defaults.conf（一行一个，去重）

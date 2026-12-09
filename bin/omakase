@@ -24,6 +24,7 @@ source "$OMAKASE_HOME/lib/render.sh"
 source "$OMAKASE_HOME/lib/selectors.sh"
 source "$OMAKASE_HOME/lib/notify.sh"
 source "$OMAKASE_HOME/lib/plugins.sh"
+source "$OMAKASE_HOME/lib/clipboard.sh"
 
 usage() {
   cat <<EOF
@@ -39,11 +40,16 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
   omakase wall [风格名]      壁纸风格切换；不带参数进入选择界面
   omakase wall --refresh     按当前风格重设当前时段图（omakase-wallpaper.timer 调）
   omakase font [字体名]      等宽字体切换
+  omakase notify [-e|--error] <文本>
+                             发一条通知（供非 bash 插件用）
+  omakase conf <键>...       读配置值，一行一个、与参数同序（供非 bash 插件用）
   omakase toggle [key [0|1]] 列出开关 / 翻转 / 设为指定状态
   omakase plugin <list|info|enable|disable|run> [id]
                              插件：列出 / 详情 / 启用 / 停用 / 执行
   omakase <插件 id | 别名>   直接执行对应插件（如 bluetooth、shot、launcher）
-  omakase osd <插件 id> …     拿该插件的指示条（如 omakase osd volume up）
+  omakase osd <0-100> <文本> 指示条（音量 / 亮度反馈；后端与时长由配置决定）
+  omakase clipboard [-t <mime>] <文件|->
+                             写剪贴板（参数写 - 表示从 stdin 读）
   omakase session            会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸
   omakase session-watch      会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用会话
   omakase lock               立即拉起屏保（遮屏，无认证，有输入即退出）
@@ -221,7 +227,14 @@ plugin_cli() {
       printf '名称        %s\n' "$(plugin_field "$id" name)"
       printf '说明        %s\n' "$(plugin_field "$id" description)"
       printf '状态        %s\n' "$(plugin_state "$id")"
-      printf 'kinds       %s\n' "$(plugin_field "$id" kinds)"
+      local kinds modules
+      kinds="$(plugin_kinds "$id" | tr '\n' ' ')"
+      printf '槽位        %s\n' "${kinds% }"
+      if plugin_kinds_has "$id" bar-widget; then
+        modules="$(grep -o '^\[module/[^]]*\]' "$(plugin_dir "$id")/polybar.ini" 2>/dev/null |
+          sed 's/^\[module\///; s/\]$//' | tr '\n' ' ' || true)"
+        printf 'bar 模块    %s\n' "${modules% }"
+      fi
       printf '实现        %s\n' "$(plugin_field "$id" bin)"
       printf '依赖        %s\n' "$(plugin_field "$id" requires)"
       local alias_of
@@ -309,7 +322,7 @@ main() {
       exec "$OMAKASE_HOME/settings/setting-font.sh" "$@"
       ;;
     session)
-      exec "$OMAKASE_HOME/settings/session" "$@"
+      exec "$OMAKASE_HOME/services/session/session" "$@"
       ;;
     session-watch)
       session_watch
@@ -345,17 +358,80 @@ main() {
       sxhkd_run
       ;;
     osd)
-      # osd 只管「把某个指示条交给提供它的插件」，不列清单：第一个参数就是插件 id
-      local what="${1:-}"
-      shift || true
-      if [ -z "$what" ]; then
-        printf '用法: omakase osd <插件 id> [参数…]（如 omakase osd volume up）\n' >&2
+      # 指示条：<0-100> <文本>。后端 / 时长 / 原位替换都由配置决定，不归调用方管
+      if [ $# -ne 2 ] || [[ ! ${1:-} =~ ^[0-9]+$ ]]; then
+        printf '用法: omakase osd <0-100> <文本>\n' >&2
         return 2
       fi
-      plugin_run "$what" "$@"
+      osd "$1" "$2"
       ;;
     plugin)
       plugin_cli "$@"
+      ;;
+    conf)
+      # 读配置：每个参数一个键，输出时一行一个、与参数同序。
+      # 逗号分隔的值已由加载器规整过，读出来直接 `IFS=,` 就能切。
+      if [ $# -eq 0 ]; then
+        printf '用法: omakase conf <键>...\n' >&2
+        return 2
+      fi
+      local key
+      for key in "$@"; do
+        omakase_conf "$key"
+        printf '\n'
+      done
+      ;;
+    notify)
+      # 给非 bash 插件用的通知入口：omakase notify [-e|--error] <文本>
+      local level=normal
+      case "${1:-}" in
+        -e | --error)
+          level=critical
+          shift
+          ;;
+      esac
+      if [ -z "${1:-}" ]; then
+        printf '用法: omakase notify [-e|--error] <文本>\n' >&2
+        return 2
+      fi
+      if [ "$level" = critical ]; then
+        notify_error "$*"
+      else
+        notify "$*"
+      fi
+      ;;
+    clipboard)
+      # 写剪贴板：clipboard [-t <mime>] <文件|->（`-` 表示从 stdin 读）
+      local mime=text/plain src=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          -t | --type)
+            if [ $# -lt 2 ]; then
+              printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
+              return 2
+            fi
+            mime="$2"
+            shift 2
+            ;;
+          *)
+            if [ -n "$src" ]; then
+              printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
+              return 2
+            fi
+            src="$1"
+            shift
+            ;;
+        esac
+      done
+      if [ -z "$src" ]; then
+        printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
+        return 2
+      fi
+      # 后端缺失由紧口自己报：调用方（如键位触发的插件）看不到 stderr
+      if ! clipboard_put "$mime" "$src"; then
+        notify_error "剪贴板不可用：没有后端（跑一次 omakase doctor 看缺什么）" 2>/dev/null || true
+        return 1
+      fi
       ;;
     toggle)
       exec "$OMAKASE_HOME/settings/toggle" "$@"

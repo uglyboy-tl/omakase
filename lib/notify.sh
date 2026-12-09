@@ -25,10 +25,10 @@ _notify_impl() {
 notify()       { _notify_impl normal   "$@"; }
 notify_error() { _notify_impl critical "$@"; }
 
-# osd - 音量/亮度指示条：<0-100> <图标> <文本>
+# osd - 桌面指示条：<0-100> <文本>
 # 后端来自配置 osd=dunst|notify-send|none；dunst 在跑时用 dunstify 以便原位替换
 osd() {
-  local value="$1" icon="$2" text="$3"
+  local value="$1" text="$2"
   local backend timeout
   if ! declare -F omakase_conf >/dev/null 2>&1; then
     source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
@@ -40,13 +40,13 @@ osd() {
     none) return 0 ;;
     notify-send)
       command -v notify-send >/dev/null 2>&1 || return 0
-      notify-send -i "$icon" -t "$timeout" "$text" -h int:value:"$value"
+      notify-send -t "$timeout" "$text" -h int:value:"$value"
       ;;
     *)
       if command -v dunstify >/dev/null 2>&1 && pgrep -x dunst >/dev/null 2>&1; then
-        dunstify -i "$icon" -r 2593 -t "$timeout" "$text" -h int:value:"$value"
+        dunstify -r 2593 -t "$timeout" "$text" -h int:value:"$value"
       elif command -v notify-send >/dev/null 2>&1; then
-        notify-send -i "$icon" -t "$timeout" "$text" -h int:value:"$value"
+        notify-send -t "$timeout" "$text" -h int:value:"$value"
       fi
       ;;
   esac
