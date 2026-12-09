@@ -9,6 +9,8 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
+# 重启只杀 sxhkd 自己：默认的 control-group 会把从键位启动的终端一起 SIGKILL
+KillMode=process
 # 等 X socket（user manager 启动早于 X；DISPLAY 由会话 import 进来）
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
 # 清掉上一个实例并等它真的退出：sxhkd 抢不到键会直接退，快速 restart 时这就是失败循环的根源
