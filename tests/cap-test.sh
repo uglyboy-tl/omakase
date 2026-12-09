@@ -45,28 +45,31 @@ out="$(DISPLAY=:0 PATH="$STUB:$PATH" notify "后端失败回落")"
 eq "notify-send 失败时回落 stdout" "后端失败回落" "$out"
 stub notify-send
 
+CLI="$OMAKASE_HOME/bin/omakase"
+
+# 命令行入口跑子进程：handler 里的 args.process 会 exit，同进程调用会连带结束测试
 echo "notify：命令行入口"
-out="$(unset DISPLAY WAYLAND_DISPLAY; PATH="$STUB:$PATH" notify_cli "第一行" "第二行")"
+out="$(env -u DISPLAY -u WAYLAND_DISPLAY "$CLI" notify "第一行" "第二行")"
 eq "多说几句合成一条" "第一行 第二行" "$out"
-notify_cli >/dev/null 2>&1
-eq "缺文本给用法" "2" "$?"
-notify_cli -e >/dev/null 2>&1
-eq "-e 缺文本也给用法" "2" "$?"
+"$CLI" notify >/dev/null 2>&1
+eq "缺文本给用法" "1" "$?"
+"$CLI" notify -e >/dev/null 2>&1
+eq "-e 缺文本也给用法" "1" "$?"
 
 echo "clipboard：写剪贴板 / 缺后端"
 stub xclip
-printf 'abc' | PATH="$STUB:$PATH" clipboard_put text/plain -
+printf 'abc' | PATH="$STUB:$PATH" clipboard_put text/plain ""
 eq "有 xclip 时返回 0" "0" "$?"
 has "传给 xclip 的 mime 与选择区" "$(cat "$TEST_BASE/calls.log")" "-selection clipboard -t text/plain"
 rm -f "$TEST_BASE/calls.log"
-printf 'abc' | PATH=/nonexistent clipboard_put text/plain -
+printf 'abc' | PATH=/nonexistent clipboard_put text/plain ""
 eq "缺后端返回 1" "1" "$?"
-clipboard_cli >/dev/null 2>&1
-eq "缺参数给用法" "2" "$?"
-clipboard_cli a b >/dev/null 2>&1
-eq "多个位置参数给用法" "2" "$?"
-clipboard_cli -t >/dev/null 2>&1
-eq "-t 缺值给用法" "2" "$?"
+printf 'abc' | PATH="$STUB:$PATH" "$CLI" clipboard >/dev/null 2>&1
+eq "不给文件就从 stdin 读" "0" "$?"
+"$CLI" clipboard /nonexistent 多余 >/dev/null 2>&1
+eq "读不到文件返回 1（多余参数不看）" "1" "$?"
+"$CLI" clipboard -t >/dev/null 2>&1
+eq "-t 缺值给用法" "1" "$?"
 
 echo "osd：后端清单与分派"
 eq "osd 键的取值清单" "dunst notify-send none" "$(osd_backend_names | tr '\n' ' ' | sed 's/ $//')"
@@ -120,15 +123,25 @@ WALLPAPER_CMD="$STUB/dwall" wallpaper_cli --refresh >/dev/null 2>&1
 eq "有记录风格时 --refresh 返回 0" "0" "$?"
 
 echo "omakase 子命令的参数校验"
-osd_cli 150 "超范围" >/dev/null 2>&1
-eq "osd 拒绝 0-100 之外" "2" "$?"
-osd_cli 42 >/dev/null 2>&1
-eq "osd 缺文本给用法" "2" "$?"
-clipboard_cli /nonexistent-file >/dev/null 2>&1
+"$CLI" osd 150 "超范围" >/dev/null 2>&1
+eq "osd 拒绝 0-100 之外" "1" "$?"
+"$CLI" osd 42 >/dev/null 2>&1
+eq "osd 缺文本给用法" "1" "$?"
+"$CLI" clipboard /nonexistent-file >/dev/null 2>&1
 eq "clipboard 读不到文件返回 1" "1" "$?"
 
 echo "lock：命令行校验"
-lock_cli x >/dev/null 2>&1
-eq "多余参数给用法" "2" "$?"
+"$CLI" lock x >/dev/null 2>&1
+eq "多余参数给用法" "1" "$?"
+
+echo "子命令表"
+"$CLI" version >/dev/null 2>&1
+eq "version 命中" "0" "$?"
+"$CLI" --version >/dev/null 2>&1
+eq "--version 别名命中" "0" "$?"
+"$CLI" nosuchcommand >/dev/null 2>&1
+eq "未注册子命令返回 1" "1" "$?"
+"$CLI" osd 42 文本 多余 >/dev/null 2>&1
+eq "osd 多给的位置参数也照常用前两个" "0" "$?"
 
 finish
