@@ -25,10 +25,23 @@
 **服务**
 - `services/<组>/` 各自持有 unit 与实现：`session` / `sxhkd` / `wallpaper` / `screensaver`
 
+**能力层**
+- `lib/` 下按能力分目录，一个能力一个 `api.sh`：`notify` / `osd` / `clipboard` / `lock` / `wallpaper`；
+  后端实现就在 `api.sh` 里，将来要换实现才拆 `backends/`
+- 调用方走 `omakase` 子命令：`settings/*.sh` 与 `services/session` 不再直调能力函数；
+  `lib/bootstrap.sh` 不 source 任何能力；`lib/` 内部的提示一律调 `omakase notify`
+- `osd` 键的取值范围只由 `lib/osd/api.sh` 列一次，`doctor` 复用
+- 选择界面层单独成 `lib/ui.sh`：`bootstrap.sh` 只留路径/XDG/log/config，常驻进程与会话初始化
+  不再连带加载 296 行 rofi/fzf 实现；这些脚本读配置改走 `omakase conf`，`preview.sh` 改成
+  `<风格> <图源目录>` 两个入参
+- 子命令参数错误统一 `return 2`（`lock` 此前是 1）；`omakase osd` 现在拒绝 0-100 之外的值
+
 **新增命令**
 - `omakase clipboard [-t <mime>] <文件|->`：写剪贴板，后端（现为 xclip）与失败提示都在系统侧
 
 **修复**
+- `sxhkd.service` 加 `KillMode=process`：此前默认的 `control-group` 让「重载键位」连带 SIGKILL
+  掉从快捷键启动的窗口（终端一重启没了），现在只杀 sxhkd 自己
 - 截图「仅复制」模式此前没有截图：`clip -` 读的是脚本自己的 stdin
 - `xclip` 的后台进程会继承 stdout，`$(omakase clipboard …)` 因此永久等 EOF
 - `omakase conf` 一次可读多个键；逗号列表在加载时规整，读取侧不再各自 trim

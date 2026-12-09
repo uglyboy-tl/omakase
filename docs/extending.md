@@ -79,14 +79,16 @@
    `ExecStart` 写 `%h/.local/bin/omakase <子命令>`，这样与仓库位置无关。
 2. 要实现就放同目录（脚本第一行 `source .../lib/bootstrap.sh`），在 `bin/omakase` 加子命令转发。
    常驻实现属于系统，直接 source `lib/`；`plugins/` 里的代码只能调 `omakase` 命令。
+   只读配置的话优先 `omakase conf <键>...`（一次进程读完），需要写日志再 source `lib/log.sh`。
 3. `./setup` 会递归找 `services/` 下所有 `*.service` / `*.timer`，平铺软链到
    `~/.config/systemd/user/`；没有 `[Install]` 的 unit 只由 timer/依赖触发。
    **文件名必须唯一**（平铺后会同名互相覆盖），重名时 `./setup` 直接报错不继续
    （卸载时只警告并尽力清理，不会因为仓库残缺卡住）。
-4. 需要选择界面就调 `ui_boot "$@"` 与 `select_ui`，不要自己拼 rofi/fzf 命令。
+4. 需要选择界面：先 `source "$OMAKASE_HOME/lib/ui.sh"`，再调 `ui_boot "$@"` 与 `select_ui`，
+   不要自己拼 rofi/fzf 命令（不在 UI 里的脚本不该加载这一层）。
 5. 新依赖写进 `deps.txt`：包名与检查命令不同时用 `[cmd: xxx]`，
    任一满足即可时用 `[cmd: a|b]`，python 模块用 `[py: xxx]`。
-6. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `notify_error`。
+6. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `omakase notify [-e]`。
 
 ## 测试约定
 

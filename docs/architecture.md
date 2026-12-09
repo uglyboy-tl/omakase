@@ -4,8 +4,9 @@
 
 ```
 bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）；setup 软链到 ~/.local/bin
-lib/        代码层：bootstrap/api、运行时原语（config/log/notify/selectors/menu）、
-            引擎（render/plugins/doctor）、功能库（wallpaper/picom/sxhkd/toggles/show）、lib/py/
+lib/        代码层：bootstrap、运行时原语（config/log/selectors/menu）、
+            引擎（render/plugins/doctor）、功能库（picom/sxhkd/toggles/show）、lib/py/、
+            能力（notify/osd/clipboard/lock/wallpaper，见 docs/capabilities.md）
 plugins/    可插拔能力：每个目录一个插件（声明 + 实现 + polybar 模块 + 键位片段 + 模板）
 services/   常驻功能：每个目录一组 systemd unit + 它跑的脚本（含会话初始化）
 settings/   设置界面：入口、六个菜单项、开关引擎的调用方
@@ -46,15 +47,19 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 
 | 文件 | 职责 |
 |---|---|
-| `bootstrap.sh` | 系统内脚本的公共前置：定位仓库根、导 XDG 与沙盒变量、加载运行时库、`ui_boot` |
+| `bootstrap.sh` | 系统内脚本的公共前置：定位仓库根、导 XDG 与沙盒变量、加载 `log.sh` 与 `config.sh` |
+| `ui.sh` | 选择界面层：`selectors.sh` + `menu.sh` + `ui_boot`（只有会开界面的脚本加载） |
 | `config.sh` | 配置读取：默认值 + 本地覆盖，`omakase_conf` / `omakase_conf_list` / `omakase_conf_keys` |
 | `log.sh` | 落文件的日志：`omakase_log <名字> <消息>` |
 | `selectors.sh` | 选择界面：fzf / rofi 两种实现、`select_ui` 的统一分派与降级 |
 | `menu.sh` | 通用菜单循环 + 「退出整个菜单栈」的传播 |
-| `notify.sh` | 消息输出（桌面通知或命令行）与 OSD 指示条 |
+| `notify/api.sh` | 通知能力：`notify` / `notify_error` / `notify_cli`（桌面通知，落不到时打终端） |
+| `osd/api.sh` | 指示条能力：`osd` / `osd_cli`（dunst / notify-send / none） |
+| `clipboard/api.sh` | 剪贴板能力：`clipboard_put` / `clipboard_cli`（xclip） |
+| `lock/api.sh` | 锁屏能力：现在的实现是内置屏保 |
+| `wallpaper/api.sh` | 壁纸能力：风格列表、当前风格、套用、按时段刷新（`bin/dwall`） |
 | `render.sh` | 主题渲染：颜色派生、模板替换、原子写入、覆盖备份、两阶段提交、重载 |
 | `toggles.sh` | 开关引擎：发现、依赖过滤、状态读写、批量套用 |
-| `wallpaper.sh` | 壁纸引擎：风格列表、当前风格、套用、按时段刷新 |
 | `picom.sh` | 合成器的安全重载：等进程与窗口清单稳定再发信号 |
 | `sxhkd.sh` | sxhkd 配置文件发现（启动与快捷键一览共用同一套） |
 | `show.sh` | 内容展示层：把带 ANSI 颜色的命令输出投到 fzf 预览窗或 rofi 只读窗 |
@@ -64,7 +69,7 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 | `lib/py/ansi_parse.py` / `ansi-to-*.py` | ANSI 序列解析与两种转换（Pango / ANSI） |
 | `lib/py/sxhkd-shortcuts.py` | sxhkdrc 解析与花括号展开 |
 | `lib/py/column_align.py` | TSV 按显示宽度对齐（CJK 记 2 列） |
-| `font-sample.sh` / `wallpaper-image.sh` | 字体样张、壁纸预览图的路径输出 |
+| `font-sample.sh` / `wallpaper/preview.sh` | 字体样张、壁纸预览图的路径输出 |
 
 ## 主题渲染管线
 
