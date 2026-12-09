@@ -4,7 +4,7 @@
 
 ```
 bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）；setup 软链到 ~/.local/bin
-lib/        代码层：bootstrap、运行时原语（config/log/selectors/menu）、
+lib/        代码层：core（import/path）与运行时原语（config/log/selectors/menu）、
             引擎（render/plugins/doctor）、功能库（picom/sxhkd/toggles/show）、lib/py/、
             能力（notify/osd/clipboard/lock/wallpaper，见 docs/capabilities.md）
 plugins/    可插拔能力：每个目录一个插件（声明 + 实现 + polybar 模块 + 键位片段 + 模板）
@@ -47,7 +47,8 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 
 | 文件 | 职责 |
 |---|---|
-| `bootstrap.sh` | 系统内脚本的公共前置：定位仓库根、导 XDG 与沙盒变量、加载 `log.sh` 与 `config.sh` |
+| `core/import.sh` | 模块导入：`import <模块>` 按 `lib/` 相对路径去重加载（一个文件每进程只加载一次） |
+| `core/path.sh` | 路径：仓库根、四个 XDG 的默认值与导出、应用名、`path.*_dir` |
 | `ui.sh` | 选择界面层：`selectors.sh` + `menu.sh` + `ui_boot`（只有会开界面的脚本加载） |
 | `config.sh` | 配置读取：默认值 + 本地覆盖，`omakase_conf` / `omakase_conf_list` / `omakase_conf_keys` |
 | `log.sh` | 落文件的日志：`omakase_log <名字> <消息>` |
@@ -113,8 +114,8 @@ defaults/default.conf    默认值（随版本库分发）
 
 | 变量 | 作用 |
 |---|---|
-| `OMAKASE_CONFIG_HOME` | 产物写到别处，不覆盖真实配置 |
-| `OMAKASE_STATE_HOME` | 状态写到别处 |
+| `XDG_CONFIG_HOME` | 产物写到别处，不覆盖真实配置 |
+| `XDG_STATE_HOME` | 状态与日志写到别处 |
 | `OMAKASE_DRY_RUN=1` | 照常渲染，但不执行重载命令 |
 | `OMAKASE_CONF_LOCAL` | 换一份本地配置 |
 | `SELECTOR_UI` / `--tui` `--gui` | 指定选择界面 |

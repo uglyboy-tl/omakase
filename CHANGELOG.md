@@ -36,6 +36,10 @@
   `<风格> <图源目录>` 两个入参
 - 子命令参数错误统一 `return 2`（`lock` 此前是 1）；`omakase osd` 现在拒绝 0-100 之外的值
 
+**代码层**
+- 新增 `lib/core/import.sh`：`import <模块>` 按 `lib/` 相对路径去重加载（借鉴 bashlet），
+  因此删掉 18 处 `_XXX_LOADED` 守卫；模块不再互相 `source` 具体文件名
+
 **新增命令**
 - `omakase clipboard [-t <mime>] <文件|->`：写剪贴板，后端（现为 xclip）与失败提示都在系统侧
 

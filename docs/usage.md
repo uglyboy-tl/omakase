@@ -143,8 +143,8 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' deps.txt | tr '\n' ' ')
 把产物与状态改到临时目录，并且不执行任何重载命令：
 
 ```bash
-OMAKASE_CONFIG_HOME=/tmp/omakase-try/config \
-OMAKASE_STATE_HOME=/tmp/omakase-try/state \
+XDG_CONFIG_HOME=/tmp/omakase-try/config \
+XDG_STATE_HOME=/tmp/omakase-try/state \
 OMAKASE_DRY_RUN=1 \
 omakase theme nord
 ```

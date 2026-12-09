@@ -40,7 +40,7 @@ omakase doctor
 
 ```
 bin/         入口：omakase、dwall（由 setup 软链到 ~/.local/bin）
-lib/         代码层：bootstrap/api 与各功能库；lib/py/ 是 python 小工具
+lib/         代码层：core/（import、path）与各功能库；lib/py/ 是 python 小工具
 plugins/     可插拔能力：一个目录一个插件（声明 + 实现 + 模块/键位/模板）
 services/    常驻功能：一个目录一组 unit + 它跑的脚本
 settings/    设置界面：入口、菜单项、开关实现（会话初始化在 services/session/）

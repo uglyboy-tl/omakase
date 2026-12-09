@@ -77,9 +77,10 @@
 
 1. 建 `services/<名字>/`，把 unit 放进去（文件名保持平铺，systemd 不读子目录）。
    `ExecStart` 写 `%h/.local/bin/omakase <子命令>`，这样与仓库位置无关。
-2. 要实现就放同目录（脚本第一行 `source .../lib/bootstrap.sh`），在 `bin/omakase` 加子命令转发。
+2. 要实现就放同目录（脚本开头 `source "${BASH_SOURCE[0]%/*}/../../lib/core/import.sh"`，
+   再 `import core/path log config` 之类按需加载），在 `bin/omakase` 加子命令转发。
    常驻实现属于系统，直接 source `lib/`；`plugins/` 里的代码只能调 `omakase` 命令。
-   只读配置的话优先 `omakase conf <键>...`（一次进程读完），需要写日志再 source `lib/log.sh`。
+   只读配置的话优先 `omakase conf <键>...`（一次进程读完）。
 3. `./setup` 会递归找 `services/` 下所有 `*.service` / `*.timer`，平铺软链到
    `~/.config/systemd/user/`；没有 `[Install]` 的 unit 只由 timer/依赖触发。
    **文件名必须唯一**（平铺后会同名互相覆盖），重名时 `./setup` 直接报错不继续
@@ -89,6 +90,10 @@
 5. 新依赖写进 `deps.txt`：包名与检查命令不同时用 `[cmd: xxx]`，
    任一满足即可时用 `[cmd: a|b]`，python 模块用 `[py: xxx]`。
 6. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `omakase notify [-e]`。
+7. 加载别的 lib 模块用 `import <模块名>`（不带 `.sh`、相对 `lib/`，可以带子目录如 `notify/api`）：
+   `source "$OMAKASE_HOME/lib/core/import.sh"` 之后 `import log config`。同一个文件在一个进程里
+   只加载一次，所以模块里不用再写 `_XXX_LOADED` 守卫；**文件作用域的 `declare` 要写 `-g`**
+   （`declare -gA`），否则变量会落在 `import` 函数的局部作用域里。
 
 ## 测试约定
 

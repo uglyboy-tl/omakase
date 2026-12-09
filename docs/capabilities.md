@@ -26,7 +26,7 @@ source 选中的那个文件）。现在没有任何能力需要这一层。
 
 ## api.sh 契约
 
-- 能力目录的唯一入口是 `bin/omakase`；`lib/bootstrap.sh` 不 source 任何一个
+- 能力目录的唯一入口是 `bin/omakase`；`lib/core/path.sh` 不 source 任何一个
 - `lib/` 内部要提示用户，一律 `omakase notify [-e]`：不 source 能力目录、也不假设自己跑在谁的进程里。
   `omakase` 在 PATH 是安装前提（`setup` 软链到 `~/.local/bin`），不为它加兜底；
   系统脚本读配置若拿不到输出，就带原因退出，不猜默认值
