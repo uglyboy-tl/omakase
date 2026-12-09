@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # notify/api.sh - 消息输出：图形会话走桌面通知，否则打到命令行
 
+import core/console
 
 _notify_impl() {
   local urgency="$1"
@@ -14,9 +15,9 @@ _notify_impl() {
   fi
 
   if [ "$urgency" = critical ]; then
-    echo "$msg" >&2
+    console.stderr "$msg"
   else
-    echo "$msg"
+    console.stdout "$msg"
   fi
 }
 

@@ -3,10 +3,10 @@
 # 常驻进程、初始化脚本、命令行工具都不该加载这一层。
 
 
-import selectors menu
+import log selectors menu
 
 # ui_boot - 选择界面：显式 --gui/--tui > 继承的 SELECTOR_UI > 自动（rofi 优先，fzf 兜底）。
-# 只有会开界面的脚本才调它；GUI 模式下顺带接管 stdout（见 epipe_init）。
+# 只有会开界面的脚本才调它；GUI 模式下顺带接管 stdout（见 log.redirect）。
 ui_boot() {
   local want="${SELECTOR_UI:-auto}" arg
   for arg in "$@"; do
@@ -21,6 +21,6 @@ ui_boot() {
   SELECTOR_UI="$want"
   export SELECTOR_UI
   if [ "$SELECTOR_UI" = gui ]; then
-    epipe_init
+    log.redirect
   fi
 }

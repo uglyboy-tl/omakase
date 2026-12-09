@@ -17,7 +17,7 @@ import log
 
 # 前置条件不满足就明确失败（unit 用 RestartPreventExitStatus=1，只会失败一次不会反复重启）
 _unsupported() {
-	omakase_log screensaver "$1"
+	log.write screensaver "$1"
 	printf 'idle-screensaver: %s\n' "$1" >&2
 	exit 1
 }

@@ -63,19 +63,19 @@ wallpaper_cli() {
   # --refresh = 只重设当前风格的当前时段图（systemd timer 每小时调，不写状态、不碰调度）
   if [ "${1:-}" = "--refresh" ]; then
     local log_file
-    log_file="$(omakase_log_path wallpaper)"
-    omakase_log_trim "$log_file"
+    log_file="$(log.path wallpaper)"
     mkdir -p "$(dirname "$log_file")"
+    log.trim "$log_file"
     local rc=0
     wallpaper_refresh >>"$log_file" 2>&1 || rc=$?
     case "$rc" in
-      0) omakase_log wallpaper "refresh ok" ;;
+      0) log.write wallpaper "refresh ok" ;;
       2)
-        omakase_log wallpaper "还没选过壁纸风格，跳过"
+        log.write wallpaper "还没选过壁纸风格，跳过"
         return 2
         ;;
       *)
-        omakase_log wallpaper "refresh failed（见上方输出）"
+        log.write wallpaper "refresh failed（见上方输出）"
         return 1
         ;;
     esac

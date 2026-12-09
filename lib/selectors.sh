@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # selectors.sh - 通用选择器：fzf(tui) / rofi(gui) 两种界面，供其他脚本复用。
 
-import log
+import core/path
 
 IMG_PREVIEW="$OMAKASE_HOME/lib/py/img-preview.py"
 # rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
@@ -12,19 +12,6 @@ ROFI_SETTINGS_THEME="$ROFI_THEME_DIR/omakase-settings.rasi"
 # 默认为 auto：让 ui_boot 按「有图形会话就用 rofi，否则 fzf」自动选。
 # 写死 tui 会让从 sxhkd 启动的命令（stdin 是 /dev/null）落到 fzf 上并立即退出，界面根本不出来。
 : "${SELECTOR_UI:=auto}"
-
-# 忽略 SIGPIPE；stdout 不是终端时改写到日志：从 sxhkd 启动时 stdout 是 socket，
-# 写到无读方的管道会 EPIPE 并在 set -e 下中断。
-epipe_init() {
-  trap '' PIPE
-  if ! [ -t 1 ]; then
-    local log
-    log="$OMAKASE_LOG_DIR/$(basename "${0:-script}").log"
-    mkdir -p "$(dirname "$log")"
-    omakase_log_trim "$log"
-    exec >> "$log" 2>&1
-  fi
-}
 
 # 检测终端是否支持 kitty 图形协议（ghostty/kitty/wezterm；tmux 下查外层客户端）
 kitty_graphics_supported() {
