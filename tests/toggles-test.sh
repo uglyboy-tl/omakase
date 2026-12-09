@@ -37,6 +37,7 @@ esac
 EOF
 
 chmod +x "$TOGGLES_DIR"/*.sh
+source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/toggles.sh"
 
 echo "requires 过滤"

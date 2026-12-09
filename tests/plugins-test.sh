@@ -60,6 +60,7 @@ printf 'id=barp\nname=用户改过的 barp\nbin=impl\n' > "$USER/other-dir/plugi
 mk_plugin "$USER" renamed-dir
 printf 'id=oddname\nname=目录名无关\nbin=impl\n' > "$USER/renamed-dir/plugin.conf"
 
+source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/plugins.sh"
 
 # --- 发现与来源 --------------------------------------------------------------
@@ -102,7 +103,7 @@ dupdir="$TEST_BASE/dup"
 mkdir -p "$dupdir/a" "$dupdir/b"
 printf 'k=1\n' > "$dupdir/a/defaults.conf"
 printf 'k=2\n' > "$dupdir/b/defaults.conf"
-has "重复 key 被检出" "$(OMAKASE_PLUGIN_REPO_DIR="$dupdir" bash -c 'source "$0"; omakase_conf_duplicate_keys' "$OMAKASE_HOME/lib/config.sh")" "k"
+has "重复 key 被检出" "$(OMAKASE_PLUGIN_REPO_DIR="$dupdir" bash -c 'source "$1/lib/core/import.sh"; import config; omakase_conf_duplicate_keys' _ "$OMAKASE_HOME" 2>/dev/null)" "k"
 
 # 非插件片段也要给空标签并返回 0（set -e 下调用方不能被沙死）
 eval "$(sed -n "/^plugin_label_for_file()/,/^}/p" "$OMAKASE_HOME/settings/setting-keybindings.sh")"

@@ -7,6 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 isolate
 export OMAKASE_THEMES_DIR="$TEST_BASE/themes"
 cp -r "$OMAKASE_HOME/themes" "$OMAKASE_THEMES_DIR"
+source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/render.sh"
 
 echo "模板不写死本机内容"

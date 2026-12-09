@@ -14,7 +14,6 @@ stub() { # <名字> [退出码]
   cat > "$STUB/$1" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$TEST_BASE/calls.log"
-cat >/dev/null 2>&1 || true
 exit ${2:-0}
 EOF
   chmod +x "$STUB/$1"
@@ -22,6 +21,7 @@ EOF
 
 export WALLPAPER_DIR="$TEST_BASE/walls"   # 别回落到仓库里的 vendor/ submodule
 
+source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/config.sh"
 source "$OMAKASE_HOME/lib/notify/api.sh"
 source "$OMAKASE_HOME/lib/clipboard/api.sh"
@@ -75,10 +75,10 @@ eq "osd 键的取值清单" "dunst notify-send none" "$(osd_backend_names | tr '
 osd_fresh() { # <local.conf 内容> <0-100> <文本>
   printf '%s\n' "$1" > "$OMAKASE_CONF_LOCAL"
   PATH="$STUB:$PATH" bash -c '
-    source "$OMAKASE_HOME/lib/config.sh"
-    source "$OMAKASE_HOME/lib/osd/api.sh"
+    source "$OMAKASE_HOME/lib/core/import.sh"
+    import config osd/api
     osd "$1" "$2"
-  ' _ "$2" "$3"
+  ' _ "$2" "$3" </dev/null
 }
 
 stub dunstify
@@ -120,7 +120,6 @@ WALLPAPER_CMD="$STUB/dwall" wallpaper_cli --refresh >/dev/null 2>&1
 eq "有记录风格时 --refresh 返回 0" "0" "$?"
 
 echo "omakase 子命令的参数校验"
-source "$OMAKASE_HOME/lib/osd/api.sh"
 osd_cli 150 "超范围" >/dev/null 2>&1
 eq "osd 拒绝 0-100 之外" "2" "$?"
 osd_cli 42 >/dev/null 2>&1

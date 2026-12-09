@@ -4,6 +4,15 @@
 : "${OMAKASE_HOME:=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 export OMAKASE_HOME
 
+# 测试不读 stdin：被测命令里只要有一个读 stdin 的（stub、外部工具），
+# 就会连调用方的终端一起卡住。宁可测试拿不到输入，也不阻塞别人。
+exec 0</dev/null
+
+# 导入机制：函数必须存在于「子 bash」里。Debian 上 ImageMagick 的截图工具也叫 import，
+# 一旦某个子进程里 import 未定义，`import core/path` 会去执行那个截图工具（抓指针、等点击）。
+source "$OMAKASE_HOME/lib/core/import.sh"
+export -f import
+
 _fail=0
 
 ok() { printf '  ok   %s\n' "$*"; }
@@ -46,9 +55,8 @@ isolate() {
   export XDG_DATA_HOME="$TEST_BASE/data"
   export XDG_STATE_HOME="$TEST_BASE/state"
   export XDG_CACHE_HOME="$TEST_BASE/cache"
-  export OMAKASE_CONFIG_HOME="$XDG_CONFIG_HOME"
-  export OMAKASE_STATE_HOME="$XDG_STATE_HOME"
-  export OMAKASE_DATA_HOME="$XDG_DATA_HOME"
   export OMAKASE_CONF_LOCAL="$XDG_CONFIG_HOME/omakase/local.conf"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+  # 测试永远不许重载真实桌面（bspc wm -r / fcitx5 -r / pkill -USR2 ghostty）
+  export OMAKASE_DRY_RUN=1
 }

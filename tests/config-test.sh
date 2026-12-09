@@ -5,6 +5,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 isolate
+source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/config.sh"
 
 echo "默认值"
@@ -19,7 +20,7 @@ T="$TEST_BASE/trailws"
 mkdir -p "$T/omakase/plugins/x"
 printf 'id=x\nname=X\nbin=impl\n' > "$T/omakase/plugins/x/plugin.conf"
 printf 'trail_key=7   \n' > "$T/omakase/plugins/x/defaults.conf"
-eq "默认值去掉行尾空白" "7" "$(OMAKASE_PLUGIN_USER_DIR="$T/omakase/plugins" bash -c 'source "$1"; omakase_conf_default trail_key' _ "$OMAKASE_HOME/lib/config.sh")"
+eq "默认值去掉行尾空白" "7" "$(OMAKASE_PLUGIN_USER_DIR="$T/omakase/plugins" bash -c 'source "$1/lib/core/import.sh"; import config; omakase_conf_default trail_key' _ "$OMAKASE_HOME" 2>/dev/null)"
 
 echo "本地覆盖"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
@@ -58,5 +59,11 @@ echo "空值语义"
 printf 'wallpaper_dir=\n' > "$OMAKASE_CONF_LOCAL"
 _config_load
 eq "空值等于未设置（用默认）" "fallback" "$(omakase_conf wallpaper_dir fallback)"
+
+echo "沙盒覆盖（XDG_CONFIG_HOME 指向临时目录）"
+eq "path.config_dir 跟随沙盒" "$TEST_BASE/ovr/omakase" \
+  "$(XDG_CONFIG_HOME="$TEST_BASE/ovr" bash -c 'source "$1/lib/core/import.sh"; import core/path; path.config_dir' _ "$OMAKASE_HOME")"
+eq "render 目标落在沙盒里" "$TEST_BASE/ovr/rofi/colors.rasi" \
+  "$(XDG_CONFIG_HOME="$TEST_BASE/ovr" bash -c 'source "$1/lib/core/import.sh"; import core/path render; render_dest rofi/colors.rasi' _ "$OMAKASE_HOME")"
 
 finish
