@@ -77,4 +77,4 @@ setup        安装器
 [LICENSE.GPL-3.0](LICENSE.GPL-3.0)。`vendor/dynamic-wallpaper` 子模块整体同样为 GPL-3.0。
 
 主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源，遵循各自许可。
-屏保与预览图相关代码中内联的上游片段，许可见 `lib/LICENSE.kittytgp`。
+屏保与预览图相关代码中内联的上游片段，许可见 `lib/py/LICENSE.kittytgp`。
