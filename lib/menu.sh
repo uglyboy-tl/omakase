@@ -1,8 +1,6 @@
 #!/bin/bash
 # menu.sh - 通用菜单循环与"退出整栈"传播（需先 source selectors.sh）
 
-[[ -n "${_MENU_LOADED:-}" ]] && return 0
-_MENU_LOADED=1
 
 # 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root)捕获后以 0 退出。
 MENU_EXIT_ALL=10

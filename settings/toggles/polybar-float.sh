@@ -7,11 +7,8 @@
 # picom 只在窗口重映射或 reinit 时重算，故套用后调 picom_reload（稳定性判断在 lib 里）。
 set -euo pipefail
 
-# 自定位仓库根（settings/toggles/x.sh -> 仓库根），不依赖安装路径
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"
-export OMAKASE_HOME
-
-source "$OMAKASE_HOME/lib/picom.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/core/import.sh"
+import picom
 
 PROP=_POLYBAR_FLOAT
 

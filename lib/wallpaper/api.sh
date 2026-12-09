@@ -1,16 +1,7 @@
 #!/usr/bin/env bash
 # wallpaper/api.sh - 壁纸引擎：能力实现 + `omakase wall` 的命令行入口
 
-[[ -n "${_WALLPAPER_LOADED:-}" ]] && return 0
-_WALLPAPER_LOADED=1
-
-: "${XDG_DATA_HOME:=$HOME/.local/share}"
-: "${XDG_STATE_HOME:=$HOME/.local/state}"
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"
-export OMAKASE_HOME
-
-source "$OMAKASE_HOME/lib/config.sh"
-source "$OMAKASE_HOME/lib/log.sh"
+import config log
 
 # 图源目录：配置 wallpaper_dir > 仓库内 submodule > XDG 里的旧位置
 _omakase_wall_dir="$(omakase_conf wallpaper_dir)"
@@ -23,7 +14,7 @@ WALLPAPER_DIR="${WALLPAPER_DIR:-$_omakase_wall_dir}"
 
 WALLPAPER_CMD="${WALLPAPER_CMD:-$(omakase_conf wallpaper_command)}"
 [ -n "$WALLPAPER_CMD" ] || WALLPAPER_CMD="$OMAKASE_HOME/bin/dwall"
-WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-$XDG_STATE_HOME/omakase/wallpaper/current}"
+WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-$(path.state_dir)/wallpaper/current}"
 # 每小时轮换由 omakase-wallpaper.timer 调 `omakase wall --refresh` 完成。
 
 wallpaper_list() {

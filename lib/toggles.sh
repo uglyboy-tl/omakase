@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
 # toggles.sh - 布尔开关引擎（通用，不含任何具体功能）
+
+import core/path
 #
 # 约定：每个开关是 settings/toggles/<key>.sh 下的可执行脚本，子命令见 docs/extending.md：
 #   requires | label | default | apply <0|1> [settle]
 # 状态文件 $XDG_STATE_HOME/omakase/toggles/<key>（1=开 0=关），无文件时用脚本的 default。
 
-[[ -n "${_TOGGLES_LOADED:-}" ]] && return 0
-_TOGGLES_LOADED=1
-
-: "${XDG_STATE_HOME:=$HOME/.local/state}"
-# OMAKASE_HOME 由入口脚本 export；被单独 source 时自定位到仓库根
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
-export OMAKASE_HOME
+# OMAKASE_HOME 由 lib/core/path.sh 给出
 
 TOGGLES_DIR="${TOGGLES_DIR:-$OMAKASE_HOME/settings/toggles}"
-TOGGLE_STATE_DIR="${TOGGLE_STATE_DIR:-$XDG_STATE_HOME/omakase/toggles}"
+TOGGLE_STATE_DIR="${TOGGLE_STATE_DIR:-$(path.state_dir)/toggles}"
 
 toggle_script() { printf '%s/%s.sh\n' "$TOGGLES_DIR" "$1"; }
 
@@ -48,7 +44,7 @@ toggles_keys() {
 }
 
 # 标签与默认状态是静态属性，缓存起来：菜单每次重绘都要它们，不缓存则每帧 fork 一次脚本。
-declare -A _TOGGLE_LABEL_CACHE=() _TOGGLE_DEFAULT_CACHE=()
+declare -gA _TOGGLE_LABEL_CACHE=() _TOGGLE_DEFAULT_CACHE=()
 
 toggle_label() {
   local key="$1"

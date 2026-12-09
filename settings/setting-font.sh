@@ -3,8 +3,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/ui.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import ui config
 ui_boot "$@"
 
 if ! command -v fc-list >/dev/null 2>&1; then

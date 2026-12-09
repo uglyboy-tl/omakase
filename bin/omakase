@@ -6,29 +6,14 @@
 
 set -euo pipefail
 
-: "${XDG_CONFIG_HOME:=$HOME/.config}"
-: "${XDG_DATA_HOME:=$HOME/.local/share}"
-: "${XDG_STATE_HOME:=$HOME/.local/state}"
-: "${XDG_CACHE_HOME:=$HOME/.cache}"
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
-export OMAKASE_HOME
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/core/import.sh"
 
+# sxhkd 配置发现（启动与 `omakase keys` 共用）、渲染声明解析（doctor 用同一套）、能力层
+import sxhkd log config render selectors plugins \
+  notify/api clipboard/api osd/api lock/api wallpaper/api
+
+# 读取版本（core/path 已给出 OMAKASE_HOME）
 VERSION="$(cat "$OMAKASE_HOME/VERSION" 2>/dev/null || printf 'dev\n')"
-
-# sxhkd 配置发现（启动与 `omakase keys` 共用），见 lib/sxhkd.sh
-source "$OMAKASE_HOME/lib/sxhkd.sh"
-source "$OMAKASE_HOME/lib/log.sh"
-source "$OMAKASE_HOME/lib/config.sh"
-# 渲染声明解析（doctor 校验生成物时用同一套，见 lib/render.sh）
-source "$OMAKASE_HOME/lib/render.sh"
-source "$OMAKASE_HOME/lib/selectors.sh"
-# 能力层：对外命令都从这里进，实现在 lib/<能力>/api.sh
-source "$OMAKASE_HOME/lib/notify/api.sh"
-source "$OMAKASE_HOME/lib/plugins.sh"
-source "$OMAKASE_HOME/lib/clipboard/api.sh"
-source "$OMAKASE_HOME/lib/osd/api.sh"
-source "$OMAKASE_HOME/lib/lock/api.sh"
-source "$OMAKASE_HOME/lib/wallpaper/api.sh"
 
 usage() {
   cat <<EOF
@@ -68,8 +53,8 @@ omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Du
 
 环境变量（主要在首次试跑/测试时用）:
   OMAKASE_HOME          仓库根（默认按脚本位置推断）
-  OMAKASE_CONFIG_HOME   渲染产物目录（默认 \$XDG_CONFIG_HOME）
-  OMAKASE_STATE_HOME    状态目录（默认 \$XDG_STATE_HOME）
+  XDG_CONFIG_HOME       渲染产物目录（默认 ~/.config）
+  XDG_STATE_HOME        状态与日志目录（默认 ~/.local/state）
   OMAKASE_DRY_RUN=1     渲染但不执行重载命令
   SELECTOR_UI=gui|tui|auto  选择界面；默认 auto（有图形会话用 rofi，否则 fzf）
 EOF
@@ -100,7 +85,7 @@ sxhkd_run() {
 
   local lock
   lock="${XDG_RUNTIME_DIR:-/tmp}/omakase-sxhkd-$(id -u).lock"
-  local log_file="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/logs/sxhkd.log"
+  local log_file; log_file="$(path.log_dir)/sxhkd.log"
   mkdir -p "$(dirname "$log_file")"
   _sxhkd_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$log_file" >&2; }
 
@@ -150,7 +135,7 @@ session_watch() {
     return 1
   fi
 
-  local log_file="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/logs/session-watch.log"
+  local log_file; log_file="$(path.log_dir)/session-watch.log"
   mkdir -p "$(dirname "$log_file")"
   _wlog() {
     omakase_log_trim "$log_file"

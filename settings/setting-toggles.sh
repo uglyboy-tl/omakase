@@ -3,9 +3,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/ui.sh"
-source "$OMAKASE_HOME/lib/toggles.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import ui toggles
 ui_boot "$@"
 
 toggle_items() {
@@ -17,7 +16,7 @@ toggle_items() {
 
 # 按菜单行号定位 key：菜单项与 toggles_keys 同序，标签重名也不会取错
 toggle_flip_item() { # <菜单项> <行号>
-  local choice="$1" index="${2:--1}" keys key label new
+  local index="${2:--1}" keys key label new
   [ "$index" -ge 0 ] || return 0
   mapfile -t keys < <(toggles_keys)
   key="${keys[$index]:-}"

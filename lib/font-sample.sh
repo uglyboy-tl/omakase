@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # font-sample.sh - 输出字体预览样张的缓存路径（按需用 ImageMagick 渲染）；失败时无输出。
+
 set -euo pipefail
 
-: "${XDG_CACHE_HOME:=$HOME/.cache}"
+import core/path
 
 family="${1:-}"
 [ -n "$family" ] || exit 0
 
-cache_dir="$XDG_CACHE_HOME/omakase/font-preview"
+cache_dir="$(path.cache_dir)/font-preview"
 mkdir -p "$cache_dir"
 safe="$(printf '%s' "$family" | tr -c 'A-Za-z0-9._-' '_')"
 # 非 ASCII 名经 tr 会变纯下划线，加短哈希避免不同家族撞名

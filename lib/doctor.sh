@@ -1,20 +1,8 @@
 #!/usr/bin/env bash
 # doctor.sh - `omakase doctor` 的实现：路径 / 参数 / 依赖 / 会话 / 渲染 / 接线 / 壁纸
 
-[[ -n "${_DOCTOR_LOADED:-}" ]] && return 0
-_DOCTOR_LOADED=1
 
-: "${XDG_CONFIG_HOME:=$HOME/.config}"
-: "${XDG_DATA_HOME:=$HOME/.local/share}"
-: "${XDG_STATE_HOME:=$HOME/.local/state}"
-: "${XDG_CACHE_HOME:=$HOME/.cache}"
-
-source "$OMAKASE_HOME/lib/render.sh"
-source "$OMAKASE_HOME/lib/sxhkd.sh"
-source "$OMAKASE_HOME/lib/toggles.sh"
-source "$OMAKASE_HOME/lib/plugins.sh"
-source "$OMAKASE_HOME/lib/wallpaper/api.sh"
-source "$OMAKASE_HOME/lib/osd/api.sh"
+import render sxhkd toggles plugins wallpaper/api osd/api
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -412,7 +400,10 @@ doctor_plugins() {
 doctor() {
   local version
   version="$(cat "$OMAKASE_HOME/VERSION" 2>/dev/null || printf 'dev')"
-  local state_home="${OMAKASE_STATE_HOME:-$XDG_STATE_HOME}"
+  local state_home config_dir cache_dir
+  state_home="$(path.state_dir)"
+  config_dir="$(path.config_dir)"
+  cache_dir="$(path.cache_dir)"
   printf 'omakase %s\n\n' "$version"
 
   # 目录：存在且可写才算 ✓（不猜、不自动创建）
@@ -427,11 +418,11 @@ doctor() {
   }
   printf '路径\n'
   printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
-  printf '  %s 产物目录      %s\n' "$(_dir_mark "${OMAKASE_CONFIG_HOME:-$XDG_CONFIG_HOME}")" "${OMAKASE_CONFIG_HOME:-$XDG_CONFIG_HOME}"
-  printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home/omakase")" "$state_home/omakase"
-  printf '  %s 缓存目录      %s\n' "$(_dir_mark "$XDG_CACHE_HOME/omakase")" "$XDG_CACHE_HOME/omakase"
-  if [ -f "$state_home/omakase/theme/current" ]; then
-    printf '  ✓ 当前主题      %s\n' "$(cat "$state_home/omakase/theme/current")"
+  printf '  %s 产物目录      %s\n' "$(_dir_mark "$config_dir")" "$config_dir"
+  printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home")" "$state_home"
+  printf '  %s 缓存目录      %s\n' "$(_dir_mark "$cache_dir")" "$cache_dir"
+  if [ -f "$state_home/theme/current" ]; then
+    printf '  ✓ 当前主题      %s\n' "$(cat "$state_home/theme/current")"
   else
     printf '  - 当前主题      未设置（跑一次 `omakase theme`）\n'
   fi
@@ -576,7 +567,7 @@ doctor() {
   local -a names=()
   mapfile -t names < <(theme_names)
   printf '\n生成物\n'
-  local sig_file="$state_home/omakase/render.sig" cur_sig=""
+  local sig_file="$state_home/render.sig" cur_sig=""
   cur_sig="$(render_signature || true)"
   if [ -z "$cur_sig" ]; then
     printf '  ✗ 算不出渲染签名（模板目录缺失？检查 %s）\n' "$OMAKASE_THEMES_DIR/templates"
@@ -585,7 +576,7 @@ doctor() {
       printf '  ✓ 生成物与当前模板一致\n'
     else
       printf '  ✗ 生成物来自旧模板/旧版本，跑一次 `omakase theme %s` 刷新\n' \
-        "$(cat "$state_home/omakase/theme/current" 2>/dev/null || printf '<当前主题>')"
+        "$(cat "$state_home/theme/current" 2>/dev/null || printf '<当前主题>')"
     fi
   else
     printf '  - 还没有渲染记录（跑一次 `omakase theme <主题>` 会留下）\n'

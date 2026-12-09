@@ -3,10 +3,8 @@
 
 set -euo pipefail
 
-OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
-export OMAKASE_HOME
-source "$OMAKASE_HOME/lib/log.sh"
-source "$OMAKASE_HOME/lib/toggles.sh"
+source "${BASH_SOURCE[0]%/*}/../../lib/core/import.sh"
+import log toggles
 
 # 配置只读一次，两个键
 mapfile -t _cfg < <(omakase conf x_screensaver dpms_off_minutes)

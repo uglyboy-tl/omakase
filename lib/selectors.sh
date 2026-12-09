@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
 # selectors.sh - 通用选择器：fzf(tui) / rofi(gui) 两种界面，供其他脚本复用。
 
-[[ -n "${_SELECTORS_LOADED:-}" ]] && return 0
-_SELECTORS_LOADED=1
-
-: "${XDG_STATE_HOME:=$HOME/.local/state}"
-: "${XDG_DATA_HOME:=$HOME/.local/share}"
-# OMAKASE_HOME 由入口脚本 export；被单独 source 时自定位到仓库根
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
-export OMAKASE_HOME
+import log
 
 IMG_PREVIEW="$OMAKASE_HOME/lib/py/img-preview.py"
 # rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
@@ -26,7 +19,7 @@ epipe_init() {
   trap '' PIPE
   if ! [ -t 1 ]; then
     local log
-    log="${OMAKASE_LOG_DIR:-${XDG_STATE_HOME}/omakase/logs}/$(basename "${0:-script}").log"
+    log="$OMAKASE_LOG_DIR/$(basename "${0:-script}").log"
     mkdir -p "$(dirname "$log")"
     omakase_log_trim "$log"
     exec >> "$log" 2>&1

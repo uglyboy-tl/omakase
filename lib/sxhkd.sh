@@ -3,13 +3,9 @@
 #
 # 两个调用点共用同一套文件列表：启动（`sxhkd -c 主配置 片段...`）与快捷键一览。
 
-[[ -n "${_SXHKD_LIB_LOADED:-}" ]] && return 0
-_SXHKD_LIB_LOADED=1
-
 : "${XDG_CONFIG_HOME:=$HOME/.config}"
 # 目录可由 SXHKD_CONF_DIR 或 SXHKD_DIR 覆盖（测试用）
 SXHKD_CONF_DIR="${SXHKD_CONF_DIR:-${SXHKD_DIR:-$XDG_CONFIG_HOME/sxhkd}}"
-
 # 按加载顺序输出配置文件绝对路径，每行一个：
 #   主配置 sxhkdrc -> conf.d/*.sxhkd（框架片段约定）-> *.conf（历史写法，保留兼容）
 sxhkd_conf_files() {

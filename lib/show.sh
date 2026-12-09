@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 # show.sh - 内容展示层：把带 ANSI 颜色的命令输出统一展示（TUI=fzf 预览窗，GUI=rofi 只读窗）
 
-[[ -n "${_SHOW_LOADED:-}" ]] && return 0
-_SHOW_LOADED=1
+import core/path
 
-# 被入口脚本 source 时 OMAKASE_HOME 已就位；单独 source 时自定位到仓库根
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
-export OMAKASE_HOME
 
 _show_colors_file() {
-  local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
   local theme_name
-  theme_name="$(cat "$state_dir/omakase/theme/current" 2>/dev/null)"
+  theme_name="$(cat "$(path.state_dir)/theme/current" 2>/dev/null)"
   if [ -z "$theme_name" ]; then
     theme_name="$(ls "$OMAKASE_HOME/themes/colors" 2>/dev/null | sort | head -n1)"
   fi

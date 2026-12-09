@@ -3,9 +3,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/ui.sh"
-source "$OMAKASE_HOME/lib/render.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import ui render
 ui_boot "$@"
 
 # 界面参数交给 ui_boot，主题名取剩下第一个位置参数
@@ -17,7 +16,7 @@ for arg in "$@"; do
   esac
 done
 
-STATE_FILE="$XDG_STATE_HOME/omakase/theme/current"
+STATE_FILE="$(path.state_dir)/theme/current"
 
 theme_list() { find "$COLORS_DIR" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' | sort; }
 

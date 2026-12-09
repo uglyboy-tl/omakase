@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # notify/api.sh - 消息输出：图形会话走桌面通知，否则打到命令行
 
-[[ -n "${_NOTIFY_LOADED:-}" ]] && return 0
-_NOTIFY_LOADED=1
 
 _notify_impl() {
   local urgency="$1"

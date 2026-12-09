@@ -1,21 +1,19 @@
 #!/usr/bin/env bash
 # config.sh - 配置读取：defaults/default.conf 提供默认值，~/.config/omakase/local.conf 覆盖
+
+import core/path
 #
 # 脚本不写死本地路径/数值，一律走 omakase_conf <key> [默认值]。
 # 值里允许以 `~/` 或 `$HOME/` 开头，读取时展开。
 
-[[ -n "${_CONFIG_LOADED:-}" ]] && return 0
-_CONFIG_LOADED=1
-
-: "${XDG_CONFIG_HOME:=$HOME/.config}"
 OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/defaults/default.conf}"
-OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$XDG_CONFIG_HOME/omakase/local.conf}"
+OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$(path.config_dir)/local.conf}"
 
-declare -A _OMAKASE_CONF=()
+declare -gA _OMAKASE_CONF=()
 
 # 插件默认值来源：仓库插件 + 用户插件（目录名不参与，按文件 glob）
 : "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
-: "${OMAKASE_PLUGIN_USER_DIR:=$XDG_CONFIG_HOME/omakase/plugins}"
+: "${OMAKASE_PLUGIN_USER_DIR:=$(path.config_dir)/plugins}"
 
 # 插件的 defaults.conf：先仓库后用户，后者覆盖前者。
 # 用 while read 而不是 $(...)：路径含空格时不会断。

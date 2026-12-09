@@ -1,26 +1,21 @@
 #!/usr/bin/env bash
 # plugins.sh - 插件引擎（目录约定见 plugins/README.md）
+
+import core/path
 #
 # 插件 = 一个目录 + plugin.conf。实现、bar 模块、键位片段都放在目录里，
 # 启用状态只记一个文件，两处装配产物由 plugin_render 生成。
 
-[[ -n "${_PLUGINS_LOADED:-}" ]] && return 0
-_PLUGINS_LOADED=1
-
-: "${XDG_CONFIG_HOME:=$HOME/.config}"
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
-export OMAKASE_HOME
-
 PLUGINS_REPO_DIR="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-$OMAKASE_HOME/plugins}}"
-PLUGINS_USER_DIR="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$XDG_CONFIG_HOME/omakase/plugins}}"
-PLUGINS_CONF="${PLUGINS_CONF:-$XDG_CONFIG_HOME/omakase/plugins.conf}"
-PLUGINS_POLYBAR_OUT="${PLUGINS_POLYBAR_OUT:-$XDG_CONFIG_HOME/omakase/polybar/plugins.ini}"
-PLUGINS_SXHKD_OUT="${PLUGINS_SXHKD_OUT:-$XDG_CONFIG_HOME/omakase/hooks/plugins.sxhkd}"
+PLUGINS_USER_DIR="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$(path.config_dir)/plugins}}"
+PLUGINS_CONF="${PLUGINS_CONF:-$(path.config_dir)/plugins.conf}"
+PLUGINS_POLYBAR_OUT="${PLUGINS_POLYBAR_OUT:-$(path.config_dir)/polybar/plugins.ini}"
+PLUGINS_SXHKD_OUT="${PLUGINS_SXHKD_OUT:-$(path.config_dir)/hooks/plugins.sxhkd}"
 
 # plugin.conf 的解析缓存（plugin_field 的骨干）；目录扫描也只做一次
 # 身份是 plugin.conf 里的 id，目录名可以随意改（用户重命名目录不影响插件）
-declare -A _PLUGIN_KV=() _PLUGIN_LOADED_ID=() _PLUGIN_DIR_BY_ID=()
-declare -a _PLUGIN_BAD_DIRS=()
+declare -gA _PLUGIN_KV=() _PLUGIN_LOADED_ID=() _PLUGIN_DIR_BY_ID=()
+declare -ga _PLUGIN_BAD_DIRS=()
 _PLUGIN_SCANNED=0
 
 # id 能用作文件名与命令名：字母数字开头，只含 . _ -；扫描期与校验期共用
@@ -381,6 +376,8 @@ plugin_render() {
 }
 
 plugin_reload() {
+  # 沙盒 / 测试：只写生成物，不拿真实桌面做实验（重启用户的 polybar 与 sxhkd）
+  [ "${OMAKASE_DRY_RUN:-0}" = 1 ] && return 0
   if command -v polybar-msg >/dev/null 2>&1 && pgrep -x polybar >/dev/null 2>&1; then
     polybar-msg cmd restart >/dev/null 2>&1 || printf '! polybar 重载失败\n' >&2
   fi

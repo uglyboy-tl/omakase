@@ -6,10 +6,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/ui.sh"
-source "$OMAKASE_HOME/lib/sxhkd.sh"
-source "$OMAKASE_HOME/lib/plugins.sh" # 键位一览包含插件提供的键位
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import ui sxhkd plugins   # 键位一览包含插件提供的键位
 ui_boot "$@"
 
 SXHKD_CMD="$OMAKASE_HOME/lib/py/sxhkd-shortcuts.py"

@@ -1,15 +1,10 @@
 #!/bin/bash
 # render.sh - 从 colors.toml 渲染模板生成颜色配置文件（函数库）
 
-[[ -n "${_RENDER_LOADED:-}" ]] && return 0
-_RENDER_LOADED=1
 
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.sh"
+import config plugins
+
 # 插件发现（plugin_ids / plugin_dir）只此一份；渲染声明与签名都靠它
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/plugins.sh"
-
-# 与其它 lib 一致：单独 source 本文件时也要有状态目录
-: "${XDG_STATE_HOME:=${OMAKASE_STATE_HOME:-$HOME/.local/state}}"
 
 # 颜色派生规则：colors.toml 只声明上游真实色值，UI 专用色（暗底、次要文字、accent）在此算。
 # 语法 "<键>=<表达式>"，表达式三选一：
@@ -286,8 +281,8 @@ render_signature() {
     tpls+=("$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf)
   fi
   # 用户自己的插件（~/.config/omakase/plugins/<id>/）同样影响产物
-  tpls+=("${XDG_CONFIG_HOME:-$HOME/.config}"/omakase/plugins/*/*.tpl)
-  tpls+=("${XDG_CONFIG_HOME:-$HOME/.config}"/omakase/plugins/*/render.conf)
+  tpls+=("$(path.config_dir)"/plugins/*/*.tpl)
+  tpls+=("$(path.config_dir)"/plugins/*/render.conf)
   [ "$had_nullglob" = 1 ] || shopt -u nullglob
 
   # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
@@ -304,11 +299,11 @@ render_signature() {
 }
 
 # 输出路径：`data:` 前缀相对 XDG_DATA_HOME，其余相对 XDG_CONFIG_HOME
-# 两者都优先认 OMAKASE_* 覆盖，否则沙盒测试会写到真实家目录
+# 输出路径：`data:` 前缀相对 XDG_DATA_HOME，其余相对 XDG_CONFIG_HOME（沙盒就设这两个）
 render_dest() {
   case "$1" in
-    data:*) printf '%s/%s' "${OMAKASE_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}}" "${1#data:}" ;;
-    *)      printf '%s/%s' "${OMAKASE_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}" "$1" ;;
+    data:*) printf '%s/%s' "${XDG_DATA_HOME:-$HOME/.local/share}" "${1#data:}" ;;
+    *)      printf '%s/%s' "${XDG_CONFIG_HOME:-$HOME/.config}" "$1" ;;
   esac
 }
 
@@ -356,7 +351,7 @@ render_theme() { # <主题名>：先全部渲染到暂存目录，全部成功�
   done
   rm -rf "$stage"
 
-  local sig_dir="$XDG_STATE_HOME/omakase" sig
+  local sig_dir sig; sig_dir="$(path.state_dir)"
   if sig="$(render_signature)" && [ -n "$sig" ] && mkdir -p "$sig_dir" 2>/dev/null; then
     printf '%s\n' "$sig" > "$sig_dir/render.sig.tmp" 2>/dev/null &&
       mv -f "$sig_dir/render.sig.tmp" "$sig_dir/render.sig" 2>/dev/null

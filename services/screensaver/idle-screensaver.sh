@@ -12,9 +12,8 @@
 
 set -u
 
-OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
-export OMAKASE_HOME
-source "$OMAKASE_HOME/lib/log.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/core/import.sh"
+import log
 
 # 前置条件不满足就明确失败（unit 用 RestartPreventExitStatus=1，只会失败一次不会反复重启）
 _unsupported() {

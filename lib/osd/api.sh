@@ -2,8 +2,6 @@
 # osd/api.sh - 桌面指示条：<0-100> <文本>
 # 后端来自配置 osd=dunst|notify-send|none；dunst 在跑时用 dunstify 以便原位替换
 
-[[ -n "${_OSD_LOADED:-}" ]] && return 0
-_OSD_LOADED=1
 
 # osd 键的取值范围只在这里列一次，doctor 用它校验
 osd_backend_names() {

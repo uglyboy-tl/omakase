@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # clipboard/api.sh - 写剪贴板。后端目前只有 xclip；换后端只改 clipboard_put 一处。
 
-[[ -n "${_CLIPBOARD_LOADED:-}" ]] && return 0
-_CLIPBOARD_LOADED=1
 
 clipboard_put() { # <mime> <文件|->：`-` 表示从 stdin 读
   local mime="$1" src="$2"

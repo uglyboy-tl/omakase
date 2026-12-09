@@ -3,9 +3,8 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/ui.sh"
-source "$OMAKASE_HOME/lib/wallpaper/api.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import ui wallpaper/api
 ui_boot "$@"
 
 ARGS=()
