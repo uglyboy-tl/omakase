@@ -59,7 +59,7 @@ alias=shot              旧命令名
 | 读配置（含本插件 defaults） | `omakase conf <键>...`（一行一个、与参数同序） |
 | 通知 | `omakase notify [-e] <文本>` |
 | 指示条 | `omakase osd <0-100> <文本>` |
-| 写剪贴板 | `omakase clipboard [-t <mime>] <文件|->` |
+| 写剪贴板 | `omakase clipboard [-t <mime>] [文件]` |
 | 菜单（可选） | 自己调 `rofi -dmenu`；`select_ui` 的 fzf 兜底与 pidfile 互斥只服务 `settings/` |
 
 所有插件都已经不 source 任何 `lib/` 文件。`launcher` 连 `omakase` 都不调，

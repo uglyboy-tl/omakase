@@ -108,7 +108,7 @@ core 依赖与自己装了才有的可选工具都不要写进来。
 omakase conf <键>...              读配置：一行一个、与参数同序（未声明的键输出空行）
 omakase notify [-e] <文本>        发通知（后端自适应）
 omakase osd <0-100> <文本>        指示条（后端/时长/原位替换由系统决定）
-omakase clipboard [-t <mime>] <文件|->  写剪贴板（后端由系统决定）
+omakase clipboard [-t <mime>] [文件]   写剪贴板（不给文件读 stdin；后端由系统决定）
 ```
 
 配置的三个约定：

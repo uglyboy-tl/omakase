@@ -50,6 +50,9 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 | `core/import.sh` | 模块导入：`import <模块>` 按 `lib/` 相对路径去重加载（一个文件每进程只加载一次） |
 | `core/path.sh` | 路径：仓库根、四个 XDG 的默认值与导出、应用名、`path.*_dir` |
 | `core/console.sh` | 输出底座：`console.stdout` / `console.stderr` / `console.epipe.init`（非交互且 stdout 未被重定向到文件时接日志） |
+| `core/args.sh` | 原样取自 bashlet 的选项解析与子命令分发：`args.init` / `args.add_options`（含 `ARG` / `NOTICE` / `EXAMPLE` 文本）/ `args.add_subcommand` / `args.process` / `args.dispatch` / `args.has` / `args.get` |
+| `core/array.sh` | 取自 bashlet 的数组工具：`array.len` / `contains` / `append` / `get` / `has_duplicates`（关联数组同样可用） |
+| `core/usage.sh` | 帮助渲染：`usage.show` 把 args 存下的选项 / 参数 / 例子 / 注意 / 子命令表排成 help（不上色、不做 CJK 对宽） |
 | `ui.sh` | 选择界面层：`selectors.sh` + `menu.sh` + `ui_boot`（只有会开界面的脚本加载） |
 | `config.sh` | 配置读取：默认值 + 本地覆盖，`omakase_conf` / `omakase_conf_list` / `omakase_conf_keys` |
 | `log.sh` | 落文件的日志：`log.write <名字> <消息>`；`log.path` 给出文件路径、`log.trim` 按大小轮转、`log.redirect` 把输出接进日志（`ui_boot` 用） |
@@ -145,6 +148,7 @@ defaults/default.conf    默认值（随版本库分发）
 | 位置 | 对插件的关系 | 没有插件时 |
 |---|---|---|
 | `bin/omakase` 分发 | 未知子命令回落到「同名插件 id」再回落到「`alias=`」 | 报「未知子命令」 |
+| `bin/omakase` 子命令表 | `_register_commands` 里每行一个（名字 → 脚本路径或函数），新增子命令只动那张表 | — |
 | `lib/render.sh` | 读 `plugins/*/render.conf` 追加渲染目标 | 只渲染主题自己的产物 |
 | `lib/doctor.sh` | 多一个「插件」段落 | 不显示该段 |
 | `settings/settings` | 追加写了 `menu_label` 的插件 | 菜单少几项 |
@@ -165,7 +169,10 @@ defaults/default.conf    默认值（随版本库分发）
 | 配置读取（含插件自己的 defaults） | `omakase conf <键>...`（一个参数一个键，一行一个值） |
 | 通知 | `omakase notify [-e] <文本>` |
 | 指示条（音量/亮度 OSD） | `omakase osd <0-100> <文本>` |
-| 写剪贴板 | `omakase clipboard [-t <mime>] <文件|->` |
+| 写剪贴板 | `omakase clipboard [-t <mime>] [文件]`（不给文件读 stdin） |
+
+所有命令的退出码：**0 成功**；**1 用法或参数错误**（未知选项、缺值、子命令不存在）；
+**2 仅用于语义结果**（目前只有 `wall --refresh` 的「还没选过壁纸风格」）。
 
 菜单（选择界面）不是公共能力：插件自己调 `rofi -dmenu`——rofi 是 core 依赖，配色靠使用者自己
 `~/.config/rofi` 里的 `@import`（本项目的 `colors.rasi` 就渲染在那里）。`select_ui` 的 fzf 兜底与

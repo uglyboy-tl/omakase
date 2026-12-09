@@ -88,7 +88,7 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' deps.txt | tr '\n' ' ')
 | `omakase toggle [key [0\|1]]` | 列出 / 翻转 / 设置开关 |
 | `omakase shot [region\|full\|copy\|copy-full]` | 截图（保存 + 剪贴板 + 通知） |
 | `omakase osd <0-100> <文本>` | 指示条（音量/亮度反馈的通用实现） |
-| `omakase clipboard [-t <mime>] <文件\|->` | 写剪贴板（`-` 表示从 stdin 读；后端目前是 xclip） |
+| `omakase clipboard [-t <mime>] [文件]` | 写剪贴板（不给文件就读 stdin；后端目前只有 xclip） |
 | `omakase bluetooth` | 蓝牙菜单 |
 | `omakase lock` | 立即拉起屏保（= 电源菜单的「锁定」）。只遮屏、无认证，动键鼠即退出 |
 | `omakase screensaver show` · `stop` · `status` | 同上，另加 `stop` 结束、`status` 看空闲与抑制原因 |

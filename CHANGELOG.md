@@ -34,14 +34,17 @@
 - 选择界面层单独成 `lib/ui.sh`：`bootstrap.sh` 只留路径/XDG/log/config，常驻进程与会话初始化
   不再连带加载 296 行 rofi/fzf 实现；这些脚本读配置改走 `omakase conf`，`preview.sh` 改成
   `<风格> <图源目录>` 两个入参
-- 子命令参数错误统一 `return 2`（`lock` 此前是 1）；`omakase osd` 现在拒绝 0-100 之外的值
+- 子命令用法/参数错误统一退出 1；`omakase osd` 现在拒绝 0-100 之外的值
 
 **代码层**
 - 新增 `lib/core/import.sh`：`import <模块>` 按 `lib/` 相对路径去重加载（借鉴 bashlet），
   因此删掉 18 处 `_XXX_LOADED` 守卫；模块不再互相 `source` 具体文件名
+- 新增 `lib/core/{args,array,usage}.sh`（取自 bashlet）：入口改为声明式子命令表 + 选项解析，
+  `omakase <子命令> -h` 打该命令的帮助；选项/参数的文字只写一次，由 `usage.show` 渲染
 
 **新增命令**
-- `omakase clipboard [-t <mime>] <文件|->`：写剪贴板，后端（现为 xclip）与失败提示都在系统侧
+- `omakase clipboard [-t <mime>] [文件]`：写剪贴板（不给文件读 stdin，不再用 `-` 表示标准输入），
+  后端（现为 xclip）与失败提示都在系统侧
 
 **修复**
 - `sxhkd.service` 加 `KillMode=process`：此前默认的 `control-group` 让「重载键位」连带 SIGKILL
