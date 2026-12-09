@@ -4,7 +4,7 @@
 
 前置：X11 会话、systemd user session、`~/.local/bin` 在 PATH 里。
 
-**第 0 步：装依赖。** 清单在 `share/deps.txt`，按 core / feature / theme 分节；`doctor` 读的也是它。
+**第 0 步：装依赖。** 清单在 `deps.txt`，按 core / feature / theme 分节；`doctor` 读的也是它。
 
 ```bash
 # Debian / Arch 各自用包管理器装；下面以 Debian 包名为例
@@ -30,7 +30,7 @@ systemctl --user import-environment DISPLAY XAUTHORITY
 ```bash
 git clone <把这里换成你的克隆地址> ~/.local/share/omakase
 cd ~/.local/share/omakase
-git submodule update --init          # 壁纸图源，装完可 ls share/dynamic-wallpaper/images 确认
+git submodule update --init          # 壁纸图源，装完可 ls vendor/dynamic-wallpaper/images 确认
 ./setup                              # 建链接、启用 unit、首次渲染（不触发任何重载）
 omakase doctor                       # 逐项体检
 ```
@@ -44,13 +44,13 @@ omakase doctor                       # 逐项体检
 | `--dry-run` | 只打印会做什么 |
 | `--uninstall` | 撤销安装（见 [operations.md](operations.md)） |
 
-依赖清单在 `share/deps.txt`，按 core / feature / theme 分节，`doctor` 读的也是它：
+依赖清单在 `deps.txt`，按 core / feature / theme 分节，`doctor` 读的也是它：
 
 ```bash
-apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
+apt install $(awk 'NF && $1 !~ /^#/ {print $1}' deps.txt | tr '\n' ' ')
 ```
 
-`./setup` 已经把 `share/hooks/omakase.sxhkd` 软链到 `~/.config/sxhkd/conf.d/`，
+`./setup` 已经把 `defaults/omakase.sxhkd` 软链到 `~/.config/sxhkd/conf.d/`，
 框架键位跟着本项目的 `sxhkd.service` 一起加载，不需要手动拷贝。
 你的 `~/.config/sxhkd/sxhkdrc` 保持原样即可；注意 `sxhkd.service` 会接管外部启动的 sxhkd，
 如果你在 `bspwmrc` 里自己起过 sxhkd，它会由本项目接管（见 operations.md）。
@@ -87,8 +87,8 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 | `omakase font [字体]` | 切换等宽字体（写一份 fontconfig drop-in） |
 | `omakase toggle [key [0\|1]]` | 列出 / 翻转 / 设置开关 |
 | `omakase shot [region\|full\|copy\|copy-full]` | 截图（保存 + 剪贴板 + 通知） |
-| `omakase osd volume {up\|down\|mute}` | 音量指示条 |
-| `omakase osd brightness {up\|down}` | 亮度指示条 |
+| `omakase osd <0-100> <文本>` | 指示条（音量/亮度反馈的通用实现） |
+| `omakase clipboard [-t <mime>] <文件\|->` | 写剪贴板（`-` 表示从 stdin 读；后端目前是 xclip） |
 | `omakase bluetooth` | 蓝牙菜单 |
 | `omakase lock` | 立即拉起屏保（= 电源菜单的「锁定」）。只遮屏、无认证，动键鼠即退出 |
 | `omakase screensaver show` · `stop` · `status` | 同上，另加 `stop` 结束、`status` 看空闲与抑制原因 |
@@ -100,7 +100,7 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 
 ## 配置
 
-默认值在 `share/defaults/default.conf`，本地覆盖写到 `~/.config/omakase/local.conf`，
+默认值在 `defaults/default.conf`，本地覆盖写到 `~/.config/omakase/local.conf`，
 只写要改的行即可。值可以用 `~/` 或 `$HOME/` 开头。
 
 生效方式分两类：**渲染类**（`font_*`、`corner_radius`、`terminal`）改完要再跑一次
@@ -109,7 +109,7 @@ apt install $(awk 'NF && $1 !~ /^#/ {print $1}' share/deps.txt | tr '\n' ' ')
 
 | 键 | 默认 | 作用 | 声明方 |
 |---|---|---|---|
-| `wallpaper_dir` | 空 | 壁纸图源目录；空 = 仓库内的 `share/dynamic-wallpaper/images` | 系统 |
+| `wallpaper_dir` | 空 | 壁纸图源目录；空 = 仓库内的 `vendor/dynamic-wallpaper/images` | 系统 |
 | `wallpaper_command` | 空 | 壁纸命令；空 = 仓库内的 `bin/dwall` | 系统 |
 | `screensaver_dir` | 空 | 屏保图源；空 = 同 `wallpaper_dir` | 系统 |
 | `screensaver_idle_seconds` | 300 | 空闲多少秒后出屏保 | 系统 |

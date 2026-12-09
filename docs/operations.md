@@ -7,6 +7,7 @@
 ```
 services/
 ├── session/     omakase-session.service  omakase-session-watch.service
+│                session（会话初始化：熄屏策略 + 开关 + 壁纸）
 ├── sxhkd/       sxhkd.service
 ├── wallpaper/   omakase-wallpaper.service  omakase-wallpaper.timer
 └── screensaver/ idle-screensaver.service  idle-screensaver-dbus.service

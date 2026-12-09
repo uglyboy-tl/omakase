@@ -3,14 +3,22 @@
 ## 代码分层
 
 ```
-bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）
-lib/        shell 库与 python 小工具，被上面的脚本 source / 调用
+bin/        入口：omakase（唯一命令）、dwall（壁纸时段切换）；setup 软链到 ~/.local/bin
+lib/        代码层：bootstrap/api、运行时原语（config/log/notify/selectors/menu）、
+            引擎（render/plugins/doctor）、功能库（wallpaper/picom/sxhkd/toggles/show）、lib/py/
 plugins/    可插拔能力：每个目录一个插件（声明 + 实现 + polybar 模块 + 键位片段 + 模板）
-services/   常驻功能：每个目录一组 systemd unit + 它跑的脚本
-settings/   设置菜单这一功能单元：入口、六个菜单项、会话初始化、开关引擎的调用方
-share/      只读资源：主题源与模板、sxhkd 片段、默认配置、依赖清单、壁纸图源
+services/   常驻功能：每个目录一组 systemd unit + 它跑的脚本（含会话初始化）
+settings/   设置界面：入口、六个菜单项、开关引擎的调用方
+themes/     主题引擎的资源：colors/、templates/、render.conf、capture.sh
+defaults/   配置默认值与默认键位片段
+vendor/     第三方代码与资源（dynamic-wallpaper 子模块）
+deps.txt    依赖清单
 tests/      纯 assert 的用例（bash tests/run）与静态检查基线（tests/lint）
 ```
+
+分层原则：**每个顶层目录要么是一个功能（plugins/services/settings/themes/vendor），
+要么是一个代码层（bin/lib/tests/docs）**，没有「杂物桶」。主题能住 `themes/`、
+第三方能住 `vendor/`，也是这个规则的推论。
 
 职责上只有一条规则：**`bin/` 只做分发，逻辑落在 `lib/`**。三处例外：
 `list-themes` / `targets` 这类一两行的查询直接写在对应用户命令旁边；
@@ -38,7 +46,7 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 
 | 文件 | 职责 |
 |---|---|
-| `bootstrap.sh` | 所有入口脚本的公共前置：定位仓库、导出 XDG 变量、加载库、`ui_boot` 解析界面 |
+| `bootstrap.sh` | 系统内脚本的公共前置：定位仓库根、导 XDG 与沙盒变量、加载运行时库、`ui_boot` |
 | `config.sh` | 配置读取：默认值 + 本地覆盖，`omakase_conf` / `omakase_conf_list` / `omakase_conf_keys` |
 | `log.sh` | 落文件的日志：`omakase_log <名字> <消息>` |
 | `selectors.sh` | 选择界面：fzf / rofi 两种实现、`select_ui` 的统一分派与降级 |
@@ -51,28 +59,29 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 | `sxhkd.sh` | sxhkd 配置文件发现（启动与快捷键一览共用同一套） |
 | `show.sh` | 内容展示层：把带 ANSI 颜色的命令输出投到 fzf 预览窗或 rofi 只读窗 |
 | `doctor.sh` | `omakase doctor` 的实现 |
-| `img-preview.py` / `image_cache.py` | fzf 预览的图片渲染与缓存（kitty 图形协议） |
-| `ansi_parse.py` / `ansi-to-*.py` | ANSI 序列解析与两种转换（Pango / ANSI） |
-| `sxhkd-shortcuts.py` | sxhkdrc 解析与花括号展开 |
-| `column_align.py` | TSV 按显示宽度对齐（CJK 记 2 列） |
+| `plugins.sh` | 插件引擎：发现、校验、启用状态、生成物、`plugin run` |
+| `lib/py/img-preview.py` / `image_cache.py` | fzf 预览的图片渲染与缓存（kitty 图形协议） |
+| `lib/py/ansi_parse.py` / `ansi-to-*.py` | ANSI 序列解析与两种转换（Pango / ANSI） |
+| `lib/py/sxhkd-shortcuts.py` | sxhkdrc 解析与花括号展开 |
+| `lib/py/column_align.py` | TSV 按显示宽度对齐（CJK 记 2 列） |
 | `font-sample.sh` / `wallpaper-image.sh` | 字体样张、壁纸预览图的路径输出 |
 
 ## 主题渲染管线
 
 ```
-share/themes/colors/<主题>/colors.toml     20 个「事实色」
+themes/colors/<主题>/colors.toml     20 个「事实色」
         │
         ├─ RENDER_DERIVED（lib/render.sh）   派生 UI 色：暗底、次要前景、accent、muted…
         ├─ 配置注入                          font_family / font_size / corner_radius
         │
         ▼  sed 替换 {{ key }}
-share/themes/templates/<模板>
+themes/templates/<模板>
         │
         ▼  render.conf 的声明
 目标路径（$XDG_CONFIG_HOME 或 $XDG_DATA_HOME 下）
 ```
 
-`share/themes/render.conf` 每行一条：`应用|模板|输出|重载命令|标记`，只放与主题相关的产物。
+`themes/render.conf` 每行一条：`应用|模板|输出|重载命令|标记`，只放与主题相关的产物。
 插件把自己的声明放在 `plugins/<id>/render.conf`，由 `render_targets()` 合并后一起渲染。
 
 - **应用门控**：默认只有 `command -v <应用>` 成功时才渲染；标记写 `always` 则无条件渲染
@@ -88,7 +97,7 @@ share/themes/templates/<模板>
 ## 配置层
 
 ```
-share/defaults/default.conf    默认值（随版本库分发）
+defaults/default.conf    默认值（随版本库分发）
 ~/.config/omakase/local.conf   本地覆盖（只写要改的行）
 ```
 
@@ -131,32 +140,42 @@ share/defaults/default.conf    默认值（随版本库分发）
 | `bin/omakase` 分发 | 未知子命令回落到「同名插件 id」再回落到「`alias=`」 | 报「未知子命令」 |
 | `lib/render.sh` | 读 `plugins/*/render.conf` 追加渲染目标 | 只渲染主题自己的产物 |
 | `lib/doctor.sh` | 多一个「插件」段落 | 不显示该段 |
-| `settings/settings` | 追加启用了 `kinds=menu` 的插件 | 菜单少几项 |
+| `settings/settings` | 追加写了 `menu_label` 的插件 | 菜单少几项 |
 | `setting-keybindings.sh` | 把插件键位一并列出 | 只列框架键位 |
 | `setup` | 链接插件键位片段、生成第三方装配产物 | 跳过这两步 |
 
-原则：**系统只认机制（id / alias / kinds / render.conf）不认具体插件名**。
+原则：**系统只认机制（id / alias / 文件存在与否 / render.conf）不认具体插件名**。
+槽位靠目录内容推断：有 `polybar.ini` → bar 模块，`bindings.sxhkd` 非空 → 键位，
+`menu_label` 非空 → 菜单项。不靠 `plugin.conf` 里的字段声明。
 
 ### 插件依赖系统的通用能力
 
-| 能力 | 提供者 |
+**边界：插件不 source 任何 `lib/`，公共能力一律走 `omakase` 子命令。**
+装配（bar 模块、键位片段、主题渲染、菜单项）由系统读 `plugin.conf` 完成，插件只提供配置。
+
+| 能力 | 命令 |
 |---|---|
-| 仓库定位、XDG 变量、日志、界面解析 | `lib/bootstrap.sh` |
-| 配置读取（含插件自己的 defaults） | `omakase_conf` / `omakase_conf_list` |
-| 选择界面（rofi 优先，fzf 兜底） | `select_ui` |
-| 菜单循环与退出传播 | `menu_loop` |
-| 指示条（音量/亮度 OSD） | `osd` |
-| 通知 | `notify` / `notify_error` |
-| 插件自己的 rasi 路径 | `rofi_plugin_theme <id>` |
+| 配置读取（含插件自己的 defaults） | `omakase conf <键>...`（一个参数一个键，一行一个值） |
+| 通知 | `omakase notify [-e] <文本>` |
+| 指示条（音量/亮度 OSD） | `omakase osd <0-100> <文本>` |
+| 写剪贴板 | `omakase clipboard [-t <mime>] <文件|->` |
+
+菜单（选择界面）不是公共能力：插件自己调 `rofi -dmenu`——rofi 是 core 依赖，配色靠使用者自己
+`~/.config/rofi` 里的 `@import`（本项目的 `colors.rasi` 就渲染在那里）。`select_ui` 的 fzf 兜底与
+pidfile 互斥只服务 `settings/`，插件要知道自己弹的是一个独立实例。
+
+菜单循环 `menu_loop` 与 `select_ui` 只服务 `settings/`，插件不需要它们。
 
 插件不应该依赖**具体功能**（比如「系统的音量功能」）；它依赖的是上面这些能力，以及
 自己的外部命令（`bluetoothctl`、`maim`、`ddcutil`…）。
+
+插件目前全部只调命令，没有任何一个 source `lib/`。
 
 ### 配置归属
 
 | 归属 | 位置 |
 |---|---|
-| 系统自己的键 | `share/defaults/default.conf` |
+| 系统自己的键 | `defaults/default.conf` |
 | 插件自己的键 | `plugins/<id>/defaults.conf` |
 | 用户的覆盖 | `~/.config/omakase/local.conf`（唯一入口） |
 

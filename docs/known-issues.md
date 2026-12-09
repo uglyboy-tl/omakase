@@ -16,7 +16,7 @@
 
 - **刷新 bspwm 边框色只能 `bspc wm -r`**：会重建所有窗口、重跑使用者的 `bspwmrc`。这是 bspwm 唯一的重载方式，无法避免。
 - **`sxhkd.service` 会接管外部启动的 sxhkd**（`bspwmrc`、会话 autostart、别人写的重载键）。接管意味着杀掉对方；对方如果有 `pkill -x sxhkd; sxhkd &` 这类重载键，会和我们互相夺回。只能保证「最终由本项目的实例胜出」，无法协商。
-- **熄屏与 DPMS 是全局 X 设置**：`settings/session` 会按配置改写它，两个键（`x_screensaver`、`dpms_off_minutes`）只能做到「改或不改」，无法与其他工具协作。
+- **熄屏与 DPMS 是全局 X 设置**：`services/session/session` 会按配置改写它，两个键（`x_screensaver`、`dpms_off_minutes`）只能做到「改或不改」，无法与其他工具协作。
 - **fcitx5 + rime 的启动竞态**：rime 部署慢，fcitx5 进程刚起来时活动输入法可能落在 `keyboard-cn`（组里第一项）而不是 `DefaultIM=rime`，表现为「打不出中文、候选窗不出现」。换肤不再重启输入法进程，但手动重启 fcitx5 后遇到这种情况，`fcitx5-remote -s rime` 立刻切回来。
 - **主题切换没有并发锁**：两个 `omakase theme` 同时跑会互相覆盖产物。串行使用即可，暂不打算加锁。
 - **两阶段提交只保证渲染阶段的原子性**：提交阶段逐个 `mv`，中途失败可能留下部分更新（会报错，且不会写状态文件）。
@@ -26,7 +26,7 @@
 - **外接屏亮度**需要把自己加入 `i2c` 组（本项目不借 sudo）；多显示器只能通过 `ddc_display` 指定一台；缓存 30 秒内的物理按键改动不会被发现（`brightness_cache_seconds`）。
 - **音量后端**用默认 sink（`@DEFAULT_AUDIO_SINK@` / `@DEFAULT_SINK@` / `Master`），不支持指定某个 sink。
 - **首次使用有顺序依赖**：没跑过 `omakase theme` 就没有 `~/.config/rofi/colors.rasi` 与 `rofi/plugins/<id>/*.rasi`。缺主题文件时选择界面会退到 rofi/fzf 的默认外观（不会报错），但和主题不一致。
-- **主题预览图**靠 `share/themes/capture.sh` 生成，它绑定作者自己的 tmux 场景，别人贡献主题时无法自动出图。
+- **主题预览图**靠 `themes/capture.sh` 生成，它绑定作者自己的 tmux 场景，别人贡献主题时无法自动出图。
 - **壁纸图源是 submodule**：`bin/dwall` 是上游 `dynamic-wallpaper` 的补丁版，两者约 40 行差异；上游更新需要手工对齐（子模块固定在某个 commit）。
 
 ## 备份与卸载的边界
