@@ -13,7 +13,7 @@ import toggles
 usage() {
   printf '用法: omakase toggle [<key> [0|1]]\n\n可用开关:\n' >&2
   toggles_keys | sed 's/^/  /' >&2
-  exit 2
+  exit 1
 }
 
 list_toggles() {

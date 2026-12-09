@@ -199,5 +199,5 @@ case "${1:-daemon}" in
 	stop)          rm -f "$STATE/hold" "$STATE/show.pid"; stop_feh ;;
 	status)        status ;;
 	-h | --help)   sed -n '/^# 用法:/,/^#$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-	*)             echo "用法: ${0##*/} [daemon|show|stop|status]" >&2; exit 2 ;;
+	*)             echo "用法: ${0##*/} [daemon|show|stop|status]" >&2; exit 1 ;;
 esac

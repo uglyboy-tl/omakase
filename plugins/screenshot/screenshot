@@ -9,7 +9,7 @@ SAVE_DIR="${SCREENSHOT_DIR:-$(omakase conf screenshot_dir)}"
 
 clip() { # <文件>|"-"：后端与失败提示都归 omakase
   if [ "$1" = "-" ]; then
-    omakase clipboard -t image/png -
+    omakase clipboard -t image/png
   else
     omakase clipboard -t image/png "$1"
   fi

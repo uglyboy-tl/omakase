@@ -9,56 +9,11 @@ set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/core/import.sh"
 
 # sxhkd 配置发现（启动与 `omakase keys` 共用）、渲染声明解析（doctor 用同一套）、能力层
+import core/args
 import sxhkd log config render selectors plugins \
   notify/api clipboard/api osd/api lock/api wallpaper/api
-
 # 读取版本（core/path 已给出 OMAKASE_HOME）
 VERSION="$(cat "$OMAKASE_HOME/VERSION" 2>/dev/null || printf 'dev\n')"
-
-usage() {
-  cat <<EOF
-omakase $VERSION - Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Dunst）
-
-用法:
-  omakase theme [--tui|--gui] [主题名]
-                            切换主题；不带参数进入选择界面
-  omakase list-themes        列出可用主题及其 preview 是否存在
-  omakase menu [--tui|--gui]  设置菜单（主题 / 壁纸 / 字体 / 开关 / 快捷键 / 关于）
-  omakase keys [--all] [--tui|--gui]
-                            快捷键一览（选中即执行）；--all 列出 sxhkd 全部键位
-  omakase wall [风格名]      壁纸风格切换；不带参数进入选择界面
-  omakase wall --refresh     按当前风格重设当前时段图（omakase-wallpaper.timer 调）
-  omakase font [字体名]      等宽字体切换
-  omakase notify [-e|--error] <文本>
-                             发一条通知（供非 bash 插件用）
-  omakase conf <键>...       读配置值，一行一个、与参数同序（供非 bash 插件用）
-  omakase toggle [key [0|1]] 列出开关 / 翻转 / 设为指定状态
-  omakase plugin <list|info|enable|disable|run> [id]
-                             插件：列出 / 详情 / 启用 / 停用 / 执行
-  omakase <插件 id | 别名>   直接执行对应插件（如 bluetooth、shot、launcher）
-  omakase osd <0-100> <文本> 指示条（音量 / 亮度反馈；后端与时长由配置决定）
-  omakase clipboard [-t <mime>] <文件|->
-                             写剪贴板（参数写 - 表示从 stdin 读）
-  omakase session            会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸
-  omakase session-watch      会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用会话
-  omakase lock               立即拉起屏保（遮屏，无认证，有输入即退出）
-  omakase screensaver        屏保常驻进程（前台运行，由 systemd unit 管）
-  omakase screensaver stop   结束正在显示的屏保；omakase screensaver status 看空闲与抑制原因
-  omakase screensaver-dbus   屏保抑制服务（D-Bus，由 systemd unit 管）
-  omakase targets            列出全部渲染目标（安装器写安装清单用）
-  omakase sxhkd              快捷键守护进程（前台运行，由 systemd unit 管）
-  omakase doctor             打印解析后的路径与依赖检查结果
-  omakase version            版本
-  omakase help               本帮助
-
-环境变量（主要在首次试跑/测试时用）:
-  OMAKASE_HOME          仓库根（默认按脚本位置推断）
-  XDG_CONFIG_HOME       渲染产物目录（默认 ~/.config）
-  XDG_STATE_HOME        状态与日志目录（默认 ~/.local/state）
-  OMAKASE_DRY_RUN=1     渲染但不执行重载命令
-  SELECTOR_UI=gui|tui|auto  选择界面；默认 auto（有图形会话用 rofi，否则 fzf）
-EOF
-}
 
 list_themes() {
   local name
@@ -181,205 +136,125 @@ session_watch() {
   done
 }
 
-plugin_cli() {
-  local sub="${1:-list}" id
-  shift || true
-  case "$sub" in
-    list)
-      local state deps
-      while IFS= read -r id; do
-        state="$(plugin_state "$id")"
-        deps="$(plugin_missing_deps "$id")"
-        printf '%-12s %-8s %s' "$id" "$state" "$(plugin_field "$id" name)"
-        [ -n "$deps" ] && printf '（缺 %s）' "$deps"
-        case "$(plugin_dir "$id")" in
-          "$PLUGINS_USER_DIR"/*) printf '  [覆盖第一方]' ;;
-        esac
-        printf '\n'
-      done < <(plugin_ids)
-      # 有声明但没能采纳的目录：不列出来就永远不知道它为何没生效
-      local bad
-      while IFS= read -r bad; do
-        [ -n "$bad" ] && printf '! %s\n' "$bad" >&2
-      done < <(plugin_bad_dirs)
-      return 0
-      ;;
-    info)
-      id="${1:-}"
-      if ! plugin_dir "$id" >/dev/null; then
-        printf '未知插件：%s\n' "${id:-<空>}" >&2
-        return 1
-      fi
-      printf 'id          %s\n' "$id"
-      printf '名称        %s\n' "$(plugin_field "$id" name)"
-      printf '说明        %s\n' "$(plugin_field "$id" description)"
-      printf '状态        %s\n' "$(plugin_state "$id")"
-      local kinds modules
-      kinds="$(plugin_kinds "$id" | tr '\n' ' ')"
-      printf '槽位        %s\n' "${kinds% }"
-      if plugin_kinds_has "$id" bar-widget; then
-        modules="$(grep -o '^\[module/[^]]*\]' "$(plugin_dir "$id")/polybar.ini" 2>/dev/null |
-          sed 's/^\[module\///; s/\]$//' | tr '\n' ' ' || true)"
-        printf 'bar 模块    %s\n' "${modules% }"
-      fi
-      printf '实现        %s\n' "$(plugin_field "$id" bin)"
-      printf '依赖        %s\n' "$(plugin_field "$id" requires)"
-      local alias_of
-      alias_of="$(plugin_field "$id" alias)"
-      [ -z "$alias_of" ] || printf '别名        %s\n' "$alias_of"
-      printf '目录        %s\n' "$(plugin_dir "$id")"
-      local problems
-      if problems="$(plugin_validate "$id")"; then
-        printf '校验        通过\n'
-      else
-        printf '校验        有问题\n'
-        printf '%s' "$problems" | sed 's/^/            /'
-      fi
-      ;;
-    enable | disable)
-      id="${1:-}"
-      if [ -z "$id" ]; then
-        printf '用法: omakase plugin %s <id>\n' "$sub" >&2
-        return 2
-      fi
-      if [ "$sub" = enable ]; then
-        plugin_enable "$id" || return 1
-        printf '已启用 %s\n' "$id"
-      else
-        plugin_disable "$id" || return 1
-        printf '已停用 %s\n' "$id"
-      fi
-      ;;
-    run)
-      id="${1:-}"
-      shift || true
-      plugin_run "$id" "$@"
-      ;;
-    render)
-      plugin_render
-      ;;
-    paths)
-      # 安装器用：每个插件目录里存在的某个文件，输出 "id\t路径"（已考虑用户覆盖版）
-      [ -n "${1:-}" ] || {
-        printf '用法: omakase plugin paths <文件名>\n' >&2
-        return 2
-      }
-      plugin_paths_with_id "$1"
-      ;;
-    *)
-      printf '用法: omakase plugin {list|info <id>|enable <id>|disable <id>|run <id> [参数…]}\n' >&2
-      return 2
-      ;;
-  esac
+# 子命令表：名字 → 要执行的命令或函数。多数子命令只是把参数转交给实现脚本
+#（选项由那个脚本自己解析）；解析留在这里的写成本文件的函数。
+_register_commands() {
+  args.name "omakase"
+  args.init "Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Dunst）"
+  args.add_options "NOTICE" "未列出的子命令会当成插件 id 或插件别名（如 bluetooth、shot、launcher）"
+  args.add_options "NOTICE" "环境变量：OMAKASE_HOME 仓库根；XDG_CONFIG_HOME 渲染产物；XDG_STATE_HOME 状态与日志"
+  args.add_options "NOTICE" "环境变量：OMAKASE_DRY_RUN=1 渲染但不重载；SELECTOR_UI=gui|tui|auto 选择界面"
+  args.add_options "EXAMPLE" "menu" "打开设置菜单"
+  args.add_options "EXAMPLE" "wall --refresh" "按当前风格重设当前时段图"
+  args.add_options "EXAMPLE" "notify -e 磁盘快满了" "以错误级别发通知"
+  # 顶层选项（help 由 args.init 自动加）
+  args.add_options "version" "v" "显示版本"
+  # 界面与设置
+  args.add_subcommand theme "切换主题 theme [--tui|--gui] [主题名]" "$OMAKASE_HOME/settings/setting-theme.sh"
+  args.add_subcommand list-themes "列出可用主题及其 preview 是否存在" list_themes
+  args.add_subcommand list "列出可用主题及其 preview 是否存在" list_themes
+  args.add_subcommand menu "设置菜单 [--tui|--gui]：主题 / 壁纸 / 字体 / 开关 / 快捷键 / 关于" "$OMAKASE_HOME/settings/settings"
+  args.add_subcommand keys "快捷键一览 keys [--all] [--tui|--gui]；--all 列出 sxhkd 全部键位" "$OMAKASE_HOME/settings/setting-keybindings.sh"
+  args.add_subcommand font "等宽字体切换 font [字体名]" "$OMAKASE_HOME/settings/setting-font.sh"
+  args.add_subcommand toggle "开关 toggle [key [0|1]]：列出 / 翻转 / 设为指定状态" "$OMAKASE_HOME/settings/toggle"
+  # 桌面能力
+  args.add_subcommand wall "壁纸 wall [风格名] 切风格，wall --refresh 重设当前时段图" wallpaper_cli
+  args.add_subcommand lock "立即拉起屏保（遮屏，无认证，有输入即退出）" lock_cli
+  args.add_subcommand osd "指示条 osd <0-100> <文本>（后端与时长由配置决定）" osd_cli
+  args.add_subcommand notify "发一条通知 notify [-e|--error] <文本>" notify_cli
+  args.add_subcommand clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
+  # 会话与常驻
+  args.add_subcommand session "会话初始化（systemd unit 调用）：熄屏策略 + 开关 + 壁纸" "$OMAKASE_HOME/services/session/session"
+  args.add_subcommand session-watch "会话重建监视（常驻，systemd unit 管）：X/WM 重启后重新套用" session_watch
+  args.add_subcommand screensaver "屏保 screensaver {daemon|show|stop|status}（unit 管 daemon）" cmd_screensaver
+  args.add_subcommand screensaver-dbus "屏保抑制服务（D-Bus，由 systemd unit 管）" "$OMAKASE_HOME/services/screensaver/idle-screensaver-dbus.py"
+  args.add_subcommand sxhkd "快捷键守护进程（前台运行，由 systemd unit 管）" sxhkd_run
+  # 插件与配置
+  args.add_subcommand plugin "插件 plugin {list|info|enable|disable|run|render|paths}" plugin_cli
+  args.add_subcommand conf "读配置值 conf <键>...（一行一个、与参数同序）" cmd_conf
+  args.add_subcommand targets "列出全部渲染目标（安装器写安装清单用）" cmd_targets
+  args.add_subcommand doctor "打印解析后的路径与依赖检查结果" cmd_doctor
+  # 这两个词是给人打的，不占位置参数；-h/-v 是顶层选项（见 main）
+  args.add_subcommand version "版本" cmd_version
+  args.add_subcommand help "本帮助" cmd_help
+}
+
+cmd_screensaver() { # omakase screensaver [daemon|show|stop|status]
+  args.init "屏保常驻进程；或 show / stop / status"
+  args.add_options "ARG" "mode" "daemon（默认）/ show / stop / status"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  # 不带参数时是常驻模式（systemd unit 用）；多给的位置参数不看
+  exec "$OMAKASE_HOME/services/screensaver/idle-screensaver.sh" "${pos[0]:-daemon}"
+}
+
+cmd_conf() { # omakase conf <键>...
+  if [ $# -eq 0 ]; then
+    printf '用法: omakase conf <键>...\n' >&2
+    return 1
+  fi
+  # 每个参数一个键，输出一行一个、与参数同序；逗号分隔的值已由加载器规整过
+  local key
+  for key in "$@"; do
+    omakase_conf "$key"
+    printf '\n'
+  done
+}
+
+cmd_targets() {
+  # 渲染目标（绝对路径，一行一个），安装器据此写安装清单
+  while IFS='|' read -r _app _tmpl out _rest; do
+    [ -n "$out" ] || continue
+    printf '%s\n' "$(render_dest "$out")"
+  done < <(render_targets)
+}
+
+cmd_doctor() {
+  source "$OMAKASE_HOME/lib/doctor.sh"
+  # 保持边跑边打（依赖探测、systemctl 调用不缓冲），退出码从落盘的输出里判
+  local log rc=0
+  log="$(mktemp)"
+  doctor 2>&1 | tee "$log"
+  grep -q '✗' "$log" && rc=1
+  rm -f "$log"
+  return "$rc"
+}
+
+cmd_version() { printf 'omakase %s\n' "$VERSION"; }
+
+cmd_help() {
+  # 作为子命令进来时 args 会把当前子命令记成 help；清掉才对得上顶层帮助
+  _ARGS_CURRENT_SUBCOMMAND=""
+  args.show_help
 }
 
 main() {
   local cmd="${1:-help}"
   [ $# -gt 0 ] && shift
 
-  case "$cmd" in
-    theme)
-      exec "$OMAKASE_HOME/settings/setting-theme.sh" "$@"
-      ;;
-    list-themes | list) list_themes ;;
-    menu)
-      exec "$OMAKASE_HOME/settings/settings" "$@"
-      ;;
-    keys)
-      exec "$OMAKASE_HOME/settings/setting-keybindings.sh" "$@"
-      ;;
-    wall)
-      wallpaper_cli "$@"
-      ;;
-    font)
-      exec "$OMAKASE_HOME/settings/setting-font.sh" "$@"
-      ;;
-    session)
-      exec "$OMAKASE_HOME/services/session/session" "$@"
-      ;;
-    session-watch)
-      session_watch
-      ;;
-    lock)
-      lock_cli "$@"
-      ;;
-    screensaver)
-      # 不带参数时是常驻模式（systemd unit 用）；show/stop/status 由调用方指定
-      # 只接受 0 或 1 个参数（0 = 常驻），多给的直接报用法
-      if [ "$#" -gt 1 ]; then
-        printf '用法: omakase screensaver [daemon|show|stop|status]\n' >&2
-        exit 1
-      fi
-      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver.sh" "${1:-daemon}"
-      ;;
-    screensaver-dbus)
-      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver-dbus.py"
-      ;;
-    targets)
-      # 渲染目标（绝对路径，一行一个），安装器据此写安装清单
-      while IFS='|' read -r _app _tmpl out _rest; do
-        [ -n "$out" ] || continue
-        printf '%s\n' "$(render_dest "$out")"
-      done < <(render_targets)
-      ;;
-    sxhkd)
-      sxhkd_run
-      ;;
-    osd)
-      osd_cli "$@"
-      ;;
-    plugin)
-      plugin_cli "$@"
-      ;;
-    conf)
-      # 读配置：每个参数一个键，输出时一行一个、与参数同序。
-      # 逗号分隔的值已由加载器规整过，读出来直接 `IFS=,` 就能切。
-      if [ $# -eq 0 ]; then
-        printf '用法: omakase conf <键>...\n' >&2
-        return 2
-      fi
-      local key
-      for key in "$@"; do
-        omakase_conf "$key"
-        printf '\n'
-      done
-      ;;
-    notify)
-      notify_cli "$@"
-      ;;
-    clipboard)
-      clipboard_cli "$@"
-      ;;
-    toggle)
-      exec "$OMAKASE_HOME/settings/toggle" "$@"
-      ;;
-    doctor)
-      source "$OMAKASE_HOME/lib/doctor.sh"
-      # 保持边跑边打（依赖探测、systemctl 调用不缓冲），退出码从落盘的输出里判
-      local log rc=0
-      log="$(mktemp)"
-      doctor 2>&1 | tee "$log"
-      grep -q '✗' "$log" && rc=1
-      rm -f "$log"
-      return "$rc"
-      ;;
-    version | --version | -v) printf 'omakase %s\n' "$VERSION" ;;
-    help | -h | --help) usage ;;
-    *)
-      # 未知子命令回落到插件：先看同名插件 id，再看 plugin.conf 里声明的 alias。
-      # 这样旧命令（omakase shot）照旧能用，而 bin/omakase 不需要维护插件名单。
-      local fallback
-      if plugin_dir "$cmd" >/dev/null 2>&1; then
-        plugin_run "$cmd" "$@"
-      elif fallback="$(plugin_for_alias "$cmd")"; then
-        plugin_run "$fallback" "$@"
-      else
-        printf '未知子命令: %s\n\n' "$cmd" >&2
-        usage >&2
-        return 2
-      fi
-      ;;
-  esac
+  _register_commands
+
+  # 子命令：命中时 args.dispatch 用处理函数的退出码结束进程
+  args.dispatch "$cmd" "$@" || true
+
+  # 不是子命令：插件回落在前（插件自己的参数不能拿 args 校验）
+  local fallback
+  if plugin_dir "$cmd" >/dev/null 2>&1; then
+    plugin_run "$cmd" "$@"
+  elif fallback="$(plugin_for_alias "$cmd")"; then
+    plugin_run "$fallback" "$@"
+  else
+    # 顶层开关与拼错的命令：都交给 args
+    # （-h → 帮助并退出 0；其余不通的选项/参数 → 帮助并退出 1）
+    args.process "$cmd" "$@"
+    args.has "-v" "--version" && {
+      cmd_version
+      return 0
+    }
+    args.show_help
+    return 1
+  fi
 }
 
 main "$@"

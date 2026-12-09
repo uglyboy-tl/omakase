@@ -2,6 +2,8 @@
 # plugins.sh - 插件引擎（目录约定见 plugins/README.md）
 
 import core/path
+import core/args
+import core/console
 #
 # 插件 = 一个目录 + plugin.conf。实现、bar 模块、键位片段都放在目录里，
 # 启用状态只记一个文件，两处装配产物由 plugin_render 生成。
@@ -470,4 +472,106 @@ plugin_wired() { # <id>
     grep -qx "# omakase plugin: $id" "$PLUGINS_SXHKD_OUT" 2>/dev/null || return 1
   fi
   return 0
+}
+
+# 命令行入口：omakase plugin <动作> [id] [插件参数...]
+plugin_cli() { # omakase plugin <动作> [id] [插件参数...]
+  # run 之后全是插件自己的参数，原样转交：透传命令的语法就是「剩下的都归被调用方」，
+  # 不经过 args，插件才能收到 --status 这类选项
+  if [ "${1:-}" = run ]; then
+    shift
+    plugin_run "${1:-}" "${@:2}"
+    return
+  fi
+
+  args.init "插件管理"
+  args.add_options "ARG" "action" "list / info / enable / disable / render / paths"
+  args.add_options "ARG" "target" "插件 id；paths 时为文件名"
+  args.add_options "EXAMPLE" "info bluetooth" "展开一个插件的字段"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  local id
+  case "${pos[0]:-list}" in
+    list)
+      local state deps
+      while IFS= read -r id; do
+        state="$(plugin_state "$id")"
+        deps="$(plugin_missing_deps "$id")"
+        printf '%-12s %-8s %s' "$id" "$state" "$(plugin_field "$id" name)"
+        [ -n "$deps" ] && printf '（缺 %s）' "$deps"
+        case "$(plugin_dir "$id")" in
+          "$PLUGINS_USER_DIR"/*) printf '  [覆盖第一方]' ;;
+        esac
+        printf '\n'
+      done < <(plugin_ids)
+      # 有声明但没能采纳的目录：不列出来就永远不知道它为何没生效
+      local bad
+      while IFS= read -r bad; do
+        [ -n "$bad" ] && printf '! %s\n' "$bad" >&2
+      done < <(plugin_bad_dirs)
+      return 0
+      ;;
+    info)
+      id="${pos[1]:-}"
+      if ! plugin_dir "$id" >/dev/null; then
+        console.stderr "未知插件：${id:-<空>}"
+        return 1
+      fi
+      printf 'id          %s\n' "$id"
+      printf '名称        %s\n' "$(plugin_field "$id" name)"
+      printf '说明        %s\n' "$(plugin_field "$id" description)"
+      printf '状态        %s\n' "$(plugin_state "$id")"
+      local kinds modules
+      kinds="$(plugin_kinds "$id" | tr '\n' ' ')"
+      printf '槽位        %s\n' "${kinds% }"
+      if plugin_kinds_has "$id" bar-widget; then
+        modules="$(grep -o '^\[module/[^]]*\]' "$(plugin_dir "$id")/polybar.ini" 2>/dev/null |
+          sed 's/^\[module\///; s/\]$//' | tr '\n' ' ' || true)"
+        printf 'bar 模块    %s\n' "${modules% }"
+      fi
+      printf '实现        %s\n' "$(plugin_field "$id" bin)"
+      printf '依赖        %s\n' "$(plugin_field "$id" requires)"
+      local alias_of
+      alias_of="$(plugin_field "$id" alias)"
+      [ -z "$alias_of" ] || printf '别名        %s\n' "$alias_of"
+      printf '目录        %s\n' "$(plugin_dir "$id")"
+      local problems
+      if problems="$(plugin_validate "$id")"; then
+        printf '校验        通过\n'
+      else
+        printf '校验        有问题\n'
+        printf '%s' "$problems" | sed 's/^/            /'
+      fi
+      ;;
+    enable | disable)
+      id="${pos[1]:-}"
+      if [ -z "$id" ]; then
+        console.stderr "用法: omakase plugin ${pos[0]} <id>"
+        return 1
+      fi
+      if [ "${pos[0]}" = enable ]; then
+        plugin_enable "$id" || return 1
+        printf '已启用 %s\n' "$id"
+      else
+        plugin_disable "$id" || return 1
+        printf '已停用 %s\n' "$id"
+      fi
+      ;;
+    render)
+      plugin_render
+      ;;
+    paths)
+      # 安装器用：每个插件目录里存在的某个文件，输出 "id\t路径"（已考虑用户覆盖版）
+      [ -n "${pos[1]:-}" ] || {
+        console.stderr "用法: omakase plugin paths <文件名>"
+        return 1
+      }
+      plugin_paths_with_id "${pos[1]}"
+      ;;
+    *)
+      console.stderr "用法: omakase plugin {list|info <id>|enable <id>|disable <id>|run <id> [参数…]|render|paths <文件名>}"
+      return 1
+      ;;
+  esac
 }
