@@ -4,6 +4,7 @@
 set -euo pipefail
 
 source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/ui.sh"
 source "$OMAKASE_HOME/lib/show.sh"
 ui_boot "$@"
 

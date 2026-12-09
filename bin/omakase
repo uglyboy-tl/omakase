@@ -22,9 +22,13 @@ source "$OMAKASE_HOME/lib/config.sh"
 # 渲染声明解析（doctor 校验生成物时用同一套，见 lib/render.sh）
 source "$OMAKASE_HOME/lib/render.sh"
 source "$OMAKASE_HOME/lib/selectors.sh"
-source "$OMAKASE_HOME/lib/notify.sh"
+# 能力层：对外命令都从这里进，实现在 lib/<能力>/api.sh
+source "$OMAKASE_HOME/lib/notify/api.sh"
 source "$OMAKASE_HOME/lib/plugins.sh"
-source "$OMAKASE_HOME/lib/clipboard.sh"
+source "$OMAKASE_HOME/lib/clipboard/api.sh"
+source "$OMAKASE_HOME/lib/osd/api.sh"
+source "$OMAKASE_HOME/lib/lock/api.sh"
+source "$OMAKASE_HOME/lib/wallpaper/api.sh"
 
 usage() {
   cat <<EOF
@@ -302,21 +306,7 @@ main() {
       exec "$OMAKASE_HOME/settings/setting-keybindings.sh" "$@"
       ;;
     wall)
-      # --refresh = 只重设当前风格的当前时段图（systemd timer 每小时调，不写状态、不碰调度）
-      if [ "${1:-}" = "--refresh" ]; then
-        source "$OMAKASE_HOME/lib/wallpaper.sh"
-        log_file="$(omakase_log_path wallpaper)"
-        omakase_log_trim "$log_file"
-        mkdir -p "$(dirname "$log_file")"
-        if wallpaper_refresh >>"$log_file" 2>&1; then
-          omakase_log wallpaper "refresh ok"
-        else
-          omakase_log wallpaper "refresh failed（见上方输出）"
-          exit 1
-        fi
-        exit 0
-      fi
-      exec "$OMAKASE_HOME/settings/setting-wallpaper.sh" "$@"
+      wallpaper_cli "$@"
       ;;
     font)
       exec "$OMAKASE_HOME/settings/setting-font.sh" "$@"
@@ -328,12 +318,7 @@ main() {
       session_watch
       ;;
     lock)
-      # 「锁定」= 拉起屏保：遮屏、无认证，有输入即退出
-      if [ "$#" -gt 0 ]; then
-        printf '用法: omakase lock\n' >&2
-        exit 1
-      fi
-      exec "$OMAKASE_HOME/services/screensaver/idle-screensaver.sh" show
+      lock_cli "$@"
       ;;
     screensaver)
       # 不带参数时是常驻模式（systemd unit 用）；show/stop/status 由调用方指定
@@ -358,12 +343,7 @@ main() {
       sxhkd_run
       ;;
     osd)
-      # 指示条：<0-100> <文本>。后端 / 时长 / 原位替换都由配置决定，不归调用方管
-      if [ $# -ne 2 ] || [[ ! ${1:-} =~ ^[0-9]+$ ]]; then
-        printf '用法: omakase osd <0-100> <文本>\n' >&2
-        return 2
-      fi
-      osd "$1" "$2"
+      osd_cli "$@"
       ;;
     plugin)
       plugin_cli "$@"
@@ -382,56 +362,10 @@ main() {
       done
       ;;
     notify)
-      # 给非 bash 插件用的通知入口：omakase notify [-e|--error] <文本>
-      local level=normal
-      case "${1:-}" in
-        -e | --error)
-          level=critical
-          shift
-          ;;
-      esac
-      if [ -z "${1:-}" ]; then
-        printf '用法: omakase notify [-e|--error] <文本>\n' >&2
-        return 2
-      fi
-      if [ "$level" = critical ]; then
-        notify_error "$*"
-      else
-        notify "$*"
-      fi
+      notify_cli "$@"
       ;;
     clipboard)
-      # 写剪贴板：clipboard [-t <mime>] <文件|->（`-` 表示从 stdin 读）
-      local mime=text/plain src=""
-      while [ $# -gt 0 ]; do
-        case "$1" in
-          -t | --type)
-            if [ $# -lt 2 ]; then
-              printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
-              return 2
-            fi
-            mime="$2"
-            shift 2
-            ;;
-          *)
-            if [ -n "$src" ]; then
-              printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
-              return 2
-            fi
-            src="$1"
-            shift
-            ;;
-        esac
-      done
-      if [ -z "$src" ]; then
-        printf '用法: omakase clipboard [-t <mime>] <文件|->\n' >&2
-        return 2
-      fi
-      # 后端缺失由紧口自己报：调用方（如键位触发的插件）看不到 stderr
-      if ! clipboard_put "$mime" "$src"; then
-        notify_error "剪贴板不可用：没有后端（跑一次 omakase doctor 看缺什么）" 2>/dev/null || true
-        return 1
-      fi
+      clipboard_cli "$@"
       ;;
     toggle)
       exec "$OMAKASE_HOME/settings/toggle" "$@"

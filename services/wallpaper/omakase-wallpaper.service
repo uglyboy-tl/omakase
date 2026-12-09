@@ -3,6 +3,8 @@ Description=omakase 壁纸按时段刷新（当前风格的整点换图）
 
 [Service]
 Type=oneshot
+# 2 = 还没选过壁纸风格（`omakase wall --refresh` 的正常跳过），不算失败
+SuccessExitStatus=2
 # 等 X socket（user manager 启动早于 X；DISPLAY 由会话 import 进来）
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
 # 只重设当前风格的当前时段图：不写状态、不改调度

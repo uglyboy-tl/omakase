@@ -7,8 +7,7 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/toggles.sh"
+source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/toggles.sh"
 
 usage() {
   printf '用法: omakase toggle [<key> [0|1]]\n\n可用开关:\n' >&2

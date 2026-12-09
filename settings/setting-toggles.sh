@@ -4,7 +4,7 @@
 set -euo pipefail
 
 source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/menu.sh"
+source "$OMAKASE_HOME/lib/ui.sh"
 source "$OMAKASE_HOME/lib/toggles.sh"
 ui_boot "$@"
 
@@ -24,13 +24,13 @@ toggle_flip_item() { # <菜单项> <行号>
   [ -n "$key" ] || return 0
   label="$(toggle_label "$key")"
   if ! new="$(toggle_flip "$key")"; then
-    notify_error "开关 '$label' 切换失败（见日志）"
+    omakase notify -e "开关 '$label' 切换失败（见日志）"
     return 0
   fi
   if [ "$new" = 1 ]; then
-    notify "已开启：$label"
+    omakase notify "已开启：$label"
   else
-    notify "已关闭：$label"
+    omakase notify "已关闭：$label"
   fi
 }
 

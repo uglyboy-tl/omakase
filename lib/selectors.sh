@@ -153,7 +153,7 @@ rofi_busy_guard() {
   [ "$comm" = rofi ] || return 1
   printf 'omakase: 另一个 rofi 还开着（pid %s），先关掉它再试\n' "$pid" >&2
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    notify_error "另一个 rofi 还开着（pid $pid），先关掉它再试" "omakase" 2>/dev/null || true
+    omakase notify -e "另一个 rofi 还开着（pid $pid），先关掉它再试" 2>/dev/null
   fi
   return 0
 }

@@ -4,10 +4,11 @@
 set -euo pipefail
 
 source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/ui.sh"
 ui_boot "$@"
 
 if ! command -v fc-list >/dev/null 2>&1; then
-  notify_error "字体功能需要 fontconfig（缺 fc-list），请用你的包管理器装上"
+  omakase notify -e "字体功能需要 fontconfig（缺 fc-list），请用你的包管理器装上"
   exit 1
 fi
 
@@ -90,7 +91,7 @@ select_font() {
 
 validate_font() {
   if ! fc-list -f "%{family[0]}\n" 2>/dev/null | grep -Fxq -- "$1"; then
-    notify_error "字体 '$1' 未安装，已忽略"
+    omakase notify -e "字体 '$1' 未安装，已忽略"
     return 1
   fi
   return 0
@@ -100,7 +101,7 @@ apply_font_run() { # <字体名>
   local font="$1"
   validate_font "$font" || return 1
   apply_font "$font" || return 1
-  notify "已切换到字体: $font"
+  omakase notify "已切换到字体: $font"
   (fc-cache -f >/dev/null 2>&1; pkill -USR2 -x ghostty >/dev/null 2>&1) &
 }
 

@@ -12,8 +12,9 @@ _DOCTOR_LOADED=1
 source "$OMAKASE_HOME/lib/render.sh"
 source "$OMAKASE_HOME/lib/sxhkd.sh"
 source "$OMAKASE_HOME/lib/toggles.sh"
-source "$OMAKASE_HOME/lib/wallpaper.sh"
 source "$OMAKASE_HOME/lib/plugins.sh"
+source "$OMAKASE_HOME/lib/wallpaper/api.sh"
+source "$OMAKASE_HOME/lib/osd/api.sh"
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -480,6 +481,9 @@ doctor() {
     [ -n "$dup" ] && printf '  ✗ %s 被多个 defaults 文件重复声明（后者覆盖前者）\n' "$dup"
   done < <(omakase_conf_duplicate_keys)
   # 枚举型的核心键：值域写在这里，因为它们是本项目自己的开关
+  # osd 的取值清单来自 lib/osd/api.sh 的 osd_backend_names，加后端不用改这里
+  local osd_backends
+  osd_backends="$(osd_backend_names | tr '\n' ' ')"
   for vk in osd x_screensaver; do
     vv="$(omakase_conf "$vk" "")"
     if [ -z "$vv" ]; then
@@ -487,8 +491,12 @@ doctor() {
       continue
     fi
     case "$vk:$vv" in
-      osd:dunst | osd:notify-send | osd:none) ;;
-      osd:*) printf '  ✗ osd 只能是 dunst / notify-send / none：%s\n' "$vv" ;;
+      osd:*)
+        case " $osd_backends " in
+          *" ${vv} "*) ;;
+          *) printf '  ✗ osd 只能是 %s：%s\n' "${osd_backends% }" "$vv" ;;
+        esac
+        ;;
       x_screensaver:off | x_screensaver:leave) ;;
       x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$vv" ;;
     esac

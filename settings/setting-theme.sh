@@ -4,6 +4,7 @@
 set -euo pipefail
 
 source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
+source "$OMAKASE_HOME/lib/ui.sh"
 source "$OMAKASE_HOME/lib/render.sh"
 ui_boot "$@"
 
@@ -28,14 +29,14 @@ theme_current() {
 theme_apply() { # <主题名>
   local theme="$1"
   if [ ! -f "$COLORS_DIR/$theme/colors.toml" ]; then
-    notify_error "主题 '$theme' 不存在，已忽略"
+    omakase notify -e "主题 '$theme' 不存在，已忽略"
     return 1
   fi
   render_theme "$theme" || return 1
   mkdir -p "$(dirname "$STATE_FILE")"
   printf '%s\n' "$theme" > "$STATE_FILE"
   reload_theme || true   # 单个应用重载失败不中断切换（原因已在 reload_theme 里报出）
-  notify "已切换到主题: $theme"
+  omakase notify "已切换到主题: $theme"
 }
 
 loop_mode() {

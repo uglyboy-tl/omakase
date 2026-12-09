@@ -12,18 +12,9 @@
 
 set -u
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
-
-# 优先级：环境变量 > 配置文件 > 内置默认
-IMAGES="${IDLE_SCREENSAVER_DIR:-$(omakase_conf screensaver_dir)}"
-[ -n "$IMAGES" ] || IMAGES="$(omakase_conf wallpaper_dir)"
-[ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
-TIMEOUT="${IDLE_SCREENSAVER_TIMEOUT:-$(omakase_conf screensaver_idle_seconds 300)}"
-DELAY="${IDLE_SCREENSAVER_DELAY:-$(omakase_conf screensaver_slide_seconds 10)}"
-STATE="${XDG_RUNTIME_DIR:-/tmp}/idle-screensaver"
-FEH_PID="$STATE/feh.pid"           # 屏保自己启动的 feh，避免误杀用户手动打开的
-INHIBIT_FILE="$STATE/dbus-inhibit"  # idle-screensaver-dbus.py 写的心跳文件
-HEARTBEAT_MAX=5                     # 心跳新鲜度上限（秒），超过视为该服务已死
+OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+export OMAKASE_HOME
+source "$OMAKASE_HOME/lib/log.sh"
 
 # 前置条件不满足就明确失败（unit 用 RestartPreventExitStatus=1，只会失败一次不会反复重启）
 _unsupported() {
@@ -31,6 +22,22 @@ _unsupported() {
 	printf 'idle-screensaver: %s\n' "$1" >&2
 	exit 1
 }
+
+# 优先级：环境变量 > 配置文件 > 内置默认
+mapfile -t _cfg < <(omakase conf screensaver_dir wallpaper_dir \
+  screensaver_idle_seconds screensaver_slide_seconds)
+[ "${#_cfg[@]}" -eq 4 ] ||
+	_unsupported "读不到配置：omakase conf 没返回 4 行（omakase 在 PATH 里吗？）"
+IMAGES="${IDLE_SCREENSAVER_DIR:-${_cfg[0]}}"
+[ -n "$IMAGES" ] || IMAGES="${_cfg[1]}"
+[ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
+TIMEOUT="${IDLE_SCREENSAVER_TIMEOUT:-${_cfg[2]}}"
+DELAY="${IDLE_SCREENSAVER_DELAY:-${_cfg[3]}}"
+STATE="${XDG_RUNTIME_DIR:-/tmp}/idle-screensaver"
+FEH_PID="$STATE/feh.pid"           # 屏保自己启动的 feh，避免误杀用户手动打开的
+INHIBIT_FILE="$STATE/dbus-inhibit"  # idle-screensaver-dbus.py 写的心跳文件
+HEARTBEAT_MAX=5                     # 心跳新鲜度上限（秒），超过视为该服务已死
+
 command -v feh >/dev/null 2>&1 || _unsupported "缺 feh，屏保不可用"
 command -v xprintidle >/dev/null 2>&1 || _unsupported "缺 xprintidle，屏保不可用"
 [ -d "$IMAGES" ] || _unsupported "图源目录不存在：$IMAGES"

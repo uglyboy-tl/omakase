@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# cap-test.sh - 能力层：后端选择、回落、失败语义（后端命令用 stub，不碰真实桌面）
+
+set -uo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+isolate
+
+STUB="$TEST_BASE/bin"
+mkdir -p "$STUB"
+
+# 记录参数与 stdin 字节数的通用 stub
+stub() { # <名字> [退出码]
+  cat > "$STUB/$1" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$TEST_BASE/calls.log"
+cat >/dev/null 2>&1 || true
+exit ${2:-0}
+EOF
+  chmod +x "$STUB/$1"
+}
+
+export WALLPAPER_DIR="$TEST_BASE/walls"   # 别回落到仓库里的 vendor/ submodule
+
+source "$OMAKASE_HOME/lib/config.sh"
+source "$OMAKASE_HOME/lib/notify/api.sh"
+source "$OMAKASE_HOME/lib/clipboard/api.sh"
+source "$OMAKASE_HOME/lib/osd/api.sh"
+source "$OMAKASE_HOME/lib/wallpaper/api.sh"
+source "$OMAKASE_HOME/lib/lock/api.sh"
+mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
+
+echo "notify：桌面后端 / 终端回落"
+stub notify-send
+out="$(DISPLAY=:0 PATH="$STUB:$PATH" notify "正文")"
+eq "有会话时走 notify-send" "0" "$?"
+has "参数顺序是 -u urgency 标题 正文" "$(cat "$TEST_BASE/calls.log")" "-u normal 设置 正文"
+rm -f "$TEST_BASE/calls.log"
+out="$(unset DISPLAY WAYLAND_DISPLAY; PATH="$STUB:$PATH" notify "终端正文")"
+eq "无会话时落 stdout" "终端正文" "$out"
+err="$(unset DISPLAY WAYLAND_DISPLAY; PATH="$STUB:$PATH" notify_error "终端错误" 2>&1 >/dev/null)"
+eq "critical 走 stderr" "终端错误" "$err"
+stub notify-send 1
+out="$(DISPLAY=:0 PATH="$STUB:$PATH" notify "后端失败回落")"
+eq "notify-send 失败时回落 stdout" "后端失败回落" "$out"
+stub notify-send
+
+echo "notify：命令行入口"
+out="$(unset DISPLAY WAYLAND_DISPLAY; PATH="$STUB:$PATH" notify_cli "第一行" "第二行")"
+eq "多说几句合成一条" "第一行 第二行" "$out"
+notify_cli >/dev/null 2>&1
+eq "缺文本给用法" "2" "$?"
+notify_cli -e >/dev/null 2>&1
+eq "-e 缺文本也给用法" "2" "$?"
+
+echo "clipboard：写剪贴板 / 缺后端"
+stub xclip
+printf 'abc' | PATH="$STUB:$PATH" clipboard_put text/plain -
+eq "有 xclip 时返回 0" "0" "$?"
+has "传给 xclip 的 mime 与选择区" "$(cat "$TEST_BASE/calls.log")" "-selection clipboard -t text/plain"
+rm -f "$TEST_BASE/calls.log"
+printf 'abc' | PATH=/nonexistent clipboard_put text/plain -
+eq "缺后端返回 1" "1" "$?"
+clipboard_cli >/dev/null 2>&1
+eq "缺参数给用法" "2" "$?"
+clipboard_cli a b >/dev/null 2>&1
+eq "多个位置参数给用法" "2" "$?"
+clipboard_cli -t >/dev/null 2>&1
+eq "-t 缺值给用法" "2" "$?"
+
+echo "osd：后端清单与分派"
+eq "osd 键的取值清单" "dunst notify-send none" "$(osd_backend_names | tr '\n' ' ' | sed 's/ $//')"
+
+# 配置在进程启动时加载一次，所以每个后端用例都开一个新进程
+osd_fresh() { # <local.conf 内容> <0-100> <文本>
+  printf '%s\n' "$1" > "$OMAKASE_CONF_LOCAL"
+  PATH="$STUB:$PATH" bash -c '
+    source "$OMAKASE_HOME/lib/config.sh"
+    source "$OMAKASE_HOME/lib/osd/api.sh"
+    osd "$1" "$2"
+  ' _ "$2" "$3"
+}
+
+stub dunstify
+stub notify-send
+osd_fresh 'osd=none' 30 "静音"
+lacks "osd=none 时什么也不发" "$(cat "$TEST_BASE/calls.log" 2>/dev/null || true)" "30"
+
+stub pgrep
+stub dunstify
+osd_fresh 'osd=dunst' 30 "音量"
+has "dunst 后端用 dunstify 且原位替换" "$(cat "$TEST_BASE/calls.log")" "-r 2593"
+has "带数值参数" "$(cat "$TEST_BASE/calls.log")" "int:value:30"
+rm -f "$TEST_BASE/calls.log"
+
+stub notify-send
+osd_fresh 'osd=notify-send' 40 "亮度"
+has "notify-send 后端带超时" "$(cat "$TEST_BASE/calls.log")" "-t 1500"
+rm -f "$TEST_BASE/calls.log" "$OMAKASE_CONF_LOCAL"
+
+echo "wallpaper：后端只做一件事"
+mkdir -p "$WALLPAPER_DIR/evening"
+stub dwall
+WALLPAPER_CMD="$STUB/dwall" wallpaper_apply evening
+eq "套用后写状态" "evening" "$(wallpaper_current)"
+has "后端收到 -s 风格" "$(cat "$TEST_BASE/calls.log")" "-s evening"
+rm -f "$TEST_BASE/calls.log"
+WALLPAPER_CMD="$STUB/dwall" wallpaper_apply nosuch >/dev/null 2>&1
+eq "风格不存在时不调后端" "1" "$?"
+lacks "校验失败后端没被调用" "$(cat "$TEST_BASE/calls.log" 2>/dev/null || true)" "-s nosuch"
+WALLPAPER_STATE_FILE="$TEST_BASE/none" wallpaper_refresh >/dev/null 2>&1
+eq "没有记录风格时 refresh 返回 2（区分于失败）" "2" "$?"
+
+echo "wallpaper：命令行入口与状态区分"
+WALLPAPER_STATE_FILE="$TEST_BASE/w/none" wallpaper_cli --refresh >/dev/null 2>&1
+eq "没有记录风格时 --refresh 返回 2" "2" "$?"
+mkdir -p "$TEST_BASE/w"
+printf 'evening\n' > "$TEST_BASE/w/none"
+WALLPAPER_CMD="$STUB/dwall" wallpaper_cli --refresh >/dev/null 2>&1
+eq "有记录风格时 --refresh 返回 0" "0" "$?"
+
+echo "omakase 子命令的参数校验"
+source "$OMAKASE_HOME/lib/osd/api.sh"
+osd_cli 150 "超范围" >/dev/null 2>&1
+eq "osd 拒绝 0-100 之外" "2" "$?"
+osd_cli 42 >/dev/null 2>&1
+eq "osd 缺文本给用法" "2" "$?"
+clipboard_cli /nonexistent-file >/dev/null 2>&1
+eq "clipboard 读不到文件返回 1" "1" "$?"
+
+echo "lock：命令行校验"
+lock_cli x >/dev/null 2>&1
+eq "多余参数给用法" "2" "$?"
+
+finish

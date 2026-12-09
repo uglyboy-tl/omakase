@@ -30,7 +30,7 @@ ORANGEBG="$(printf '\033[43m')"   BLUEBG="$(printf '\033[44m')"
 MAGENTABG="$(printf '\033[45m')"  CYANBG="$(printf '\033[46m')"
 WHITEBG="$(printf '\033[47m')"    BLACKBG="$(printf '\033[40m')"
 
-## Wallpaper directory（由配置 wallpaper_dir 决定，见 lib/wallpaper.sh）
+## Wallpaper directory（由配置 wallpaper_dir 决定，见 lib/wallpaper/api.sh）
 DIR="${WALLPAPER_DIR:-$OMAKASE_HOME/vendor/dynamic-wallpaper/images}"
 HOUR=`date +%k`
 

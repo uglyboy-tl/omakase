@@ -3,14 +3,22 @@
 
 set -euo pipefail
 
-source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..}/lib/bootstrap.sh"
+OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+export OMAKASE_HOME
+source "$OMAKASE_HOME/lib/log.sh"
 source "$OMAKASE_HOME/lib/toggles.sh"
-source "$OMAKASE_HOME/lib/wallpaper.sh"
+
+# 配置只读一次，两个键
+mapfile -t _cfg < <(omakase conf x_screensaver dpms_off_minutes)
+if [ "${#_cfg[@]}" -ne 2 ]; then
+  omakase_log session "读不到配置：omakase conf 没返回 2 行（omakase 在 PATH 里吗？）"
+  exit 1
+fi
 
 omakase_log session "start DISPLAY=${DISPLAY:-} XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-未设置}"
 
 # X 自带屏保与 DPMS 属于用户的 X 资源：由配置决定要不要碰，并在日志里留痕
-if [ "$(omakase_conf x_screensaver off)" != leave ]; then
+if [ "${_cfg[0]}" != leave ]; then
   if xset s off 2>/dev/null; then
     omakase_log session "已关闭 X 自带屏保（x_screensaver=off）"
   else
@@ -18,7 +26,7 @@ if [ "$(omakase_conf x_screensaver off)" != leave ]; then
   fi
 fi
 
-dpms_minutes="$(omakase_conf dpms_off_minutes 30)"
+dpms_minutes="${_cfg[1]}"
 if [ "$dpms_minutes" -gt 0 ] 2>/dev/null; then
   if xset dpms 0 0 $((dpms_minutes * 60)) 2>/dev/null; then
     omakase_log session "DPMS 熄屏设为 ${dpms_minutes} 分钟"
@@ -31,15 +39,13 @@ fi
 
 toggles_apply_all settle
 
-style="$(wallpaper_current)"
-if [ -z "$style" ]; then
-  omakase_log session "壁纸：没有记录风格，跳过"
-elif ! wallpaper_validate "$style"; then
-  omakase_log session "壁纸：风格 $style 不在图源目录里，跳过"
-elif wallpaper_apply "$style" >>"$(omakase_log_path session)" 2>&1; then
-  omakase_log session "壁纸：已应用 $style"
-else
-  omakase_log session "壁纸：应用 $style 失败"
-fi
+# 壁纸：走命令行，不读状态文件。0=重设成功，2=还没选过风格，其余=失败
+wall_rc=0
+omakase wall --refresh 2>&1 || wall_rc=$?
+case "$wall_rc" in
+  0) omakase_log session "壁纸：已按时段重设" ;;
+  2) omakase_log session "壁纸：还没选过风格，跳过" ;;
+  *) omakase_log session "壁纸：重设失败（rc=$wall_rc，原因见 $(omakase_log_path wallpaper)）" ;;
+esac
 
 omakase_log session "done"

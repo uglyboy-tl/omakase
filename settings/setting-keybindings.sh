@@ -7,7 +7,7 @@
 set -euo pipefail
 
 source "${OMAKASE_HOME:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/bootstrap.sh"
-source "$OMAKASE_HOME/lib/menu.sh"
+source "$OMAKASE_HOME/lib/ui.sh"
 source "$OMAKASE_HOME/lib/sxhkd.sh"
 source "$OMAKASE_HOME/lib/plugins.sh" # 键位一览包含插件提供的键位
 ui_boot "$@"
@@ -82,7 +82,7 @@ key_rows() {
 show_shortcuts() {
   local rows display cmd choice
   rows="$(key_rows)"
-  [ -n "$rows" ] || { notify_error "没找到可显示的键位（sxhkd 配置为空）"; return 1; }
+  [ -n "$rows" ] || { omakase notify -e "没找到可显示的键位（sxhkd 配置为空）"; return 1; }
   display="$(printf '%s\n' "$rows" | python3 "$ALIGN_CMD")"
   choice="$(select_ui -p "快捷键（回车执行）" -d "$display")" || exit 0
   [ -n "$choice" ] || exit 0

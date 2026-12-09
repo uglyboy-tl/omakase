@@ -21,7 +21,9 @@
 
 set -euo pipefail
 
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/bootstrap.sh"
+OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+: "${XDG_CONFIG_HOME:=$HOME/.config}"
+: "${XDG_STATE_HOME:=$HOME/.local/state}"
 COLORS_DIR="$OMAKASE_HOME/themes/colors"
 STATE_FILE="$XDG_STATE_HOME/omakase/theme/current"
 
@@ -49,12 +51,18 @@ done
 [ "$ALL" = 1 ] || [ -n "$OUT" ] || usage
 
 # 显示器相关全部来自配置（capture_*），环境变量可临时覆盖
-XOUT="${XOUT:-$(omakase_conf capture_output)}"
-MODE_CAPTURE="${MODE_CAPTURE:-$(omakase_conf capture_mode)}"
-RATE_CAPTURE="${RATE_CAPTURE:-$(omakase_conf capture_rate)}"
-MODE_NATIVE="${MODE_NATIVE:-$(omakase_conf capture_mode_native)}"
-RATE_NATIVE="${RATE_NATIVE:-$(omakase_conf capture_rate_native)}"
-DESKTOP="${DESKTOP:-$(omakase_conf capture_desktop III)}"
+mapfile -t _cfg < <(omakase conf capture_output capture_mode capture_rate \
+  capture_mode_native capture_rate_native capture_desktop)
+if [ "${#_cfg[@]}" -ne 6 ]; then
+  echo "读不到 capture_* 配置（omakase conf 没返回 6 行，检查 omakase 是否在 PATH）" >&2
+  exit 1
+fi
+XOUT="${XOUT:-${_cfg[0]}}"
+MODE_CAPTURE="${MODE_CAPTURE:-${_cfg[1]}}"
+RATE_CAPTURE="${RATE_CAPTURE:-${_cfg[2]}}"
+MODE_NATIVE="${MODE_NATIVE:-${_cfg[3]}}"
+RATE_NATIVE="${RATE_NATIVE:-${_cfg[4]}}"
+DESKTOP="${DESKTOP:-${_cfg[5]}}"
 
 if [ -z "$XOUT" ]; then
   echo "需要先配置 capture_output（xrandr 输出名，例如 DP-0）：写进 ~/.config/omakase/local.conf" >&2

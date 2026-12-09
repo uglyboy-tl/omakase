@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# wallpaper.sh - 壁纸引擎（无 UI，不含交互/提示逻辑）
+# wallpaper/api.sh - 壁纸引擎：能力实现 + `omakase wall` 的命令行入口
 
 [[ -n "${_WALLPAPER_LOADED:-}" ]] && return 0
 _WALLPAPER_LOADED=1
 
 : "${XDG_DATA_HOME:=$HOME/.local/share}"
 : "${XDG_STATE_HOME:=$HOME/.local/state}"
-: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
+: "${OMAKASE_HOME:=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"
 export OMAKASE_HOME
 
 source "$OMAKASE_HOME/lib/config.sh"
+source "$OMAKASE_HOME/lib/log.sh"
 
 # 图源目录：配置 wallpaper_dir > 仓库内 submodule > XDG 里的旧位置
 _omakase_wall_dir="$(omakase_conf wallpaper_dir)"
@@ -49,7 +50,7 @@ wallpaper_refresh() {
   style="$(wallpaper_current)"
   if [ -z "$style" ]; then
     printf 'wallpaper_refresh: 没有记录风格，跳过（先跑一次 `omakase wall`）\n' >&2
-    return 1
+    return 2
   fi
   wallpaper_validate "$style" || {
     printf 'wallpaper_refresh: 风格 %s 不存在，跳过\n' "$style" >&2
@@ -64,4 +65,30 @@ wallpaper_apply() {
   wallpaper_validate "$style" || return 1
   WALLPAPER_DIR="$WALLPAPER_DIR" "$WALLPAPER_CMD" -s "$style" || return 1
   wallpaper_save "$style"
+}
+
+# omakase wall [--refresh] [风格名]
+wallpaper_cli() {
+  # --refresh = 只重设当前风格的当前时段图（systemd timer 每小时调，不写状态、不碰调度）
+  if [ "${1:-}" = "--refresh" ]; then
+    local log_file
+    log_file="$(omakase_log_path wallpaper)"
+    omakase_log_trim "$log_file"
+    mkdir -p "$(dirname "$log_file")"
+    local rc=0
+    wallpaper_refresh >>"$log_file" 2>&1 || rc=$?
+    case "$rc" in
+      0) omakase_log wallpaper "refresh ok" ;;
+      2)
+        omakase_log wallpaper "还没选过壁纸风格，跳过"
+        return 2
+        ;;
+      *)
+        omakase_log wallpaper "refresh failed（见上方输出）"
+        return 1
+        ;;
+    esac
+    return 0
+  fi
+  exec "$OMAKASE_HOME/settings/setting-wallpaper.sh" "$@"
 }
