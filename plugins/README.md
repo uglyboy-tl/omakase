@@ -1,5 +1,7 @@
 # 插件
 
+设计与字段语义见 [`DESIGN.md`](DESIGN.md)；本文只讲操作：目录里放什么、怎么启用、装到哪里去。
+
 一个插件就是一个目录加一份声明，目录里放它自己要装配的东西。第一方插件在
 `plugins/`，用户自己的放 `~/.config/omakase/plugins/`，两边结构完全一致；
 同 id 时用户目录优先，用来改造某个第一方插件而不动仓库。
@@ -17,11 +19,11 @@
 <目录名随意>/
 ├── plugin.conf      必填，身份由里面的 id 决定
 ├── <id>             实现（文件名就是插件 id，由 bin= 指向，需可执行；.py 实现同理）
-├── defaults.conf    可选：本插件的默认配置（系统会与自己的 share/defaults/default.conf 合并）
-├── polybar.ini      可选，kinds 含 bar-widget 时：一个 [module/xxx] 片段
-├── bindings.sxhkd   可选，kinds 含 bindings 时：sxhkd 键位片段
+├── defaults.conf    可选：本插件的默认配置（系统会与自己的 defaults/default.conf 合并）
+├── polybar.ini      可选，放它就等于声明 bar-widget：一个或多个 [module/xxx] 片段
+├── bindings.sxhkd   可选，非空就等于声明 bindings：sxhkd 键位片段
 ├── <名字>.rasi.tpl  可选：模板（变量既可以是主题色，也可以是 local.conf 的字体/圆角）
-└── render.conf      可选：本插件的渲染声明，格式同 share/themes/render.conf，
+└── render.conf      可选：本插件的渲染声明，格式同 themes/render.conf，
                    模板列写相对本目录的文件名
 ```
 
@@ -29,25 +31,39 @@
 `~/.config/rofi/plugins/<id>/<名字>.rasi`，所以在 rofi 里永远不会和别人的名字撞上。
 
 `render.conf` 是插件自己的产物注册表：加一个产物只改插件目录，核心的
-`share/themes/render.conf` 与 `bin/omakase` 都不用动。
+`themes/render.conf` 与 `bin/omakase` 都不用动。
 
 ## plugin.conf
 
+字段逐个的作用与约束见 [`DESIGN.md` 第二节](DESIGN.md#二pluginconf)；这里只列形状：
+
 ```
-id=bluetooth            必填，身份（字母数字开头，只含 . _ -；不能以 omakase 开头）；目录名随意
-name=蓝牙               必填，人类可读
-description=…           可选
-kinds=bar-widget bindings menu
-                        可选，可空；白名单：
-                          bar-widget  往 polybar 注入 bar_module 对应的模块
-                          bindings   往 sxhkd 注入键位片段
-                          menu       在 `omakase menu` 里加 menu_label 这一项
-bin=<id>                必填，插件目录内的可执行文件（通常与插件同名），`omakase plugin run <id>` 的目标
-requires=bluetoothctl   可选，空格分隔；缺任一命令时插件不可用（不报错、不显示）
-bar_module=bluetooth    kinds 含 bar-widget 时必填，对应 polybar.ini 里的 [module/...]
-menu_label=蓝牙          kinds 含 menu 时必填
-alias=shot              可选，空格分隔；`omakase shot` 这类旧命令会落回这个插件
+id=bluetooth            身份（目录名随意）
+name=蓝牙                人类可读名
+description=…           一句话说明
+bin=<id>                专属实现（插件目录内的可执行文件）
+requires=bluetoothctl   外部命令依赖，`a|b` 表示任一即可
+menu_label=蓝牙          写了就进 omakase menu（= 声明 menu）
+alias=shot              旧命令名
 ```
+
+槽位不靠字段声明：有 `polybar.ini` 就是 bar-widget，`bindings.sxhkd` 非空就是 bindings。
+
+## 依赖哪份接口
+
+**插件不 source 任何 `lib/`，公共能力全部由 `omakase` 子命令提供**（见
+[`DESIGN.md` 第五节](DESIGN.md#五实现层依赖什么)）。契约就是这几条命令：
+
+| 能力 | 命令 |
+|---|---|
+| 读配置（含本插件 defaults） | `omakase conf <键>...`（一行一个、与参数同序） |
+| 通知 | `omakase notify [-e] <文本>` |
+| 指示条 | `omakase osd <0-100> <文本>` |
+| 写剪贴板 | `omakase clipboard [-t <mime>] <文件|->` |
+| 菜单（可选） | 自己调 `rofi -dmenu`；`select_ui` 的 fzf 兜底与 pidfile 互斥只服务 `settings/` |
+
+所有插件都已经不 source 任何 `lib/` 文件。`launcher` 连 `omakase` 都不调，
+`calendar` 纯标准库；其余插件只用上面这几条命令。
 
 ## 配置
 
@@ -56,6 +72,16 @@ alias=shot              可选，空格分隔；`omakase shot` 这类旧命令�
 ```
 # 读默认值的顺序：系统 defaults -> 仓库插件 defaults -> 用户插件 defaults -> local.conf
 volume_step=5
+```
+
+**`defaults.conf` 是默认值的唯一来源**：插件用 `omakase conf <键>...` 读，命令不接默认值
+参数，所以拼错或没声明时只会拿到空 —— `doctor` 会扫插件脚本，报「读了未声明的配置键」。
+
+逗号分隔的值（如 `powermenu_advanced=lock,logout,back`）在加载时已规整：每项去两端空白、
+丢空项、再拼回逗号。插件直接切即可：
+
+```bash
+IFS=, read -ra items <<< "$(omakase conf powermenu_advanced)"
 ```
 
 用户仍然只在 `~/.config/omakase/local.conf` 里覆盖，`omakase doctor` 会把它一并列出
@@ -72,7 +98,6 @@ omakase plugin disable <id>         从启用列表移除 → 重建生成物 �
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖时报错，不静默）
 omakase plugin paths <文件名>       每个插件目录里该文件的 "id\t路径"（安装器用）
 omakase <id> / <alias>              直接执行：先找同名插件 id，再找 alias
-omakase osd <id> [参数…]           把指示条请求转给该插件（如 osd volume up）
 ```
 
 ## 第一方与第三方分开装配
@@ -102,8 +127,8 @@ omakase osd <id> [参数…]           把指示条请求转给该插件（如 o
 
 ## 校验
 
-`enable` 前会检查：id 合法且未占用保留前缀、必填字段齐全、kinds 取值合法、
-每个 kind 需要的文件真实存在、`bin` 可执行、目录内没有符号链接。缺依赖不算非法，
+`enable` 前会检查：id 合法且未占用保留前缀、必填字段齐全、`polybar.ini` 里至少有一个
+`[module/...]`、`bin` 在插件目录内且可执行、目录内没有符号链接。缺依赖不算非法，
 只是状态为 `blocked`，`enable` 会拒绝并告诉你缺什么。
 
 第一方不需要启用；第三方启用后才有生成物里的段落。

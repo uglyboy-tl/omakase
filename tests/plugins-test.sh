@@ -33,21 +33,21 @@ mk_plugin "$REPO" alpha
 mk_plugin "$REPO" beta 'requires=definitely_not_a_command'
 mk_plugin "$REPO" anydep 'requires=definitely_not_a_command|bash'
 mk_plugin "$REPO" shared
-mk_plugin "$REPO" barp 'kinds=bar-widget' 'bar_module=barp'
+mk_plugin "$REPO" barp
 printf '[module/barp]\ntype = custom/text\n' > "$REPO/barp/polybar.ini"
-mk_plugin "$REPO" menup 'kinds=menu' 'menu_label=插件菜单'
+mk_plugin "$REPO" menup 'menu_label=插件菜单'
 mk_plugin "$REPO" fieldy
 cat > "$REPO/fieldy/plugin.conf" <<'EOF'
 # 注释行
 id=fieldy
 name=字段  测试
-kinds=menu bindings
+menu_label=字段菜单
 bin=impl
 EOF
 
 # 第三方：只有这些进合并生成物
 mk_plugin "$USER" gamma
-mk_plugin "$USER" delta 'kinds=bar-widget bindings menu' 'bar_module=delta' 'menu_label=第三方项'
+mk_plugin "$USER" delta 'menu_label=第三方项'
 printf '[module/delta]\ntype = custom/text\ncontent = hi\n' > "$USER/delta/polybar.ini"
 printf 'super + y\n\tomakase plugin run delta\n' > "$USER/delta/bindings.sxhkd"
 mk_plugin "$USER" shared
@@ -75,6 +75,17 @@ check "第一方判定" plugin_first_party alpha
 if plugin_first_party gamma; then bad "第三方不该算第一方"; else ok "第三方判定"; fi
 
 eq "读取字段（保留内部空格、去掉行尾空白）" "字段  测试" "$(plugin_field fieldy name)"
+
+# --- 槽位由目录内容推断 -------------------------------------------------------
+mk_plugin "$REPO" kbar
+printf '[module/kbar]\ntype = custom/text\n' > "$REPO/kbar/polybar.ini"
+mk_plugin "$REPO" kbind
+printf 'super + k\n\tomakase plugin run kbind\n' > "$REPO/kbind/bindings.sxhkd"
+eq "有 polybar.ini 就是 bar-widget" "bar-widget" "$(plugin_kinds kbar)"
+eq "有 bindings.sxhkd 就是 bindings" "bindings" "$(plugin_kinds kbind)"
+eq "menu_label 就是 menu" "menu" "$(plugin_kinds menup)"
+eq "什么都没有就没有槽位" "" "$(plugin_kinds alpha)"
+eq "三个槽位可同时存在" "bar-widget bindings menu" "$(plugin_kinds delta | tr '\n' ' ' | sed 's/ $//')"
 
 # --- 身份与容错 --------------------------------------------------------------
 mk_plugin "$REPO" noid
@@ -116,19 +127,13 @@ plugin_write_enabled ""
 # --- 校验 -------------------------------------------------------------------
 check "正常插件通过校验" plugin_validate alpha
 
-mk_plugin "$REPO" nokinds 'kinds=weird'
-out="$(plugin_validate nokinds)" && bad "未知 kind 应被拒绝" || has "未知 kind 报出类型" "$out" "未知类型"
+mk_plugin "$REPO" nobind
+: > "$REPO/nobind/bindings.sxhkd"
+eq "空的键位片段不算 bindings" "" "$(plugin_kinds nobind)"
 
-mk_plugin "$REPO" nobind 'kinds=bindings'
-out="$(plugin_validate nobind)" && bad "缺 bindings.sxhkd 应被拒绝" || has "缺键位片段被指出" "$out" "bindings.sxhkd"
-
-mk_plugin "$REPO" badbar 'kinds=bar-widget'
-printf '[module/other]\n' > "$REPO/badbar/polybar.ini"
-out="$(plugin_validate badbar)" && bad "没写 bar_module 应被拒绝" || has "没写 bar_module" "$out" "bar_module"
-
-mk_plugin "$REPO" nomodule 'kinds=bar-widget' 'bar_module=ghost'
-printf '[module/other]\n' > "$REPO/nomodule/polybar.ini"
-out="$(plugin_validate nomodule)" && bad "polybar.ini 里没有对应模块应被拒绝" || has "模块名不匹配被指出" "$out" "没"
+mk_plugin "$REPO" nobar
+printf '; 只有注释\n[bar/main]\n' > "$REPO/nobar/polybar.ini"
+out="$(plugin_validate nobar)" && bad "polybar.ini 里没有模块应被拒绝" || has "缺模块段落被指出" "$out" "module"
 
 mk_plugin "$REPO" omakase-evil
 out="$(plugin_validate omakase-evil)" && bad "保留前缀应被拒绝" || has "保留前缀报出" "$out" "保留前缀"
@@ -164,13 +169,13 @@ if plugin_wired delta; then bad "停用后 wired 应变假"; else ok "停用后 
 # --- 事务性 ------------------------------------------------------------------
 plugin_enable delta >/dev/null 2>&1
 before="$(cat "$PLUGINS_POLYBAR_OUT")"
-rm -f "$USER/delta/polybar.ini"
+# 文件在但读不出来：槽位仍由存在性判定，渲染必须失败而不是当它没有模块
+chmod 000 "$USER/delta/polybar.ini"
 plugin_render >/dev/null 2>&1 && bad "读不到 polybar.ini 应失败" || ok "读不到 polybar.ini 时 render 失败"
 eq "失败时旧生成物原样保留" "$before" "$(cat "$PLUGINS_POLYBAR_OUT")"
 leftover="$(find "$(dirname "$PLUGINS_POLYBAR_OUT")" -name 'plugins.ini.new.*' -print -quit 2>/dev/null)"
 eq "失败不留临时文件" "" "$leftover"
-# 恢复被删的片段，后面还要用它测 menu 收集
-printf '[module/delta]\ntype = custom/text\ncontent = hi\n' > "$USER/delta/polybar.ini"
+chmod 644 "$USER/delta/polybar.ini"
 
 # --- 执行 -------------------------------------------------------------------
 plugin_write_enabled gamma >/dev/null
@@ -183,7 +188,7 @@ eq "第一方无依赖时随时可执行" "ok" "$(plugin_run alpha ok 2>&1)"
 
 # --- 别名与安装器接口 ---------------------------------------------------------
 plugin_write_enabled "" >/dev/null
-mk_plugin "$REPO" aliasplug 'kinds=bindings' 'alias=ap'
+mk_plugin "$REPO" aliasplug 'alias=ap'
 printf 'super + w\n\tomakase plugin run aliasplug\n' > "$REPO/aliasplug/bindings.sxhkd"
 eq "alias 能反查到插件 id" "aliasplug" "$(plugin_for_alias ap)"
 if plugin_for_alias no_such_alias >/dev/null 2>&1; then bad "未知别名不该命中"; else ok "未知别名不命中"; fi

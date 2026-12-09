@@ -31,13 +31,27 @@ plugin_id_valid() { # <id>
   return 0
 }
 
-plugin_kind_allowed() {
-  case "$1" in
-    bar-widget | bindings | menu) return 0 ;;
-    *) return 1 ;;
-  esac
+# 槽位由目录内容决定，不写进 plugin.conf：
+#   有 polybar.ini        → bar-widget
+#   有非空 bindings.sxhkd → bindings
+#   写了 menu_label       → menu
+# 声明与事实只留一个来源：文件存在与否就是声明。
+plugin_kinds() { # <id>：一行一个
+  local dir
+  dir="$(plugin_dir "$1")" || return 0
+  [ -f "$dir/polybar.ini" ] && printf 'bar-widget\n'
+  [ -s "$dir/bindings.sxhkd" ] && printf 'bindings\n'
+  [ -n "$(plugin_field "$1" menu_label)" ] && printf 'menu\n'
+  return 0
 }
 
+plugin_kinds_has() { # <id> <kind>
+  local kind
+  while IFS= read -r kind; do
+    [ "$kind" = "$2" ] && return 0
+  done < <(plugin_kinds "$1")
+  return 1
+}
 # key=value 的单一解析入口（去注释、去两端空白、跳过无`=`的行）
 _kv_parse() { # <file>
   local line k v
@@ -134,14 +148,6 @@ plugin_conf_load() { # <id>：把 key=value 填进 _PLUGIN_KV[id/key]
 plugin_field() { # <id> <key>
   plugin_conf_load "$1" || return 0
   printf '%s' "${_PLUGIN_KV[$1/$2]:-}"
-}
-
-plugin_kinds_has() { # <id> <kind>
-  local kind
-  for kind in $(plugin_field "$1" kinds); do
-    [ "$kind" = "$2" ] && return 0
-  done
-  return 1
 }
 
 plugin_missing_deps() { # <id>：空格分隔的、缺失的依赖组（组内 `a|b` 表示任一即可）
@@ -242,31 +248,9 @@ plugin_validate() { # <id>：问题一行一条写到 stdout
     [ -n "$(plugin_field "$1" "$kind")" ] || problems="${problems}缺少必填字段 $kind"$'\n'
   done
 
-  for kind in $(plugin_field "$id" kinds); do
-    plugin_kind_allowed "$kind" || problems="${problems}kinds 里有未知类型：$kind"$'\n'
-  done
-
   if plugin_kinds_has "$id" bar-widget; then
-    local module
-    module="$(plugin_field "$id" bar_module)"
-    if [ -z "$module" ]; then
-      problems="${problems}声明了 bar-widget 但没写 bar_module"$'\n'
-    elif [ ! -f "$dir/polybar.ini" ]; then
-      problems="${problems}声明了 bar-widget 但缺 polybar.ini"$'\n'
-    elif ! grep -qx "\[module/$module\]" "$dir/polybar.ini"; then
-      problems="${problems}polybar.ini 里没有 [module/$module]"$'\n'
-    fi
-  fi
-
-  if plugin_kinds_has "$id" bindings; then
-    if [ ! -s "$dir/bindings.sxhkd" ]; then
-      problems="${problems}声明了 bindings 但 bindings.sxhkd 不存在或为空"$'\n'
-    fi
-  fi
-
-  if plugin_kinds_has "$id" menu; then
-    [ -n "$(plugin_field "$id" menu_label)" ] ||
-      problems="${problems}声明了 menu 但没写 menu_label"$'\n'
+    grep -q '^\[module/' "$dir/polybar.ini" ||
+      problems="${problems}polybar.ini 里没有任何 [module/...] 段落"$'\n'
   fi
 
   # defaults.conf 是可选的，但写了就必须是 key=value：笔误静默失效比报错难查

@@ -17,11 +17,11 @@ source "$OMAKASE_HOME/lib/plugins.sh"
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
-# --- 依赖（读 share/deps.txt）-------------------------------------------------
+# --- 依赖（读 deps.txt）-------------------------------------------------
 
 # "<分节>\t<包名>\t<检查方式>\t<说明>"；检查方式为 cmd:<命令> 或 py:<模块>，默认同包名
 _deps_entries() {
-  local deps_file="$OMAKASE_HOME/share/deps.txt" line section="" pkg comment check
+  local deps_file="$OMAKASE_HOME/deps.txt" line section="" pkg comment check
   [ -f "$deps_file" ] || return 0
   while IFS= read -r line; do
     case "$line" in
@@ -92,7 +92,7 @@ doctor_deps() {
 
 doctor_render_conf() {
   local app tmpl out _ flags dst missing=0
-  printf '\n渲染声明（share/themes/render.conf + 各插件的 render.conf）\n'
+  printf '\n渲染声明（themes/render.conf + 各插件的 render.conf）\n'
   if ! render_targets >/dev/null; then
     printf '  ✗ 缺 %s\n' "$RENDER_CONF_FILE"
     return 0
@@ -280,7 +280,7 @@ doctor_screensaver() {
   done
   dir="$(omakase_conf screensaver_dir)"
   [ -n "$dir" ] || dir="$(omakase_conf wallpaper_dir)"
-  [ -n "$dir" ] || dir="$OMAKASE_HOME/share/dynamic-wallpaper/images"
+  [ -n "$dir" ] || dir="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   if [ ! -d "$dir" ]; then
     printf '  %s 图源目录不存在：%s\n' "$no" "$(_shrink_path "$dir")"
     return 0
@@ -323,6 +323,30 @@ doctor_plugin_includes() { # <清单文件>
   if [ "${#broken[@]}" -gt 0 ]; then
     printf '  ✗ %s 里有 %s 条 include 指向不存在的文件（仓库不在默认位置？）：\n' "${list##*/}" "${#broken[@]}"
     printf '      %s\n' "${broken[@]}"
+  fi
+}
+
+# 插件读的配置键必须在它自己（或系统）的 defaults 里声明过：
+# 运行时 `omakase conf` 没有第二份默认值，拼错或漏声明只会静默拿到空。
+doctor_plugin_conf_keys() {
+  local id bin file key declared
+  local -a bad=()
+  declared=" $(omakase_conf_keys | tr '\n' ' ') "
+  while IFS= read -r id; do
+    bin="$(plugin_field "$id" bin)"
+    [ -n "$bin" ] || continue
+    file="$(plugin_dir "$id")/$bin"
+    [ -f "$file" ] || continue
+    while IFS= read -r key; do
+      case "$declared" in *" $key "*) continue ;; esac
+      bad+=("$id:$key")
+    done < <(grep -oE 'omakase[ _]conf(_list)?[[:space:]]+[^;)#|]*' "$file" 2>/dev/null |
+      sed -E 's/^omakase[ _]conf(_list)?[[:space:]]+//' |
+      tr ' ' '\n' | grep -E '^[a-z][a-z0-9_]*$' | sort -u)
+  done < <(plugin_ids)
+  if [ "${#bad[@]}" -gt 0 ]; then
+    printf '  ✗ 读了未声明的配置键：%s\n' "${bad[*]}"
+    printf '    → 键要写进插件自己的 defaults.conf（默认值只有这一个来源）\n'
   fi
 }
 
@@ -376,6 +400,7 @@ doctor_plugins() {
   fi
 
   doctor_plugin_includes "$OMAKASE_HOME/plugins/polybar.ini"
+  doctor_plugin_conf_keys
   if command -v polybar >/dev/null 2>&1 && ! pgrep -x polybar >/dev/null 2>&1; then
     printf '  %s polybar 没在运行：插件里的 bar 模块看不到（插件本身不受影响）\n' "$dash"
   fi
