@@ -49,9 +49,10 @@ polybar 的交互入口（launcher / powermenu / date 模块）由插件提供�
 |---|---|
 | `core/import.sh` | 模块导入：`import <模块>` 按 `lib/` 相对路径去重加载（一个文件每进程只加载一次） |
 | `core/path.sh` | 路径：仓库根、四个 XDG 的默认值与导出、应用名、`path.*_dir` |
+| `core/console.sh` | 输出底座：`console.stdout` / `console.stderr` / `console.epipe.init`（非交互且 stdout 未被重定向到文件时接日志） |
 | `ui.sh` | 选择界面层：`selectors.sh` + `menu.sh` + `ui_boot`（只有会开界面的脚本加载） |
 | `config.sh` | 配置读取：默认值 + 本地覆盖，`omakase_conf` / `omakase_conf_list` / `omakase_conf_keys` |
-| `log.sh` | 落文件的日志：`omakase_log <名字> <消息>` |
+| `log.sh` | 落文件的日志：`log.write <名字> <消息>`；`log.path` 给出文件路径、`log.trim` 按大小轮转、`log.redirect` 把输出接进日志（`ui_boot` 用） |
 | `selectors.sh` | 选择界面：fzf / rofi 两种实现、`select_ui` 的统一分派与降级 |
 | `menu.sh` | 通用菜单循环 + 「退出整个菜单栈」的传播 |
 | `notify/api.sh` | 通知能力：`notify` / `notify_error` / `notify_cli`（桌面通知，落不到时打终端） |

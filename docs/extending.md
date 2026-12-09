@@ -89,7 +89,7 @@
    不要自己拼 rofi/fzf 命令（不在 UI 里的脚本不该加载这一层）。
 5. 新依赖写进 `deps.txt`：包名与检查命令不同时用 `[cmd: xxx]`，
    任一满足即可时用 `[cmd: a|b]`，python 模块用 `[py: xxx]`。
-6. 失败要留痕：常驻进程写 `omakase_log <名字> "..."`，交互路径用 `omakase notify [-e]`。
+6. 失败要留痕：常驻进程写 `log.write <名字> "..."`，交互路径用 `omakase notify [-e]`。
 7. 加载别的 lib 模块用 `import <模块名>`（不带 `.sh`、相对 `lib/`，可以带子目录如 `notify/api`）：
    `source "$OMAKASE_HOME/lib/core/import.sh"` 之后 `import log config`。同一个文件在一个进程里
    只加载一次，所以模块里不用再写 `_XXX_LOADED` 守卫；**文件作用域的 `declare` 要写 `-g`**
