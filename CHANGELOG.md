@@ -3,6 +3,36 @@
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)：破坏兼容的配置键/生成物路径变更会升主版本，
 新增能力升次版本，修 bug 升修订号。迁移方式见各条目下的「升级」提示。
 
+## 0.2.0 - 2026-12-09
+
+插件化：桌面能力从系统里拆成 `plugins/<id>/`，系统只负责装配；目录按「功能 / 代码层」重新分层。
+
+**破坏性变更（升级须知）**
+- `share/` 拆掉：主题与模板 → `themes/`，默认配置与 sxhkd 钩子 → `defaults/`，依赖清单 → `deps.txt`，
+  `dynamic-wallpaper` → `vendor/`；`lib/*.py` → `lib/py/`；`settings/session` → `services/session/session`
+- 写过 `include-file = $HOME/.local/share/omakase/share/polybar/modules.ini` 的配置要改成
+  `…/omakase/plugins/polybar.ini`；本项目自己装的软链重跑 `./setup` 即可更新，手写的不动
+
+**插件**
+- 新增 `plugins/`：launcher / powermenu / calendar / bluetooth / screenshot / volume / brightness，
+  每个插件一个目录，`plugin.conf` 声明身份与实现入口
+- 槽位由目录内容推断（`polybar.ini` → bar 模块、非空 `bindings.sxhkd` → 键位、`menu_label` → 菜单项），
+  不再有 `kinds=` / `bar_module=` 这类会与事实漂移的字段
+- `omakase plugin {list,info,enable,disable,run}`；插件只通过
+  `omakase conf|notify|osd|clipboard|lock|theme` 与系统交互，不 source 任何 `lib/`
+- 配置合并顺序：系统 defaults → 插件 defaults → 用户 `local.conf`
+
+**服务**
+- `services/<组>/` 各自持有 unit 与实现：`session` / `sxhkd` / `wallpaper` / `screensaver`
+
+**新增命令**
+- `omakase clipboard [-t <mime>] <文件|->`：写剪贴板，后端（现为 xclip）与失败提示都在系统侧
+
+**修复**
+- 截图「仅复制」模式此前没有截图：`clip -` 读的是脚本自己的 stdin
+- `xclip` 的后台进程会继承 stdout，`$(omakase clipboard …)` 因此永久等 EOF
+- `omakase conf` 一次可读多个键；逗号列表在加载时规整，读取侧不再各自 trim
+
 ## 0.1.1 - 2026-12-07
 
 把 polybar 的三个交互模块收进本项目，并修正几处渲染与配置解析的问题。
