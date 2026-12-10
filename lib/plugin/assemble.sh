@@ -70,8 +70,8 @@ plugin_reload() {
     polybar-msg cmd restart > /dev/null 2>&1 || printf '! polybar 重载失败\n' >&2
   fi
   if command -v systemctl > /dev/null 2>&1 &&
-    systemctl --user is-active sxhkd.service > /dev/null 2>&1; then
-    systemctl --user restart sxhkd.service > /dev/null 2>&1 || printf '! sxhkd 重载失败\n' >&2
+    systemctl --user is-active omakase-sxhkd.service > /dev/null 2>&1; then
+    systemctl --user restart omakase-sxhkd.service > /dev/null 2>&1 || printf '! sxhkd 重载失败\n' >&2
   fi
   return 0
 }

@@ -20,20 +20,23 @@ coreutils                   # 基础命令 [cmd: ls]
 util-linux                  # flock / mktemp / readlink（sxhkd 启动锁、亮度锁）[cmd: flock]
 systemd                     # user 会话与 unit；power 用 systemctl / loginctl [cmd: systemctl]
 python3                     # 预览图、ANSI 转换、预览缓存、pw-dump JSON、D-Bus 抑制服务
-bspwm                       # 窗口管理器（会话自愈、屏保全屏检测、picom 稳定性判断）[cmd: bspc]
-sxhkd                       # 快捷键守护进程（omakase sys-sxhkd 管理其生命周期）
-polybar                     # 状态栏；颜色由本项目渲染，开始菜单/电源/日期模块的脚本也归本项目
-rofi                        # 选择界面主体（设置菜单 / 主题 / 壁纸 / 快捷键 / 关于）；fzf 缺失时自动用它
-picom                       # 合成器（圆角/阴影/模糊）；polybar-float 开关也依赖它
-feh                         # 壁纸与屏保的图片渲染器（内置壁纸后端 / idle-screensaver）
+sxhkd                       # 快捷键：本项目定义的键一律走它（omakase sys-sxhkd 管生命周期）
+x11-utils                   # xprop：窗口 / WM 状态探测（全屏判定、合成器稳定性、会话监视）[cmd: xprop]
+libnotify-bin               # 桌面通知：notify 与 OSD 都走 notify-send [cmd: notify-send]
+procps                      # pgrep / pkill：sxhkd 接管、dunst 探测、字体与渲染重载 [cmd: pgrep]
 
+# 以下都是「默认实现」：层本身不依赖具体 WM / 面板 / 选择器 / 合成器，缺了换别的
 # ===== feature =====
-dunst                       # 通知 + OSD（缺了 notify 回退到 notify-send / 终端，OSD 可选 notify-send 或 none）
+bspwm                       # 默认窗口管理器 [cmd: bspc]
+polybar                     # 状态栏；颜色与模块脚本都由本项目渲染，自带条就不用
+rofi                        # 选择界面主体；缺了退到 fzf
+feh                         # 壁纸默认后端（@feh）与内置屏保的图片渲染器
+picom                       # 合成器（圆角/阴影/模糊）；polybar-float 开关也依赖它
+dunst                       # OSD 后端之一，提供 dunstify（进度条 + 原位替换）；通知本身走 notify-send
 fzf                         # TUI 选择界面（无图形会话，或 `--tui` 时用；缺了自动走 rofi）
 imagemagick                 # 预览缩放、字体样张（IM7 的 magick 或 IM6 的 convert）[cmd: magick|convert]
 maim                        # 截图（omakase screenshot；缺了截图报错，其余不受影响）
 xclip                       # 剪贴板后端（omakase clipboard / screenshot 复制；缺了只能存文件）
-x11-utils                   # xprop：Polybar 悬浮开关写窗口属性 [cmd: xprop]
 x11-xserver-utils           # xset / xrdb：熄屏策略与 urxvt 颜色重载 [cmd: xset]
 xdotool                     # 按 class 找 Polybar 窗口
 xprintidle                  # 空闲检测（屏保）
@@ -41,7 +44,6 @@ bluez                       # 蓝牙菜单（bluetooth 插件的 requires）[cmd
 ddcutil                     # 外接屏亮度 DDC/CI（omakase brightness；需 i2c 组权限，见文末）
 brightnessctl               # 内置屏亮度之一（与 xbacklight 二者其一即可）
 xbacklight                  # 内置屏亮度之一（RandR 背光）
-libnotify-bin               # 桌面通知；notify-send 是 OSD 与提示的回退后端 [cmd: notify-send]
 pulseaudio-utils            # 音量后端之一（pactl，兼容 pipewire-pulse）[cmd: pactl]
 alsa-utils                  # 音量后端之一（amixer，裸 ALSA）[cmd: amixer]
 tmux                        # 可选：在 tmux 里判断外层终端是否支持图片预览

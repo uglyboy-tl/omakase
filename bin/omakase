@@ -6,16 +6,29 @@ set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/core/import.sh"
 
 import core/args
-import sys-sxhkd sys-session-watch sys-targets ui-screensaver log config ui-theme \
+import sys-sxhkd sys-session log config ui-theme \
   ui-wallpaper ui-font ui-keys ui-toggle plugin/alias \
-  api/notify/api api/clipboard/api api/osd/api api/screenshot/api api/volume/api \
-  api/brightness/api api/power/api
+  api/notify api/clipboard/api api/screenshot/api api/volume \
+  api/brightness/api
 VERSION="$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev\n')"
+
+menu_cli() { exec "$OMAKASE_HOME/menu/menu" "$@"; }
+
+# 电源是独立进程：动作本身就是它的子命令（omakase power <动作> --help）
+cmd_power() { exec "$OMAKASE_HOME/lib/api/power/api.sh" "$@"; }
+
+# 插件管理与体检都是独立进程：直接执行时自己跑入口，args 状态天然干净
+cmd_plugin() { exec "$OMAKASE_HOME/lib/plugin.sh" "$@"; }
+
+# 体检的重依赖不进 omakase 的启动路径，所以单独一个进程
+cmd_doctor() { exec "$OMAKASE_HOME/lib/doctor.sh" "$@"; }
+
+_version() { printf 'omakase %s\n' "$VERSION"; }
 
 # 子命令表：名字 → 要执行的命令或函数。命名即分组：ui-* 手敲入口、sys-* 由 systemd 与安装器调。
 _register_commands() {
   args.name "omakase"
-  args.init "Omakase 风格的 X11 桌面层（BSPWM + Polybar + Rofi + Dunst）"
+  args.init "Omakase 风格的 X11 桌面层：默认 bspwm + polybar + rofi + dunst"
   args.add_options "NOTICE" "插件的 alias 就是命令，可覆盖同名子命令（${PLUGIN_ALIAS_RESERVED[*]} 除外）"
   args.add_options "NOTICE" "环境变量：OMAKASE_HOME 仓库根；XDG_CONFIG_HOME 渲染产物；XDG_STATE_HOME 状态与日志"
   args.add_options "NOTICE" "环境变量：OMAKASE_DRY_RUN=1 渲染但不重载；SELECTOR_UI=gui|tui|auto 选择界面"
@@ -28,53 +41,25 @@ _register_commands() {
   args.add_subcommand plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run}" cmd_plugin
   args.add_subcommand config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
   args.add_subcommand notify "发一条通知 notify [-e|--error] <文本>" notify_cli
-  args.add_subcommand osd "指示条 osd <0-100> <文本>（后端与时长由配置决定）" osd_cli
   args.add_subcommand clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
   args.add_subcommand screenshot "截图 screenshot [region|full|copy|copy-full]" screenshot_cli
   args.add_subcommand volume "音量 volume {up|down|mute}（后端自适应）" volume_cli
   args.add_subcommand brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
-  args.add_subcommand power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock}" power_cli
+  args.add_subcommand power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" cmd_power
 
   args.add_subcommand ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" theme_cli
   args.add_subcommand ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
   args.add_subcommand ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
   args.add_subcommand ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
   args.add_subcommand ui-toggle "开关 ui-toggle [--list] [键 [0|1]]：列 / 翻转 / 设值" toggle_cli
-  args.add_subcommand ui-screensaver "屏保 ui-screensaver {show|stop|status}；show 即「立即锁定」" screensaver_cli
 
   args.add_subcommand doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" cmd_doctor
 
-  args.add_subcommand sys-session "会话初始化：熄屏策略 + 开关 + 壁纸" sys_session_cli
-  args.add_subcommand sys-session-watch "会话重建监视（常驻）：X/WM 重启后重新套用" session_watch_daemon
+  args.add_subcommand sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
   args.add_subcommand sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
-  args.add_subcommand sys-screensaver "屏保常驻进程" screensaver_daemon
-  args.add_subcommand sys-screensaver-dbus "屏保抑制服务（D-Bus）" sys_screensaver_dbus_daemon
-  args.add_subcommand sys-targets "列出全部渲染目标（安装器写安装清单用）" targets_cli
 
   plugin_register_commands
 }
-
-menu_cli() { exec "$OMAKASE_HOME/menu/menu" "$@"; }
-
-# 插件管理与体检都是独立进程：直接执行时自己跑入口，args 状态天然干净
-cmd_plugin() { exec "$OMAKASE_HOME/lib/plugin.sh" "$@"; }
-
-sys_session_cli() {
-  args.init "会话初始化（由 systemd unit 拉起）"
-  args.process "$@"
-  exec "$OMAKASE_HOME/services/sys-session/sys-session"
-}
-
-sys_screensaver_dbus_daemon() {
-  args.init "屏保抑制服务（D-Bus，由 systemd unit 拉起）"
-  args.process "$@"
-  exec "$OMAKASE_HOME/services/sys-screensaver/sys-screensaver-dbus.py"
-}
-
-# 体检的重依赖不进 omakase 的启动路径，所以单独一个进程
-cmd_doctor() { exec "$OMAKASE_HOME/lib/doctor.sh" "$@"; }
-
-_version() { printf 'omakase %s\n' "$VERSION"; }
 
 main() {
   _register_commands

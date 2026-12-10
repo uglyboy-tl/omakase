@@ -7,7 +7,7 @@
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/core/import.sh"
 
-import core/args render ui-theme sys-sxhkd ui-toggle plugin/run ui-wallpaper api/osd/api
+import core/args render ui-theme sys-sxhkd ui-toggle plugin/run ui-wallpaper api/notify
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -81,6 +81,14 @@ doctor_deps() {
       esac
     fi
   done < <(_deps_entries)
+}
+
+# 渲染声明里的产物路径（绝对）。安装器写卸载清单时用
+artifacts_cli() {
+  while IFS='|' read -r _app _tmpl out _rest; do
+    [ -n "$out" ] || continue
+    printf '%s\n' "$(render_dest "$out")"
+  done < <(render_targets)
 }
 
 # 退出码只看 core：只有 core 有缺失才算 1（theme 那种「装了才渲染」的缺失是常态）
@@ -513,7 +521,7 @@ doctor() {
   while IFS= read -r dup; do
     [ -n "$dup" ] && printf '  ✗ %s 被多个 defaults 文件重复声明（后者覆盖前者）\n' "$dup"
   done < <(omakase_conf_duplicate_keys)
-  # 枚举型的核心键值域写在这里；osd 的取值来自 lib/api/osd/api.sh 的 osd_backend_names，加后端不用改这里
+  # 枚举型的核心键值域写在这里；osd 的取值来自 lib/api/notify.sh 的 osd_backend_names，加后端不用改这里
   local osd_backends
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
   for vk in osd x_screensaver; do
@@ -587,7 +595,14 @@ doctor() {
     printf '     修法：会话启动脚本里 `systemctl --user import-environment DISPLAY XAUTHORITY`\n'
   fi
   local u st
-  for u in omakase-session.service omakase-session-watch.service idle-screensaver.service idle-screensaver-dbus.service sxhkd.service; do
+  local linger
+  linger="$(loginctl show-user "$(id -un)" -p Linger --value 2> /dev/null || printf 'no')"
+  for u in omakase-session.service omakase-session-watch.service omakase-screensaver.service omakase-screensaver-dbus.service omakase-sxhkd.service; do
+    # watch 只在 linger 开着时才会启动（unit 里的 ConditionPathExists）
+    if [ "$u" = omakase-session-watch.service ] && [ "$linger" != "yes" ]; then
+      printf '  ✓ %s（linger=no，不需要）\n' "$u"
+      continue
+    fi
     st="$(systemctl --user is-active "$u" 2> /dev/null || true)"
     if [ "$st" = "active" ]; then
       printf '  ✓ %s\n' "$u"
@@ -640,6 +655,7 @@ _register() {
   args.name "omakase doctor"
   args.init "体检与依赖清单"
   args.add_subcommand deps "依赖清单：一行一包「<包名>\t<分节>\t<present|missing>」，--missing 只列缺的" deps_cli
+  args.add_subcommand artifacts "产物清单：本项目会写入的文件（一行一个绝对路径）" artifacts_cli
 }
 
 main() {

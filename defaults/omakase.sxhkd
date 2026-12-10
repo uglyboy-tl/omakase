@@ -3,16 +3,16 @@
 # 只放「任何装这套桌面的人都想要」的入口。个人键位（终端、启动器、bspwm 窗口/桌面操作、
 # 音乐/新闻等）留在你自己的 ~/.config/sxhkd/sxhkdrc。
 #
-# 加载方式：把本文件放进 `~/.config/sxhkd/conf.d/`，`sxhkd.service`
+# 加载方式：把本文件放进 `~/.config/sxhkd/conf.d/`，`omakase-sxhkd.service`
 # （= `omakase sys-sxhkd`）会把主配置与 conf.d 下所有片段一起加载。
 #
 # 前提：`omakase` 在 PATH 里（安装时链到 ~/.local/bin）。
 
 # === 快捷键重载 ===
-# sxhkd 的生命周期由 systemd 管（sxhkd.service）：重载 = 重启该 unit，
+# sxhkd 的生命周期由 systemd 管（omakase-sxhkd.service）：重载 = 重启该 unit，
 # 它会用「XDG 主配置 + conf.d 片段」重新拉起，不必在这里拼路径。
 super + Escape
-	systemctl --user restart sxhkd.service
+	systemctl --user restart omakase-sxhkd.service
 
 # === 设置与菜单 ===
 # 键位统一从 `omakase` 进；菜单实现是 menu/menu，由 omakase menu 调起

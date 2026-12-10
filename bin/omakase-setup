@@ -297,12 +297,36 @@ disable_unit() { # <unit>
   say "  - $unit"
 }
 
-REQUIRED_CMDS=(bash python3 rofi bspwm sxhkd dunst feh)
+# 必装命令取自 deps.txt 的 core 分节（唯一来源）：[cmd: a|b] 取第一个可用的写法
+CORE_CMDS=()
+load_core_cmds() {
+  local line section="" pkg comment
+  CORE_CMDS=()
+  while IFS= read -r line; do
+    case "$line" in
+      '# ===== '*)
+        section="${line#\# ===== }"
+        section="${section%% =====*}"
+        continue
+        ;;
+      '' | '#'*) continue ;;
+    esac
+    [ "$section" = core ] || continue
+    pkg="${line%%[[:space:]]*}"
+    comment="${line:${#pkg}}"
+    if [[ $comment =~ \[cmd:[[:space:]]*([^]|]+) ]]; then
+      CORE_CMDS+=("${BASH_REMATCH[1]}")
+    else
+      CORE_CMDS+=("$pkg")
+    fi
+  done < "$ROOT/deps.txt"
+}
 
 check_required() {
+  load_core_cmds
   local missing=()
   local cmd
-  for cmd in "${REQUIRED_CMDS[@]}"; do
+  for cmd in ${CORE_CMDS[@]+"${CORE_CMDS[@]}"}; do
     command -v "$cmd" > /dev/null 2>&1 || missing+=("$cmd")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
@@ -310,7 +334,7 @@ check_required() {
     warn "装上它们，或先跑一次 omakase-setup --dry-run 看清会动哪些东西"
     return 1
   fi
-  say "  ✓ 核心依赖齐备（${REQUIRED_CMDS[*]}）"
+  say "  ✓ 核心依赖齐备（${CORE_CMDS[*]}）"
 }
 
 install() {
@@ -413,7 +437,7 @@ install() {
       fi
       while IFS= read -r f; do
         [ -n "$f" ] && manifest_add "generated $f"
-      done < <("$ROOT/bin/omakase" sys-targets 2> /dev/null)
+      done < <("$ROOT/bin/omakase" doctor artifacts 2> /dev/null)
     else
       warn "主题渲染失败："
       printf '%s\n' "$render_out" | sed 's/^/    /' >&2
@@ -455,7 +479,7 @@ uninstall() {
         say "  [dry-run] systemctl --user disable $name"
       else
         systemctl --user disable "$name" > /dev/null 2>&1 || true
-        if [ "$name" != "sxhkd.service" ]; then
+        if [ "$name" != "omakase-sxhkd.service" ]; then
           systemctl --user stop "$name" > /dev/null 2>&1 || true
         fi
         say "  - $name（已禁用）"
