@@ -38,7 +38,7 @@ toggle_apply_all settle
 
 # 壁纸：走命令行，不读状态文件。0=重设成功，2=还没选过风格，其余=失败
 wall_rc=0
-omakase sys-wall-refresh 2>&1 || wall_rc=$?
+omakase ui-wallpaper --refresh 2>&1 || wall_rc=$?
 case "$wall_rc" in
   0) log.write session "壁纸：已按时段重设" ;;
   2) log.write session "壁纸：还没选过风格，跳过" ;;

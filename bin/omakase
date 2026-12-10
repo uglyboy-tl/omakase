@@ -36,7 +36,7 @@ _register_commands() {
   args.add_subcommand power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock}" power_cli
 
   args.add_subcommand ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" theme_cli
-  args.add_subcommand ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>] [风格名]" wallpaper_cli
+  args.add_subcommand ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
   args.add_subcommand ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
   args.add_subcommand ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
   args.add_subcommand ui-toggle "开关 ui-toggle [--list] [键 [0|1]]：列 / 翻转 / 设值" toggle_cli
@@ -49,7 +49,6 @@ _register_commands() {
   args.add_subcommand sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
   args.add_subcommand sys-screensaver "屏保常驻进程" screensaver_daemon
   args.add_subcommand sys-screensaver-dbus "屏保抑制服务（D-Bus）" sys_screensaver_dbus_daemon
-  args.add_subcommand sys-wall-refresh "按当前风格重设当前时段图" wallpaper_refresh_cli
   args.add_subcommand sys-targets "列出全部渲染目标（安装器写安装清单用）" targets_cli
 
   plugin_register_commands

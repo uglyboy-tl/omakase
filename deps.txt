@@ -25,7 +25,7 @@ sxhkd                       # 快捷键守护进程（omakase sys-sxhkd 管理�
 polybar                     # 状态栏；颜色由本项目渲染，开始菜单/电源/日期模块的脚本也归本项目
 rofi                        # 选择界面主体（设置菜单 / 主题 / 壁纸 / 快捷键 / 关于）；fzf 缺失时自动用它
 picom                       # 合成器（圆角/阴影/模糊）；polybar-float 开关也依赖它
-feh                         # 壁纸与屏保的图片渲染器（dwall / idle-screensaver）
+feh                         # 壁纸与屏保的图片渲染器（内置壁纸后端 / idle-screensaver）
 
 # ===== feature =====
 dunst                       # 通知 + OSD（缺了 notify 回退到 notify-send / 终端，OSD 可选 notify-send 或 none）

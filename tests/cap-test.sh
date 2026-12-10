@@ -108,26 +108,61 @@ osd_fresh 'osd=notify-send' 40 "亮度"
 has "notify-send 后端带超时" "$(cat "$TEST_BASE/calls.log")" "-t 1500"
 rm -f "$TEST_BASE/calls.log" "$OMAKASE_CONF_LOCAL"
 
-echo "wallpaper：后端只做一件事"
+echo "wallpaper：内置后端按小时取图"
 mkdir -p "$WALLPAPER_DIR/evening"
-stub dwall
-WALLPAPER_CMD="$STUB/dwall" wallpaper_apply evening
+touch "$WALLPAPER_DIR/evening/$(date +%-H).jpg" "$WALLPAPER_DIR/evening/12.jpg"
+stub feh
+PATH="$STUB:$PATH" wallpaper_apply evening
 eq "套用后写状态" "evening" "$(wallpaper_current)"
-has "后端收到 -s 风格" "$(cat "$TEST_BASE/calls.log")" "-s evening"
+has "内置后端用 feh --bg-fill 当前小时的图" "$(cat "$TEST_BASE/calls.log")" \
+  "--bg-fill $WALLPAPER_DIR/evening/$(date +%-H).jpg"
+eq "预览固定取 12 点那张" "$WALLPAPER_DIR/evening/12.jpg" "$(wallpaper_preview evening)"
+has "列表里有已选风格" "$(wallpaper_list)" "evening"
+has "@预设展开成完整命令" "$(cat "$TEST_BASE/calls.log" 2> /dev/null || true)" "--bg-fill"
 rm -f "$TEST_BASE/calls.log"
-WALLPAPER_CMD="$STUB/dwall" wallpaper_apply nosuch > /dev/null 2>&1
-eq "风格不存在时不调后端" "1" "$?"
-lacks "校验失败后端没被调用" "$(cat "$TEST_BASE/calls.log" 2> /dev/null || true)" "-s nosuch"
+WALLPAPER_CMD="@nosuch" PATH="$STUB:$PATH" wallpaper_set_image evening > /dev/null 2>&1
+eq "未知预设返回 1" "1" "$?"
+WALLPAPER_CMD="feh --bg-fill {img} && printf done >> \"$TEST_BASE/chain.log\"" \
+  PATH="$STUB:$PATH" wallpaper_set_image evening
+has "命令串里的 && 会串起来执行" "$(cat "$TEST_BASE/chain.log" 2> /dev/null || true)" "done"
+rm -f "$TEST_BASE/chain.log"
+WALLPAPER_CMD="printf %s" wallpaper_set_image evening > "$TEST_BASE/q.log" 2>&1
+has "不写占位符时图片追加到末尾" "$(cat "$TEST_BASE/q.log")" "$WALLPAPER_DIR/evening/$(date +%-H).jpg"
+WALLPAPER_CMD="printf %s {img}" wallpaper_set_image evening > "$TEST_BASE/q.log" 2>&1
+has "写了占位符就原位代入" "$(cat "$TEST_BASE/q.log")" "$WALLPAPER_DIR/evening/$(date +%-H).jpg"
+mkdir -p "$WALLPAPER_DIR/sp ace"
+touch "$WALLPAPER_DIR/sp ace/$(date +%-H).jpg"
+WALLPAPER_CMD="printf %s \"{img}\"" wallpaper_set_image "sp ace" > "$TEST_BASE/q.log" 2>&1
+has "占位符外自己加引号能扛住空格" "$(cat "$TEST_BASE/q.log")" "$WALLPAPER_DIR/sp ace/$(date +%-H).jpg"
+stub gsettings
+WALLPAPER_CMD="@gnome" PATH="$STUB:$PATH" wallpaper_set_image evening
+has "@gnome 预设补上 file:// 前缀" "$(cat "$TEST_BASE/calls.log")" "file://$WALLPAPER_DIR/evening/$(date +%-H).jpg"
+has "@gnome 预设同时设锁屏图" "$(cat "$TEST_BASE/calls.log")" "org.gnome.desktop.screensaver"
+rm -f "$TEST_BASE/calls.log"
+mkdir -p "$WALLPAPER_DIR/a&b"
+touch "$WALLPAPER_DIR/a&b/$(date +%-H).jpg"
+WALLPAPER_CMD='printf %s "{img}"' wallpaper_set_image "a&b" > "$TEST_BASE/amp.log" 2>&1
+has "路径含 & 时不会被当成匹配文本" "$(cat "$TEST_BASE/amp.log")" "$WALLPAPER_DIR/a&b/$(date +%-H).jpg"
+WALLPAPER_CMD="false" PATH="$STUB:$PATH" wallpaper_set_image evening > /dev/null 2>&1
+eq "后端失败时返回 1" "1" "$?"
+PATH="$STUB:$PATH" wallpaper_set_image nosuch > /dev/null 2>&1
+eq "风格不存在时返回 1" "1" "$?"
+mkdir -p "$WALLPAPER_DIR/nohour"
+WALLPAPER_QUIET=1 PATH="$STUB:$PATH" wallpaper_set_image nohour > "$TEST_BASE/nohour.log" 2>&1
+eq "缺当前小时的图时返回 1" "1" "$?"
+has "缺图提示指名到具体小时" "$(cat "$TEST_BASE/nohour.log")" "点的图"
+PATH="$STUB:$PATH" wallpaper_apply nosuch > /dev/null 2>&1
+eq "套用不存在的风格返回 1" "1" "$?"
 WALLPAPER_STATE_FILE="$TEST_BASE/none" wallpaper_refresh > /dev/null 2>&1
 eq "没有记录风格时 refresh 返回 2（区分于失败）" "2" "$?"
 
 echo "wallpaper：refresh 入口与状态区分"
-WALLPAPER_STATE_FILE="$TEST_BASE/w/none" wallpaper_refresh_cli > /dev/null 2>&1
-eq "没有记录风格时 sys-wall-refresh 返回 2" "2" "$?"
+WALLPAPER_STATE_FILE="$TEST_BASE/w/none" _wallpaper_refresh_log > /dev/null 2>&1
+eq "没有记录风格时 --refresh 返回 2" "2" "$?"
 mkdir -p "$TEST_BASE/w"
 printf 'evening\n' > "$TEST_BASE/w/none"
-WALLPAPER_CMD="$STUB/dwall" wallpaper_refresh_cli > /dev/null 2>&1
-eq "有记录风格时 sys-wall-refresh 返回 0" "0" "$?"
+PATH="$STUB:$PATH" _wallpaper_refresh_log > /dev/null 2>&1
+eq "有记录风格时 --refresh 返回 0" "0" "$?"
 
 echo "omakase 子命令的参数校验"
 "$CLI" osd 150 "超范围" > /dev/null 2>&1
