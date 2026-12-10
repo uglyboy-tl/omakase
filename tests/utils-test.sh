@@ -5,8 +5,8 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 isolate
-SXHKD_PY="$OMAKASE_HOME/lib/py/sxhkd_shortcuts.py"
-ALIGN_PY="$OMAKASE_HOME/lib/py/column_align.py"
+SXHKD_PY="$OMAKASE_HOME/lib/python/sxhkd_shortcuts.py"
+ALIGN_PY="$OMAKASE_HOME/lib/python/column_align.py"
 
 fixture="$TEST_BASE/sxhkdrc"
 cat > "$fixture" << 'EOF'
@@ -15,7 +15,7 @@ super + Return
 	alacritty
 
 XF86Audio{RaiseVolume,LowerVolume,Mute}
-	omakase osd volume {up,down,mute}
+	omakase volume {up,down,mute}
 
 super + {1-3}
 	bspc desktop -f {1-3}
@@ -24,7 +24,7 @@ EOF
 echo "sxhkd 花括号展开"
 out="$("$SXHKD_PY" "$fixture")"
 eq "3 条键位展开成 7 行" "7" "$(printf '%s\n' "$out" | wc -l)"
-has "音量键按序展开" "$out" "XF86AudioRaiseVolume	omakase osd volume up"
+has "音量键按序展开" "$out" "XF86AudioRaiseVolume	omakase volume up"
 has "桌面范围展开" "$out" "super + 3	bspc desktop -f 3"
 lacks "注释被跳过" "$out" "# 注释"
 

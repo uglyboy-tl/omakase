@@ -22,9 +22,8 @@ export WALLPAPER_DIR="$TEST_BASE/walls" # 别回落到仓库里的 vendor/ submo
 
 source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/config.sh"
-source "$OMAKASE_HOME/lib/api/notify/api.sh"
+source "$OMAKASE_HOME/lib/api/notify.sh"
 source "$OMAKASE_HOME/lib/api/clipboard/api.sh"
-source "$OMAKASE_HOME/lib/api/osd/api.sh"
 source "$OMAKASE_HOME/lib/ui-wallpaper.sh"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
 
@@ -86,8 +85,8 @@ osd_fresh() {
   printf '%s\n' "$1" > "$OMAKASE_CONF_LOCAL"
   PATH="$STUB:$PATH" bash -c '
     source "$OMAKASE_HOME/lib/core/import.sh"
-    import config api/osd/api
-    osd "$1" "$2"
+    import config api/notify
+    notify_osd "$1" "$2"
   ' _ "$2" "$3" < /dev/null
 }
 
@@ -165,18 +164,24 @@ PATH="$STUB:$PATH" _wallpaper_refresh_log > /dev/null 2>&1
 eq "有记录风格时 --refresh 返回 0" "0" "$?"
 
 echo "omakase 子命令的参数校验"
-"$CLI" osd 150 "超范围" > /dev/null 2>&1
-eq "osd 拒绝 0-100 之外" "1" "$?"
-"$CLI" osd 42 > /dev/null 2>&1
-eq "osd 缺文本给用法" "1" "$?"
+"$CLI" notify --osd 150 "超范围" > /dev/null 2>&1
+eq "notify --osd 拒绝 0-100 之外" "1" "$?"
+"$CLI" notify --osd > /dev/null 2>&1
+eq "notify --osd 缺值给用法" "1" "$?"
+PATH="$STUB:$PATH" "$CLI" notify --osd 42 "音量" > /dev/null 2>&1
+eq "notify --osd 正常发送" "0" "$?"
 "$CLI" clipboard /nonexistent-file > /dev/null 2>&1
 eq "clipboard 读不到文件返回 1" "1" "$?"
 
-echo "屏保：命令行校验"
+echo "屏保：归在 power 下"
+"$CLI" power screensaver --status > /dev/null 2>&1
+eq "power screensaver --status 可运行" "0" "$?"
 "$CLI" ui-screensaver > /dev/null 2>&1
-eq "ui-screensaver 缺动作给用法" "1" "$?"
-"$CLI" ui-screensaver daemon > /dev/null 2>&1
-eq "daemon 不归 ui-screensaver（指去 sys-screensaver）" "1" "$?"
+eq "ui-screensaver 已不存在" "1" "$?"
+"$CLI" sys-screensaver > /dev/null 2>&1
+eq "sys-screensaver 已不存在" "1" "$?"
+"$CLI" sys-screensaver-dbus > /dev/null 2>&1
+eq "sys-screensaver-dbus 已不存在" "1" "$?"
 
 echo "子命令表"
 "$CLI" --version > /dev/null 2>&1
@@ -187,8 +192,8 @@ eq "裸词 version 不再当子命令" "1" "$?"
 eq "不带参数打帮助并退出 0" "0" "$?"
 "$CLI" nosuchcommand > /dev/null 2>&1
 eq "未注册子命令返回 1" "1" "$?"
-"$CLI" osd 42 文本 多余 > /dev/null 2>&1
-eq "osd 多给的位置参数也照常用前两个" "0" "$?"
+PATH="$STUB:$PATH" "$CLI" notify --osd 42 文本 多余 > /dev/null 2>&1
+eq "notify --osd 多给的位置参数也照常用" "0" "$?"
 
 echo "doctor deps：一行一包 / --missing 是子集 / 退出码只看 core"
 all="$("$CLI" doctor deps)"
