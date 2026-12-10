@@ -4,9 +4,9 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
-import core/path log
+import core/args core/path log
 
-IMG_PREVIEW="$OMAKASE_HOME/lib/py/image_preview.py"
+IMG_PREVIEW="$OMAKASE_HOME/lib/python/image_preview.py"
 # rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
@@ -252,14 +252,11 @@ selector_gui_supported() {
     { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }
 }
 
+# 选择界面：调用方的 args 解析过 --gui/--tui，这里读结果；auto 时按有没有图形会话探测
 ui_boot() {
-  local want="${SELECTOR_UI:-auto}" arg
-  for arg in "$@"; do
-    case "$arg" in
-      --gui) want=gui ;;
-      --tui) want=tui ;;
-    esac
-  done
+  args.has "--gui" && export SELECTOR_UI=gui
+  args.has "--tui" && export SELECTOR_UI=tui
+  local want="${SELECTOR_UI:-auto}"
   if [ "$want" = "auto" ]; then
     want="$(selector_available_ui || printf 'gui')"
   fi

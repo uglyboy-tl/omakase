@@ -5,7 +5,11 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-ui_boot "$@"
+args.init "关于页：系统信息与主题色"
+args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+args.add_options "tui" "" "用 fzf"
+args.process "$@"
+ui_boot
 
 _show_colors_file() {
   local theme_name
@@ -35,7 +39,7 @@ show_terminal() {
     echo "show_terminal: 缺少命令" >&2; return 1
   }
 
-  local converter="$OMAKASE_HOME/lib/py/ansi_to_ansi.py"
+  local converter="$OMAKASE_HOME/lib/python/ansi_to_ansi.py"
   local colors_file
   colors_file="$(_show_colors_file)"
   local placeholder="(预览) - 按 Esc/← 返回"
@@ -58,7 +62,7 @@ show_gui() {
     echo "show_gui: 缺少命令" >&2; return 1
   }
 
-  local converter="$OMAKASE_HOME/lib/py/ansi_to_pango.py"
+  local converter="$OMAKASE_HOME/lib/python/ansi_to_pango.py"
   local rasi="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-viewer.rasi"
   local colors_file
   colors_file="$(_show_colors_file)"

@@ -4,7 +4,11 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-ui_boot "$@"
+args.init "开关页：列出开关，选中即翻转"
+args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+args.add_options "tui" "" "用 fzf"
+args.process "$@"
+ui_boot
 
 # 菜单项与 rows 同序：用行号回查键，标签重名也不会取错
 toggle_items() {

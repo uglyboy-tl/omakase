@@ -4,7 +4,11 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-ui_boot "$@"
+args.init "壁纸页：选一个风格"
+args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+args.add_options "tui" "" "用 fzf"
+args.process "$@"
+ui_boot
 
 while true; do
   current="$(omakase ui-wallpaper --current)"

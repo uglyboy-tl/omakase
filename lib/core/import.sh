@@ -8,7 +8,7 @@
 # 没加载本文件的进程里执行，bash 会去 PATH 找到它——抓指针、光标变十字、等一次点击。
 # 所以入口必须 source 本文件；测试里额外 `export -f import` 让子 bash 也继承。
 # 与本项目的差异只有：
-#   - 模块根是 lib/（上游是 lib/），所以 import 写 `import log config` / `import notify/api`
+#   - 模块根是 lib/（上游是 lib/），所以 import 写 `import log config` / `import api/notify`
 #   - 去掉了上游的 `.env()`（本项目没有 .env 约定）
 
 [[ $((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1])) -lt 403 ]] && {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # config.sh - 配置读取：defaults/default.conf 提供默认值，~/.config/omakase/local.conf 覆盖
 
-import core/path
+import core/args core/path
 
 OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/defaults/default.conf}"
 OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$(path.config_dir)/local.conf}"
@@ -140,12 +140,18 @@ omakase_conf_default() {
 }
 
 config_cli() {
-  if [ $# -eq 0 ]; then
-    printf '用法: omakase config <键>...\n' >&2
+  args.init "读配置值：一行一个，与参数同序"
+  args.add_options "ARG" "键" "配置键名，可给多个"
+  args.add_options "EXAMPLE" "font_family volume_step" "一次读多个键"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  if [ "${#pos[@]}" -eq 0 ]; then
+    args.show_help >&2
     return 1
   fi
   local key
-  for key in "$@"; do
+  for key in "${pos[@]}"; do
     omakase_conf "$key"
     printf '\n'
   done

@@ -5,7 +5,11 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-ui_boot "$@"
+args.init "插件页：列出带菜单标签的插件"
+args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+args.add_options "tui" "" "用 fzf"
+args.process "$@"
+ui_boot
 
 ROWS=()
 while IFS=$'\t' read -r id label; do

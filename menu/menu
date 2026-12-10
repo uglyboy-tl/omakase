@@ -3,18 +3,7 @@
 
 set -euo pipefail
 
-# 帮助要在 ui_boot 之前：GUI 模式下 log.redirect 会把 stdout/stderr 收进日志
-for arg in "$@"; do
-  case "$arg" in
-    -h | --help)
-      printf '用法: omakase menu [页] [--gui|--tui]\n页: theme / wallpaper / font / toggles / keys / about / plugins\n' >&2
-      exit 0
-      ;;
-  esac
-done
-
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-ui_boot "$@"
 
 declare -A MENU_TARGET=(
   [主题]=menu-theme.sh
@@ -38,7 +27,6 @@ declare -A MENU_PAGE=(
 )
 
 MENU_HAS_PLUGINS=0
-[ -z "$(omakase plugin menu)" ] || MENU_HAS_PLUGINS=1
 
 menu_items() {
   printf '%s\n' 主题 壁纸 字体 开关
@@ -47,9 +35,21 @@ menu_items() {
   printf '%s\n' 快捷键 关于
 }
 
+# <页名 或 标签>：ASCII 页名先翻成标签，菜单里传进来的已经是标签
 run_page() {
-  local page="${MENU_TARGET[$1]:-}"
-  [ -n "$page" ] || return 0
+  local name="${1:-}" label page opts
+  label="${MENU_PAGE[$name]:-$name}"
+  page="${MENU_TARGET[$label]:-}"
+  if [ -z "$page" ]; then
+    opts="$(printf '%s\n' "${!MENU_PAGE[@]}" | sort | paste -sd' ' | sed 's/ / \/ /g')"
+    printf 'omakase menu: 未知页 %s（可选：%s）\n' "$name" "$opts" >&2
+    return 1
+  fi
+  # 菜单项只在有插件才出现，这里再挡一次直接跳页的情况
+  if [ "$label" = 插件 ] && [ "$MENU_HAS_PLUGINS" = 0 ]; then
+    printf 'omakase menu: 没有插件声明 menu_label，插件页是空的\n' >&2
+    return 1
+  fi
   "$OMAKASE_HOME/menu/$page"
 }
 
@@ -57,26 +57,28 @@ handle_item() {
   run_page "$1"
 }
 
-PAGE=""
-for arg in "$@"; do
-  case "$arg" in
-    --gui | --tui) ;;
-    *) PAGE="$arg" ;;
-  esac
-done
+main() {
+  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
+  args.name "omakase menu"
+  args.init "设置菜单：给页名直接跳页"
+  args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+  args.add_options "tui" "" "用 fzf"
+  args.add_options "ARG" "页" "theme / wallpaper / font / toggles / keys / about / plugins"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
 
-if [ -n "$PAGE" ]; then
-  label="${MENU_PAGE[$PAGE]:-}"
-  [ -n "$label" ] || {
-    printf 'omakase menu: 未知页 %s（可选：theme / wallpaper / font / toggles / keys / about / plugins）\n' "$PAGE" >&2
-    exit 1
-  }
-  [ "$label" != 插件 ] || [ "$MENU_HAS_PLUGINS" = 1 ] || {
-    printf 'omakase menu: 没有插件声明 menu_label，插件页是空的\n' >&2
-    exit 1
-  }
-  run_page "$label"
-  exit $?
+  ui_boot
+
+  [ -z "$(omakase plugin menu)" ] || MENU_HAS_PLUGINS=1
+
+  if [ -n "${pos[0]:-}" ]; then
+    run_page "${pos[0]}"
+    return
+  fi
+  menu_loop "设置" menu_items handle_item --root
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
 fi
-
-menu_loop "设置" menu_items handle_item --root
