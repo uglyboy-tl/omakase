@@ -1,23 +1,5 @@
 #!/usr/bin/env bash
-# 主题预览截图
-# 固定 tmux 布局 -> 切分辨率 -> 在桌面 III 开 ghostty(平铺) -> 截图 -> 清理
-#
-# 用法:
-#   capture.sh <输出图片路径>                 截图当前已套用的主题（本脚本不换主题）
-#   capture.sh --all                          遍历 themes/colors/，缺图才截，结束恢复原主题
-#   capture.sh --all --force                   全部重截（含已有 preview.jpg）
-#   capture.sh --all --only dracula,vesper     只处理指定主题
-#
-# 截图会压缩后写出（缩到 1280 宽 + JPEG q85），建议输出 .jpg。
-#
-# 场景布局（来自当前 tmux 会话，4 个 pane）:
-#   ┌──────────────┬──────────────┐
-#   │ fastfetch    │ vim          │
-#   │              │ ~/Code/BashDev/bashlet/examples
-#   ├──────────────┼──────────────┤
-#   │ yazi         │ neomutt      │
-#   │ ~/Code/InkWeave
-#   └──────────────┴──────────────┘
+# 主题预览截图：固定 tmux 布局 -> 切分辨率 -> 在桌面 III 开 ghostty（平铺）-> 截图 -> 清理
 
 set -euo pipefail
 
@@ -39,22 +21,37 @@ usage() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --all)     ALL=1; shift ;;
-    --force)   FORCE=1; shift ;;
-    --only)    ONLY="${2:?--only 需要主题名，逗号分隔}"; ALL=1; shift 2 ;;
-    --only=*)  ONLY="${1#*=}"; ALL=1; shift ;;
+    --all)
+      ALL=1; shift
+      ;;
+    --force)
+      FORCE=1; shift
+      ;;
+    --only)
+      ONLY="${2:?--only 需要主题名，逗号分隔}"
+      ALL=1; shift 2
+      ;;
+    --only=*)
+      ONLY="${1#*=}"
+      ALL=1; shift
+      ;;
     -h | --help) usage ;;
-    -*)        echo "未知参数: $1" >&2; usage ;;
-    *)         OUT="$1"; shift ;;
+    -*)
+      echo "未知参数: $1" >&2
+      usage
+      ;;
+    *)
+      OUT="$1"; shift
+      ;;
   esac
 done
 [ "$ALL" = 1 ] || [ -n "$OUT" ] || usage
 
-# 显示器相关全部来自配置（capture_*），环境变量可临时覆盖
-mapfile -t _cfg < <(omakase conf capture_output capture_mode capture_rate \
+# 显示器相关全部来自配置
+mapfile -t _cfg < <(omakase config capture_output capture_mode capture_rate \
   capture_mode_native capture_rate_native capture_desktop)
 if [ "${#_cfg[@]}" -ne 6 ]; then
-  echo "读不到 capture_* 配置（omakase conf 没返回 6 行，检查 omakase 是否在 PATH）" >&2
+  echo "读不到 capture_* 配置（omakase config 没返回 6 行，检查 omakase 是否在 PATH）" >&2
   exit 1
 fi
 XOUT="${XOUT:-${_cfg[0]}}"
@@ -99,32 +96,29 @@ for ch in os.environ["LAYOUT"].encode():
 print("%04x"%c)'
 }
 
-# 桌面 III 上的 ghostty 窗口 id。两处（清残留 / 截图前找窗口）都要扫一遍，
-# 抽出来避免抄两遍 + 每处都要装一遍 jq
+# ghostty 窗口 id 列表（清残留 / 截图前找窗口）
 _ghostty_windows() {
   local id cls
-  for id in $(bspc query -N -d "$DESKTOP" 2>/dev/null || true); do
+  for id in $(bspc query -N -d "$DESKTOP" 2> /dev/null || true); do
     cls="$(bspc query -T -n "$id" | jq -r '.client.className // empty')"
     [ "$cls" = "$GHOSTTY_CLASS" ] && printf '%s\n' "$id"
   done
 }
 
-# 关掉桌面 III 上已有的 ghostty，保证舞台干净
 close_stale_ghostty() {
   local id pid
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     pid="$(bspc query -T -n "$id" | jq -r '.client.pid // empty')"
-    [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+    [ -n "$pid" ] && kill "$pid" 2> /dev/null || true
   done < <(_ghostty_windows)
 }
 
 # 分辨率恢复后 bspwm 不一定跟着重排：曾出现「屏幕已是 3440、窗口还是 2560 宽」，
 # 右边空一条；且 `bspc wm -r`、重设 window_gap 都不触发重排，只能重启那些窗口。
-# 静默出错很难发现，这里断言一下。
 _check_tiling() {
-  sleep 1  # 给 bspwm 反应 RandR 事件的时间
-  bspc wm -d 2>/dev/null | jq -r '
+  sleep 1 # 给 bspwm 反应 RandR 事件的时间
+  bspc wm -d 2> /dev/null | jq -r '
     .monitors[] as $m
     | $m.desktops[]
     | select(.root.rectangle != null)
@@ -132,19 +126,17 @@ _check_tiling() {
           or ($m.rectangle.height - (.root.rectangle.y + .root.rectangle.height)) > 100)
     | "警告: 桌面 \(.name) 的窗口没铺满监视器（右边缘 \(.root.rectangle.x + .root.rectangle.width) / 屏幕 \($m.rectangle.width)）"
       + "—— bspwm 没有在分辨率恢复后重排，需手动重启受影响的窗口"
-  ' 2>/dev/null || true
+  ' 2> /dev/null || true
 }
 
-# 整个脚本跑完后的收尾：临时文件、分辨率、桌面
 teardown() {
   [ -n "$tmp" ] && rm -f "$tmp"
-  xrandr --output "$XOUT" --mode "$MODE_NATIVE" --rate "$RATE_NATIVE" >/dev/null 2>&1 || true
+  xrandr --output "$XOUT" --mode "$MODE_NATIVE" --rate "$RATE_NATIVE" > /dev/null 2>&1 || true
   _check_tiling
-  [ -n "$prev_desktop" ] && bspc desktop -f "$prev_desktop" >/dev/null 2>&1 || true
+  [ -n "$prev_desktop" ] && bspc desktop -f "$prev_desktop" > /dev/null 2>&1 || true
 }
 trap teardown EXIT
 
-# 当前屏幕尺寸（如 3440x1440）
 _screen_size() {
   xrandr --query | sed -n 's/.*current \([0-9]*\) x \([0-9]*\).*/\1x\2/p' | head -1
 }
@@ -173,22 +165,19 @@ _ensure_capture_mode() {
   return 0
 }
 
-# 建 tmux 会话与 4 个 pane
 start_tmux() {
-  tmux kill-session -t "$SESSION" 2>/dev/null || true
+  tmux kill-session -t "$SESSION" 2> /dev/null || true
   tmux new-session -d -s "$SESSION" -n shot -x 308 -y 64
   local w="$SESSION:shot" ids body
   tmux split-window -h -t "$w"
   tmux split-window -v -t "$w"
   tmux split-window -v -t "$w"
 
-  # 取实际 pane id（按 index 顺序：1 左上 / 2 左下 / 3 右上 / 4 右下）
   # select-layout 按 pane index 顺序套用到布局叶子顺序，id 仅作校验
   mapfile -t ids < <(tmux list-panes -t "$w" -F '#{pane_id}' | tr -d '%')
   body="$(layout_body "${ids[0]}" "${ids[1]}" "${ids[2]}" "${ids[3]}")"
   tmux select-layout -t "$w" "$(layout_checksum "$body"),$body"
 
-  # 发送各 pane 命令（与上面 index 顺序对应）
   tmux send-keys -t "%${ids[0]}" "$CMD_TL" Enter
   tmux send-keys -t "%${ids[1]}" "$CMD_BL" Enter
   tmux send-keys -t "%${ids[2]}" "$CMD_TR" Enter
@@ -196,14 +185,13 @@ start_tmux() {
   tmux select-pane -t "%${ids[0]}"
 }
 
-# 等 4 个 pane 都画出内容、且连续两次抓屏一致（TUI 画完了）
 _wait_stable_panes() {
   local w="$SESSION:shot" prev="" text sum p i
   sleep 0.5 # 给 attach 后的首次重绘留时间
-  for ((i = 0; i < 60; i++)); do # 之后最多再轮询 15 秒
+  for ((i = 0; i < 60; i++)); do
     text=""
-    for p in $(tmux list-panes -t "$w" -F '#{pane_id}' 2>/dev/null); do
-      text+="$(tmux capture-pane -p -t "$p" 2>/dev/null)"$'\n'
+    for p in $(tmux list-panes -t "$w" -F '#{pane_id}' 2> /dev/null); do
+      text+="$(tmux capture-pane -p -t "$p" 2> /dev/null)"$'\n'
     done
     # 全空白 = TUI 还没画，继续等（否则会把空 pane 当成“稳定”）
     if [ -n "${text//[[:space:]]/}" ]; then
@@ -216,12 +204,10 @@ _wait_stable_panes() {
   echo "警告: pane 内容 15 秒内没稳定，照常截图" >&2
 }
 
-# 打开 ghostty -> 等窗口出现 -> 等 pane 画完 -> 截图压缩写出
 shoot() {
   local out="$1" i
-  ghostty -e tmux attach -t "$SESSION" >/dev/null 2>&1 &
+  ghostty -e tmux attach -t "$SESSION" > /dev/null 2>&1 &
 
-  # 等窗口出现
   win=""
   for ((i = 0; i < 40; i++)); do
     win="$(_ghostty_windows | head -1)"
@@ -229,7 +215,7 @@ shoot() {
     sleep 0.25
   done
   if [ -n "$win" ]; then
-    bspc node "$win" -t tiled 2>/dev/null || true
+    bspc node "$win" -t tiled 2> /dev/null || true
   else
     echo "警告: 10 秒内没等到 ghostty 窗口，截图里可能没有终端" >&2
   fi
@@ -242,20 +228,21 @@ shoot() {
   echo "已保存: $out ($(du -h "$out" | cut -f1))"
 }
 
-# 拆掉这一轮的 tmux 会话与 ghostty
 stop_tmux() {
-  tmux kill-session -t "$SESSION" 2>/dev/null || true
-  [ -n "$win" ] && bspc node "$win" -c 2>/dev/null || true
+  tmux kill-session -t "$SESSION" 2> /dev/null || true
+  [ -n "$win" ] && bspc node "$win" -c 2> /dev/null || true
   win=""
 }
 
-prev_desktop="$(bspc query -D -d focused --names 2>/dev/null || true)"
+prev_desktop="$(bspc query -D -d focused --names 2> /dev/null || true)"
 
 # 先定好要处理哪些主题，参数写错就不必动分辨率和桌面了
 themes=()
 if [ "$ALL" = 1 ]; then
-  prev_theme="$(cat "$STATE_FILE" 2>/dev/null || true)"
-  [ -d "$COLORS_DIR" ] || { echo "错误: 找不到 $COLORS_DIR" >&2; exit 1; }
+  prev_theme="$(cat "$STATE_FILE" 2> /dev/null || true)"
+  [ -d "$COLORS_DIR" ] || {
+    echo "错误: 找不到 $COLORS_DIR" >&2; exit 1
+  }
   mapfile -t themes < <(
     for d in "$COLORS_DIR"/*/; do
       [ -f "$d/colors.toml" ] || continue
@@ -264,7 +251,9 @@ if [ "$ALL" = 1 ]; then
       printf '%s\n' "$name"
     done
   )
-  [ "${#themes[@]}" -gt 0 ] || { echo "没有匹配的主题（--only $ONLY）" >&2; exit 1; }
+  [ "${#themes[@]}" -gt 0 ] || {
+    echo "没有匹配的主题（--only $ONLY）" >&2; exit 1
+  }
 fi
 
 close_stale_ghostty
@@ -272,7 +261,7 @@ set_capture_mode
 bspc desktop -f "$DESKTOP"
 # 等桌面真切过去：ghostty 会开在当前聚焦的桌面上，没切完就开出去就截不到
 for ((i = 0; i < 20; i++)); do
-  [ "$(bspc query -D -d focused --names 2>/dev/null)" = "$DESKTOP" ] && break
+  [ "$(bspc query -D -d focused --names 2> /dev/null)" = "$DESKTOP" ] && break
   sleep 0.1
 done
 
@@ -283,13 +272,9 @@ if [ "$ALL" = 0 ]; then
   exit 0
 fi
 
-# ============================================================
-# 批量模式：套用主题 -> 截图 -> 下一轮
-# ============================================================
-
 # 套用主题时不弹桌面通知（notify 按 SELECTOR_UI 分派，tui 走 stdout 被吃掉）
 apply_theme_quiet() {
-  SELECTOR_UI=tui "$OMAKASE_HOME/settings/setting-theme.sh" "$1" >/dev/null
+  SELECTOR_UI=tui "$OMAKASE_HOME/bin/omakase" ui-theme "$1" > /dev/null
 }
 
 i=0
@@ -320,8 +305,8 @@ for name in "${themes[@]}"; do
 done
 
 # 收尾恢复原主题（没截过图就不用恢复；最后套用的就是原主题时也不必再来一遍）
-if [ "$shot" -gt 0 ] && [ -n "$prev_theme" ] && [ "$prev_theme" != "$last_applied" ] \
-   && [ -f "$COLORS_DIR/$prev_theme/colors.toml" ]; then
+if [ "$shot" -gt 0 ] && [ -n "$prev_theme" ] && [ "$prev_theme" != "$last_applied" ] &&
+  [ -f "$COLORS_DIR/$prev_theme/colors.toml" ]; then
   echo "恢复主题: $prev_theme"
   apply_theme_quiet "$prev_theme"
 fi
@@ -329,11 +314,10 @@ fi
 echo "完成: 新截图 $shot 张，共处理 $i 个主题"
 
 # 收尾校验：跑完批量，渲染产物应该就是 theme/current 那套色。
-# 曾观察到一次「状态文件已恢复、产物还停在上一个主题」的静默不一致（复现不出来），
-# 生活中不想再靠肉眼发现，这里断言一下。
+# 曾观察到一次「状态文件已恢复、产物还停在上一个主题」的静默不一致（复现不出来）。
 _self_check() {
   local theme want have
-  theme="$(cat "$STATE_FILE" 2>/dev/null || true)"
+  theme="$(cat "$STATE_FILE" 2> /dev/null || true)"
   [ -n "$theme" ] && [ -f "$COLORS_DIR/$theme/colors.toml" ] || return 0
   [ -f "$XDG_CONFIG_HOME/alacritty/colors.toml" ] || return 0
   want="$(sed -n 's/^background *= *"\([^"]*\)".*/\1/p' "$COLORS_DIR/$theme/colors.toml" | head -1)"
