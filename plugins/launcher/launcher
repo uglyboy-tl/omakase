@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # launcher - 应用启动器插件（polybar 开始菜单按钮调用）
-#
-# 只做一件事：把 rofi 的 drun 模式以我们的主题拉起来。真正的搜索/启动都在 rofi 里，
-# 这里不重复实现，也不接管使用者的 drun 配置。
 
 set -euo pipefail
 
 # 主题路径手写：与 render.conf 的输出列一一对应（一个插件可以渲染多个 rasi，
 # 所以不能用插件 id 拼）。缺文件是系统侧问题，doctor 会报。
 exec rofi -no-lazy-grab -show drun \
-	-theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/plugins/launcher/launcher.rasi" "$@"
+  -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/plugins/launcher/launcher.rasi" "$@"

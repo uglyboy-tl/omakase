@@ -2,8 +2,7 @@
 """calendar_view.py - 月历插件：月历弹出（状态栏 date 模块点击时调用），Esc 关闭。
 
 文件名不能叫 calendar.py：脚本所在目录会进 sys.path[0]，会遮住标准库的 calendar。
-
-主题由 `omakase theme` 渲染到 ~/.config/rofi/plugins/calendar/calendar.rasi。
+输出交给 rofi，取到选中行时返回 selected_index。
 """
 
 import calendar
@@ -51,50 +50,89 @@ def month_grid(year, month):
 
 def run_rofi(prompt, entries, rows, selected_row):
     cmd = [
-        "rofi", "-dmenu", "-no-custom",
-        "-theme", THEME,
-        "-theme-str", f"listview {{ lines: {rows}; }}",
-        "-p", prompt,
-        "-selected-row", str(selected_row or 0),
-        "-a", ",".join(str(c * rows) for c in range(7) if TOOLBAR[c] != BLANK),
-        "-kb-cancel", "Escape",
-        "-kb-primary-paste", "",
-        "-kb-secondary-paste", "",
-        "-kb-clear-line", "",
-        "-kb-move-front", "",
-        "-kb-move-end", "",
-        "-kb-move-char-back", "Control+b",
-        "-kb-move-char-forward", "Control+f",
-        "-kb-remove-word-back", "",
-        "-kb-remove-word-forward", "",
-        "-kb-remove-char-back", "",
-        "-kb-remove-char-forward", "",
-        "-kb-remove-to-eol", "",
-        "-kb-remove-to-sol", "",
-        "-kb-accept-entry", "",
-        "-kb-accept-custom", "",
-        "-kb-accept-alt", "",
-        "-kb-delete-entry", "",
-        "-kb-row-up", "",
-        "-kb-row-down", "",
-        "-kb-row-tab", "",
-        "-kb-row-first", "",
-        "-kb-row-last", "",
-        "-kb-row-select", "",
-        "-kb-page-prev", "",
-        "-kb-page-next", "",
-        "-kb-mode-next", "",
-        "-kb-mode-previous", "",
-        "-kb-mode-complete", "",
-        "-kb-custom-1", "Left",
-        "-kb-custom-2", "Right",
-        "-kb-custom-3", "bracketleft",
-        "-kb-custom-4", "bracketright",
-        "-kb-custom-5", "Control+t",
+        "rofi",
+        "-dmenu",
+        "-no-custom",
+        "-theme",
+        THEME,
+        "-theme-str",
+        f"listview {{ lines: {rows}; }}",
+        "-p",
+        prompt,
+        "-selected-row",
+        str(selected_row or 0),
+        "-a",
+        ",".join(str(c * rows) for c in range(7) if TOOLBAR[c] != BLANK),
+        "-kb-cancel",
+        "Escape",
+        "-kb-primary-paste",
+        "",
+        "-kb-secondary-paste",
+        "",
+        "-kb-clear-line",
+        "",
+        "-kb-move-front",
+        "",
+        "-kb-move-end",
+        "",
+        "-kb-move-char-back",
+        "Control+b",
+        "-kb-move-char-forward",
+        "Control+f",
+        "-kb-remove-word-back",
+        "",
+        "-kb-remove-word-forward",
+        "",
+        "-kb-remove-char-back",
+        "",
+        "-kb-remove-char-forward",
+        "",
+        "-kb-remove-to-eol",
+        "",
+        "-kb-remove-to-sol",
+        "",
+        "-kb-accept-entry",
+        "",
+        "-kb-accept-custom",
+        "",
+        "-kb-accept-alt",
+        "",
+        "-kb-delete-entry",
+        "",
+        "-kb-row-up",
+        "",
+        "-kb-row-down",
+        "",
+        "-kb-row-tab",
+        "",
+        "-kb-row-first",
+        "",
+        "-kb-row-last",
+        "",
+        "-kb-row-select",
+        "",
+        "-kb-page-prev",
+        "",
+        "-kb-page-next",
+        "",
+        "-kb-mode-next",
+        "",
+        "-kb-mode-previous",
+        "",
+        "-kb-mode-complete",
+        "",
+        "-kb-custom-1",
+        "Left",
+        "-kb-custom-2",
+        "Right",
+        "-kb-custom-3",
+        "bracketleft",
+        "-kb-custom-4",
+        "bracketright",
+        "-kb-custom-5",
+        "Control+t",
     ]
-    proc = subprocess.run(
-        cmd, input="\n".join(entries), text=True, capture_output=True
-    )
+    proc = subprocess.run(cmd, input="\n".join(entries), text=True, capture_output=True)
     return proc.returncode, proc.stdout.strip()
 
 
@@ -117,9 +155,7 @@ def main():
 
     while True:
         entries, rows, selected_row = month_grid(view.year, view.month)
-        code, chosen = run_rofi(
-            view.strftime("%Y 年 %m 月"), entries, rows, selected_row
-        )
+        code, chosen = run_rofi(view.strftime("%Y 年 %m 月"), entries, rows, selected_row)
 
         if code == 1:  # Esc
             return

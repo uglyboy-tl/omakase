@@ -1,22 +1,18 @@
 #!/usr/bin/env bash
 # bluetooth - 蓝牙插件：适配器开关、扫描、设备连接/配对/信任
-#
-#   不带参数      交互菜单（rofi）
-#   --status      单行图标，给 polybar 模块用
 
 set -euo pipefail
 
 DIVIDER="────────────"
-SCAN_SECONDS=""   # 扫描秒数：只在 main_menu 路径上从配置读，--status 不碰
+SCAN_SECONDS=""
 
-bt() { bluetoothctl "$@" 2>/dev/null; }
+bt() { bluetoothctl "$@" 2> /dev/null; }
 
 power_on() { bt show | grep -q 'Powered: yes'; }
 discovering() { bt show | grep -q 'Discovering: yes'; }
 pairable() { bt show | grep -q 'Pairable: yes'; }
 discoverable() { bt show | grep -q 'Discoverable: yes'; }
 
-# <MAC> 的某种布尔属性是否为 yes：Connected / Paired / Trusted
 device_flag() { bt info "$1" | grep -q "^[[:space:]]*$2: yes"; }
 
 device_alias() { bt info "$1" | sed -n 's/^[[:space:]]*Alias: //p' | head -n1; }
@@ -33,8 +29,6 @@ all_devices() {
   bt devices | sed -n 's/^Device \([0-9A-Fa-f:]*\) /\1\t/p'
 }
 
-# --- 动作 -------------------------------------------------------------------
-
 action_power() { if power_on; then bt power off; else bt power on; fi; }
 
 action_scan() {
@@ -49,34 +43,34 @@ action_pairable() { if pairable; then bt pairable off; else bt pairable on; fi; 
 
 action_discoverable() { if discoverable; then bt discoverable off; else bt discoverable on; fi; }
 
-action_connect() { # <MAC>
+action_connect() {
   if device_flag "$1" Connected; then bt disconnect "$1"; else bt connect "$1"; fi
 }
 
-action_pair() { # <MAC>
+action_pair() {
   if device_flag "$1" Paired; then bt remove "$1"; else bt pair "$1"; fi
 }
 
-action_trust() { # <MAC>
+action_trust() {
   if device_flag "$1" Trusted; then bt untrust "$1"; else bt trust "$1"; fi
 }
 
-# --- 菜单 -------------------------------------------------------------------
-
-pick() { # <提示> <条目...>  → 输出选中行；取消返回非零
+pick() {
   local prompt="$1"
   shift
   # 不传 -theme：使用者自己的 rofi 配置里已经 @import 了本项目渲染的 colors
   printf '%s\n' "$@" | rofi -dmenu -p "$prompt" -theme-str 'window { width: 420px; }'
 }
 
-index_of() { # <行号输出变量> <选中行> <条目...>：找不到返回非零
+index_of() {
   local -n __out="$1"
   local want="$2"
   shift 2
   local item n=0
   for item in "$@"; do
-    if [ "$item" = "$want" ]; then __out="$n"; return 0; fi
+    if [ "$item" = "$want" ]; then
+      __out="$n"; return 0
+    fi
     n=$((n + 1))
   done
   # 不设 -1：bash 里 actions[-1] 取的是最后一个元素，等于执行了最后一项
@@ -84,26 +78,33 @@ index_of() { # <行号输出变量> <选中行> <条目...>：找不到返回非
   return 1
 }
 
-device_menu() { # <MAC>
+device_menu() {
   local mac="$1" name items=() actions=() choice idx act
   name="$(device_alias "$mac")"
 
   if device_flag "$mac" Connected; then
-    items+=("断开"); actions+=("connect")
+    items+=("断开")
+    actions+=("connect")
   else
-    items+=("连接"); actions+=("connect")
+    items+=("连接")
+    actions+=("connect")
   fi
   if device_flag "$mac" Paired; then
-    items+=("移除配对"); actions+=("pair")
+    items+=("移除配对")
+    actions+=("pair")
   else
-    items+=("配对"); actions+=("pair")
+    items+=("配对")
+    actions+=("pair")
   fi
   if device_flag "$mac" Trusted; then
-    items+=("取消信任"); actions+=("trust")
+    items+=("取消信任")
+    actions+=("trust")
   else
-    items+=("信任"); actions+=("trust")
+    items+=("信任")
+    actions+=("trust")
   fi
-  items+=("$DIVIDER" "返回"); actions+=("noop" "back")
+  items+=("$DIVIDER" "返回")
+  actions+=("noop" "back")
 
   while true; do
     choice="$(pick "$name" "${items[@]}")" || return 0
@@ -139,24 +140,32 @@ main_menu() {
     actions+=("noop")
 
     if power_on; then
-      items+=("适配器：关闭"); actions+=("power")
+      items+=("适配器：关闭")
+      actions+=("power")
     else
-      items+=("适配器：开启"); actions+=("power")
+      items+=("适配器：开启")
+      actions+=("power")
     fi
     if discovering; then
-      items+=("扫描：停止"); actions+=("scan")
+      items+=("扫描：停止")
+      actions+=("scan")
     else
-      items+=("扫描：${SCAN_SECONDS} 秒"); actions+=("scan")
+      items+=("扫描：${SCAN_SECONDS} 秒")
+      actions+=("scan")
     fi
     if pairable; then
-      items+=("可配对：关"); actions+=("pairable")
+      items+=("可配对：关")
+      actions+=("pairable")
     else
-      items+=("可配对：开"); actions+=("pairable")
+      items+=("可配对：开")
+      actions+=("pairable")
     fi
     if discoverable; then
-      items+=("可被发现：关"); actions+=("discoverable")
+      items+=("可被发现：关")
+      actions+=("discoverable")
     else
-      items+=("可被发现：开"); actions+=("discoverable")
+      items+=("可被发现：开")
+      actions+=("discoverable")
     fi
 
     choice="$(pick "蓝牙" "${items[@]}")" || return 0
@@ -202,7 +211,7 @@ main() {
       return
       ;;
   esac
-  SCAN_SECONDS="$(omakase conf bluetooth_scan_seconds)"
+  SCAN_SECONDS="$(omakase config bluetooth_scan_seconds)"
   main_menu
 }
 
