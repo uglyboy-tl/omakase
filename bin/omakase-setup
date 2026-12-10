@@ -28,6 +28,107 @@ usage() {
 }
 
 say() { printf '%s\n' "$*"; }
+
+has() { command -v "$1" > /dev/null 2>&1; }
+
+# 正在跑的窗口管理器（_NET_SUPPORTING_WM_CHECK → _NET_WM_NAME）。比环境变量可靠：
+# bspwm 之类的会话常把 XDG_CURRENT_DESKTOP 写成 GNOME:bspwm 骗 portal，按它判断会误判
+running_wm() {
+  local id
+  has xprop || return 1
+  id="$(xprop -root -notype _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -oE '0x[0-9a-f]+')"
+  [ -n "$id" ] || return 1
+  xprop -id "$id" -notype _NET_WM_NAME 2> /dev/null |
+    sed -n 's/^_NET_WM_NAME = "\(.*\)"$/\1/p' | tr '[:upper:]' '[:lower:]'
+}
+
+# 裸 X11：没有桌面环境替我们记状态，只能看痕迹 —— feh 会写 ~/.fehbg，
+# nitrogen 有自己的 bg-saved.cfg，其余的看会话启动文件里出现过哪个
+detect_x11_backend() {
+  local f tool
+  [ -f "$HOME/.fehbg" ] && {
+    echo feh
+    return
+  }
+  [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/nitrogen/bg-saved.cfg" ] && {
+    echo nitrogen
+    return
+  }
+  for f in "$HOME/.xinitrc" "$HOME/.xprofile" "$HOME/.xsession" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/bspwm/bspwmrc" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/i3/config" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/openbox/autostart"; do
+    [ -f "$f" ] || continue
+    for tool in hsetroot xwallpaper nitrogen feh; do
+      has "$tool" && grep -qw "$tool" "$f" && {
+        echo "$tool"
+        return
+      }
+    done
+  done
+  echo feh
+}
+
+# 先看窗口管理器，再看桌面环境变量；预设对应的命令不在就退回 feh
+detect_wallpaper_backend() {
+  local de wm preset=""
+  wm="$(running_wm || true)"
+  case "$wm" in
+    *mutter* | *gnome* | *shell*) preset=gnome ;; # GNOME 的 _NET_WM_NAME 是 "GNOME Shell"
+    *muffin*) preset=cinnamon ;;
+    *marco*) preset=mate ;;
+    *xfwm*) preset=xfce ;;
+    *kwin*) preset=kde ;;
+    ?*) preset=x11 ;; # 认得是别的窗口管理器 = 裸 X11
+  esac
+  if [ -z "$preset" ]; then
+    de="$(printf '%s %s' "${XDG_CURRENT_DESKTOP:-}" "${DESKTOP_SESSION:-}" | tr '[:upper:]' '[:lower:]')"
+    case "$de" in
+      # 裸窗口管理器的会话常把桌面名写成 GNOME:bspwm 之类，出现这些就先按裸 X11 处理
+      *bspwm* | *i3* | *openbox* | *awesome* | *dwm* | *herbstluftwm* | *qtile* | *xmonad*) preset=x11 ;;
+      *gnome* | *ubuntu* | *pop* | *zorin* | *budgie*) preset=gnome ;;
+      *cinnamon*) preset=cinnamon ;;
+      *mate*) preset=mate ;;
+      *xfce*) preset=xfce ;;
+      *kde* | *plasma*) preset=kde ;;
+      *lxde* | *lxqt*) preset=lxde ;;
+    esac
+  fi
+  [ "$preset" = x11 ] && preset="$(detect_x11_backend)"
+  case "$preset" in
+    gnome | cinnamon | mate) has gsettings || preset=feh ;;
+    xfce) has xfconf-query || preset=feh ;;
+    kde) { has qdbus || has qdbus6; } || preset=feh ;;
+    lxde) { has pcmanfm || has pcmanfm-qt; } || preset=feh ;;
+  esac
+  printf '%s\n' "${preset:-feh}"
+}
+
+# 只补不改：local.conf 里已经有这个键就不动
+conf_set_if_missing() { # <key> <value>
+  local key="$1" value="$2" file="$CONF_DIR/local.conf" cur="" found=0
+  if [ -f "$file" ] && grep -qE "^[[:space:]]*${key}[[:space:]]*=" "$file"; then
+    found=1
+    # 键在但值为空等于没配（旧版默认就是空），就地换掉而不是再追加一行
+    cur="$(sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*//p" "$file" | tail -n1)"
+    if [ -n "$cur" ]; then
+      say "  $key 已配置（$cur），跳过"
+      return 0
+    fi
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] 写入 $file：$key=$value"
+    return 0
+  fi
+  run mkdir -p "$CONF_DIR"
+  [ -f "$file" ] || printf '# omakase 本地配置：只写要覆盖的键，键清单见 defaults/default.conf\n' > "$file"
+  if [ "$found" = 1 ]; then
+    run sed -i -E "s|^[[:space:]]*${key}[[:space:]]*=.*$|${key}=${value}|" "$file"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$file"
+  fi
+  say "  ✓ 写入 $file：$key=$value"
+}
 warn() { printf '! %s\n' "$*" >&2; }
 die() {
   printf '✗ %s\n' "$*" >&2
@@ -222,8 +323,8 @@ install() {
 
   say
   say "命令"
+  unlink_ours "$BIN_DIR/dwall" # 旧版本装过的，指向已删除的 bin/dwall
   link "$ROOT/bin/omakase" "$BIN_DIR/omakase"
-  link "$ROOT/bin/dwall" "$BIN_DIR/dwall"
 
   say
   say "插件"
@@ -272,6 +373,17 @@ install() {
     run systemctl --user start omakase-wallpaper.service || true
   else
     warn "systemctl --user 不可用：跳过 unit 启用（进桌面会话后重新跑一次 omakase-setup）"
+  fi
+
+  say
+  say "壁纸后端"
+  local backend
+  backend="$(detect_wallpaper_backend)"
+  if [ "$backend" = feh ]; then
+    say "  检测到：裸 X11，用默认的 @feh（不写配置）"
+  else
+    say "  检测到：$backend"
+    conf_set_if_missing wallpaper_command "@$backend"
   fi
 
   say
@@ -371,7 +483,7 @@ uninstall() {
     unlink_ours "$frag"
   done
   unlink_ours "$BIN_DIR/omakase"
-  unlink_ours "$BIN_DIR/dwall"
+  unlink_ours "$BIN_DIR/dwall" # 旧版本装过的，指向已删除的 bin/dwall
 
   say
   say "字体 drop-in"
