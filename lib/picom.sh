@@ -2,7 +2,7 @@
 # picom.sh - 让 picom 安全地重读配置（函数库）
 #
 # picom 12 在窗口树变更中收到 SIGUSR1（重初始化）会命中 wm_free 里的 `wm_is_consistent(wm)` 断言并退出，
-# 必现场景：`bspc wm -r` 期间 polybar/dunst 正在重建。所以重载前先等 picom 自身稳定、
+# 必现场景：重载配置期间（如 `bspc wm -r`）polybar/dunst 正在重建。所以重载前先等 picom 自身稳定、
 # 窗口清单连续 N 次采样不变才发信号；发完确认进程还活着，死了就重新拉起。
 
 PICOM_MIN_UPTIME="${PICOM_MIN_UPTIME:-2}"
@@ -11,10 +11,11 @@ PICOM_RESTART="${PICOM_RESTART:-1}"
 
 picom_pid() { pgrep -x picom | head -n1; }
 
+# 窗口集用 EWMH 的 _NET_CLIENT_LIST，不依赖具体窗口管理器
 _picom_window_fingerprint() {
   local ids
-  ids="$(bspc query -N 2> /dev/null | sort || true)"
-  printf '%s' "${ids:-no-bspwm}"
+  ids="$(xprop -root _NET_CLIENT_LIST 2> /dev/null | grep -o '0x[0-9a-f]\+' | sort || true)"
+  printf '%s' "${ids:-no-x11}"
 }
 
 # 0 = 可以发信号

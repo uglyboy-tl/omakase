@@ -12,7 +12,14 @@ import picom
 PROP=_POLYBAR_FLOAT
 
 set_float() {
-  local state="$1" settle="${2:-}" wid tries=1
+  local state="$1" settle="${2:-}" wid tries=1 i
+  # 等 polybar 窗口：登录时 session 早于 bar 起来，这里自己等（最多 10 秒）
+  if [ "$state" = "1" ]; then
+    for ((i = 0; i < 50; i++)); do
+      xdotool search --class -- Polybar > /dev/null 2>&1 && break
+      sleep 0.2
+    done
+  fi
   # state=0 时不需要轮询：属性删除后即便新窗口出现，默认状态本来就是关
   [ "$state" = "1" ] && [ -n "$settle" ] && tries=20
   for _ in $(seq 1 "$tries"); do
