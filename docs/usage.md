@@ -48,3 +48,9 @@ dpms_off_minutes=20
 值支持 `~/` 与 `$HOME/` 前缀；逗号分隔的值在加载时就规整好。
 
 覆盖背景色、圆角、字体这类东西会渲染进主题模板 —— 改完跑一次 `omakase ui-theme <主题>`。
+
+换壁纸后端改 `wallpaper_command`：写预设（`@feh` `@gnome` `@xfce` `@kde` `@lxde` 等），
+或直接写命令（`{img}` 原样代入，不写则追加到末尾）。预设清单与默认值见
+[`defaults/default.conf`](../defaults/default.conf)；`omakase-setup` 会自动填一次。
+
+常驻后端（swaybg / hyprpaper）不适用：刷新由 oneshot unit 触发，后台进程会被连带清理。

@@ -3,6 +3,17 @@
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)：破坏兼容的配置键/生成物路径变更会升主版本，
 新增能力升次版本，修 bug 升修订号。迁移方式见各条目下的「升级」提示。
 
+## 未发布
+
+壁纸后端从 `bin/dwall`（GPL-3.0 fork）改为内置实现 + 可配置命令。
+
+**破坏性变更（升级须知）**
+- `bin/dwall` 删除；`wallpaper_command` 不再是二进制路径，改成 `@feh` 这类预设或完整命令
+  （`{img}` 占位）。旧值请改掉，否则每小时刷新会失败。
+- `omakase sys-wall-refresh` → `omakase ui-wallpaper --refresh`。
+- 重跑一次 `omakase-setup`：它会清掉旧的 `~/.local/bin/dwall` 链、按当前桌面写入
+  `wallpaper_command`，并更新 systemd unit。
+
 ## 0.2.0 - 2026-12-09
 
 插件化：桌面能力从系统里拆成 `plugins/<id>/`，系统只负责装配；目录按「功能 / 代码层」重新分层。

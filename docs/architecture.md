@@ -3,7 +3,7 @@
 ## 分层
 
 ```
-bin/        可执行入口（omakase / omakase-plugin / omakase-setup / dwall）
+bin/        可执行入口（omakase / omakase-setup）
 lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（功能）
             sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log/picom）· py/（全部
             snake_case；当命令跑的那几个靠执行位区分）
@@ -29,8 +29,7 @@ plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
 是人和插件都会用的东西。清单永远以 `omakase --help` 为准。
 
 约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）；
-顶层只留 `-h` `-v`。退出码：0 成功 / 1 用法或参数错误 / 2 语义结果
-（只有 `sys-wall-refresh` 的"没选过壁纸"）。
+顶层只留 `-h` `-v`。退出码：0 成功 / 1 用法或参数错误 / 2 语义上正常的「无事可做」。
 
 ## 能力层 `lib/api/`
 
