@@ -1,0 +1,10 @@
+# ruff 配置：显式写在这里，不依赖用户全局配置（与 tests/lint 用显式 shellcheck 参数同理）
+target-version = "py310"
+line-length = 100
+
+[lint]
+# 只留「一定是问题」的规则；风格交给 ruff format
+select = ["E4", "E7", "E9", "F", "I"]
+
+[lint.isort]
+known-first-party = ["ansi_parse", "image_cache"]
