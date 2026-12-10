@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sys-screensaver-dbus.py - 提供 org.freedesktop.ScreenSaver 抑制接口，心跳写 $XDG_RUNTIME_DIR/idle-screensaver/dbus-inhibit 供 idle-screensaver.sh 读取。
+# screensaver-dbus.py - 提供 org.freedesktop.ScreenSaver 抑制接口，心跳写 $XDG_RUNTIME_DIR/idle-screensaver/dbus-inhibit 供 screensaver.sh 读取。
 import os
 import subprocess
 import sys
@@ -10,7 +10,7 @@ from pathlib import Path
 def _log(msg):
     """本机 systemd user journal 收不到 unit 的 stdout/stderr，所以自己落一份日志。"""
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-    path = Path(state) / "omakase" / "logs" / "idle-screensaver-dbus.log"
+    path = Path(state) / "omakase" / "logs" / "screensaver-dbus.log"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
@@ -28,7 +28,7 @@ except ImportError as e:
     # 缺 python3-dbus / python3-gi 时：unit 会显示 active 但立即退出，
     # 必须在日志里留个痕迹，否则「屏保抑制不生效」永远查不到原因。
     _log(f"缺少依赖（{e}），跳过：需要 python3-dbus 与 python3-gi")
-    print(f"idle-screensaver-dbus: 缺少依赖（{e}），跳过", file=sys.stderr)
+    print(f"screensaver-dbus: 缺少依赖（{e}），跳过", file=sys.stderr)
     sys.exit(0)
 
 IFACE = "org.freedesktop.ScreenSaver"
@@ -36,7 +36,7 @@ IFACE = "org.freedesktop.ScreenSaver"
 PATHS = ("/org/freedesktop/ScreenSaver", "/ScreenSaver")
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "idle-screensaver"
 HEARTBEAT = STATE_DIR / "dbus-inhibit"
-HEARTBEAT_MS = 1000  # idle-screensaver.sh 侧的阈值是它的 5 倍
+HEARTBEAT_MS = 1000  # screensaver.sh 侧的阈值是它的 5 倍
 
 
 class State:
@@ -107,15 +107,15 @@ class ScreenSaver(dbus.service.Object):
         if not os.environ.get("DISPLAY"):
             _log("Lock()：没有 DISPLAY，无法遮屏")
             return
-        home = os.environ.get("OMAKASE_HOME") or str(Path(__file__).resolve().parents[2])
+        home = os.environ.get("OMAKASE_HOME") or str(Path(__file__).resolve().parents[3])
         # 走唯一入口，不拼内部路径：屏保实现搬目录时这里不用改
-        cmd = [str(Path(home) / "bin" / "omakase"), "screensaver", "show"]
+        cmd = [str(Path(home) / "bin" / "omakase"), "power", "lock"]
         try:
             subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
             )
         except (OSError, subprocess.SubprocessError):
-            _log("Lock()：无法拉起屏保（omakase ui-screensaver show）")
+            _log("Lock()：拉起屏保失败（omakase power lock）")
 
     @dbus.service.method(IFACE, in_signature="", out_signature="")
     def SimulateUserActivity(self):

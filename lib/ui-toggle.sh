@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui-toggle.sh - 布尔开关：引擎（发现/依赖/状态/套用）+ 命令行与选择界面（omakase ui-toggle）
 
-import core/path core/args api/notify/api
+import core/path core/args api/notify
 
 TOGGLES_DIR="${TOGGLES_DIR:-$OMAKASE_HOME/lib/sys-toggles}"
 TOGGLE_STATE_DIR="${TOGGLE_STATE_DIR:-$(path.state_dir)/toggles}"

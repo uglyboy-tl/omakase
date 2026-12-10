@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui-wallpaper.sh - 壁纸：列出 / 当前 / 预览 / 套用 / 按时段刷新
 
-import core/args config api/notify/api log
+import core/args config api/notify log
 
 WALLPAPER_DEFAULT_CMD="@feh"
 

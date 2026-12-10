@@ -1,47 +1,40 @@
 #!/usr/bin/env bash
-# idle-screensaver.sh - 空闲后全屏轮播图片，有输入即结束；抑制时同时停 DPMS 熄屏
-#
-# 用法:（-h 会打印本段，格式勿随意改）
-#   idle-screensaver.sh [daemon]   常驻：空闲 IDLE_SCREENSAVER_TIMEOUT 秒后开始轮播
-#   idle-screensaver.sh show       立即显示一次（= 电源菜单的「锁定」，也等于 `omakase ui-lock`）
-#   idle-screensaver.sh stop       结束正在显示的屏保
-#   idle-screensaver.sh status     打印空闲时间与抑制原因
-# 配置：screensaver_dir / screensaver_idle_seconds / screensaver_slide_seconds
-#   （defaults/default.conf，可用 ~/.config/omakase/local.conf 覆盖）
-#
+# screensaver.sh - 内置屏保（函数库）：空闲后全屏轮播图片，抑制时同时停 DPMS。
+# 入口是 `omakase power screensaver start|stop|status|daemon|dbus`；
+# 配置：screensaver_dir / screensaver_idle_seconds / screensaver_slide_seconds。
 
-set -u
-
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/core/import.sh"
-import log
+import core/args config log
 
 # 前置条件不满足就明确失败（unit 用 RestartPreventExitStatus=1，只会失败一次不会反复重启）
 _unsupported() {
   log.write screensaver "$1"
-  printf 'idle-screensaver: %s\n' "$1" >&2
+  printf 'screensaver: %s\n' "$1" >&2
   exit 1
 }
 
-# 优先级：环境变量 > 配置文件 > 内置默认
-mapfile -t _cfg < <(omakase config screensaver_dir wallpaper_dir \
-  screensaver_idle_seconds screensaver_slide_seconds)
-[ "${#_cfg[@]}" -eq 4 ] ||
-  _unsupported "读不到配置：omakase config 没返回 4 行（omakase 在 PATH 里吗？）"
-IMAGES="${IDLE_SCREENSAVER_DIR:-${_cfg[0]}}"
-[ -n "$IMAGES" ] || IMAGES="${_cfg[1]}"
-[ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
-TIMEOUT="${IDLE_SCREENSAVER_TIMEOUT:-${_cfg[2]}}"
-DELAY="${IDLE_SCREENSAVER_DELAY:-${_cfg[3]}}"
-STATE="${XDG_RUNTIME_DIR:-/tmp}/idle-screensaver"
-FEH_PID="$STATE/feh.pid"           # 屏保自己启动的 feh，避免误杀用户手动打开的
-INHIBIT_FILE="$STATE/dbus-inhibit" # sys-screensaver-dbus.py 写的心跳文件
-HEARTBEAT_MAX=5                    # 心跳新鲜度上限（秒），超过视为该服务已死
+# 读配置 + 前置检查：只在真的要用屏保时才做（`omakase power shutdown` 不该因此失败）
+_screensaver_prepare() {
+  [ -n "${_SCREENSAVER_READY:-}" ] && return 0
 
-command -v feh > /dev/null 2>&1 || _unsupported "缺 feh，屏保不可用"
-command -v xprintidle > /dev/null 2>&1 || _unsupported "缺 xprintidle，屏保不可用"
-[ -d "$IMAGES" ] || _unsupported "图源目录不存在：$IMAGES"
-find "$IMAGES" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print -quit 2> /dev/null | grep -q . ||
-  _unsupported "图源目录里没有图片：$IMAGES"
+  # 优先级：环境变量 > 配置文件 > 内置默认
+  IMAGES="${IDLE_SCREENSAVER_DIR:-$(omakase_conf screensaver_dir)}"
+  [ -n "$IMAGES" ] || IMAGES="$(omakase_conf wallpaper_dir)"
+  [ -n "$IMAGES" ] || IMAGES="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
+  TIMEOUT="${IDLE_SCREENSAVER_TIMEOUT:-$(omakase_conf screensaver_idle_seconds)}"
+  DELAY="${IDLE_SCREENSAVER_DELAY:-$(omakase_conf screensaver_slide_seconds)}"
+  STATE="${XDG_RUNTIME_DIR:-/tmp}/idle-screensaver"
+  FEH_PID="$STATE/feh.pid"           # 屏保自己启动的 feh，避免误杀用户手动打开的
+  INHIBIT_FILE="$STATE/dbus-inhibit" # screensaver-dbus.py 写的心跳文件
+  HEARTBEAT_MAX=5                    # 心跳新鲜度上限（秒），超过视为该服务已死
+
+  command -v feh > /dev/null 2>&1 || _unsupported "缺 feh，屏保不可用"
+  command -v xprintidle > /dev/null 2>&1 || _unsupported "缺 xprintidle，屏保不可用"
+  [ -d "$IMAGES" ] || _unsupported "图源目录不存在：$IMAGES"
+  find "$IMAGES" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print -quit 2> /dev/null | grep -q . ||
+    _unsupported "图源目录里没有图片：$IMAGES"
+
+  _SCREENSAVER_READY=1
+}
 
 # 只认自己启动的 feh：pid 文件 + /proc 校验，避免 PID 复用误判与误杀
 feh_pid() {
@@ -59,7 +52,7 @@ show_pid() {
   pid="$(cat "$STATE/show.pid" 2> /dev/null)" || return 1
   [ -n "$pid" ] || return 1
   cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null)" || return 1
-  [[ $cmdline == *idle-screensaver.sh* ]] || return 1
+  [[ $cmdline == *screensaver.sh* ]] || return 1
   printf '%s' "$pid"
 }
 start_feh() {
@@ -80,13 +73,21 @@ stop_feh() {
   rm -f "$FEH_PID"
 }
 
+# 全屏判定走 EWMH：活动窗口的 _NET_WM_STATE 带 FULLSCREEN 就算
+_x11_fullscreen() {
+  local win
+  win="$(xprop -root _NET_ACTIVE_WINDOW 2> /dev/null | grep -o '0x[0-9a-f]\+' | head -n 1)"
+  [ -n "$win" ] && [ "$win" != "0x0" ] || return 1
+  xprop -id "$win" _NET_WM_STATE 2> /dev/null | grep -q '_NET_WM_STATE_FULLSCREEN'
+}
+
 # 每项命中打印一行原因，供 inhibited 与 status 共用
 inhibit_reasons() {
   if [ -e "$INHIBIT_FILE" ] &&
     [ "$(($(date +%s) - $(stat -c %Y "$INHIBIT_FILE" 2> /dev/null || echo 0)))" -lt "$HEARTBEAT_MAX" ]; then
     sed 's/^/D-Bus: /' "$INHIBIT_FILE"
   fi
-  bspc query -N -n .fullscreen > /dev/null 2>&1 && echo "全屏窗口"
+  _x11_fullscreen && echo "全屏窗口"
   # 音频抑制：pw-dump 输出 JSON，用 python3（本项目已有硬依赖）代替 jq
   command -v pw-dump > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1 &&
     pw-dump 2> /dev/null | python3 -c '
@@ -197,18 +198,34 @@ status() {
 trap 'dpms_release' EXIT
 trap 'exit 0' INT TERM
 
-case "${1:-daemon}" in
-  daemon) daemon ;;
-  show | now) show ;;
-  stop)
+power_screensaver() {
+  args.init
+  args.add_options "start" "" "立即显示一次（不给参数时的默认动作）"
+  args.add_options "stop" "" "结束正在显示的屏保"
+  args.add_options "status" "" "打印空闲时间与抑制原因"
+  args.add_options "daemon" "" "常驻：空闲到点后轮播（unit 用）"
+  args.add_options "dbus" "" "提供 org.freedesktop.ScreenSaver 抑制接口（unit 用）"
+  args.process "$@"
+
+  if args.has "--dbus"; then
+    exec "$OMAKASE_HOME/lib/api/power/screensaver-dbus.py"
+  fi
+  if args.has "--daemon"; then
+    _screensaver_prepare
+    daemon
+    return
+  fi
+  if args.has "--status"; then
+    _screensaver_prepare
+    status
+    return
+  fi
+  if args.has "--stop"; then
+    _screensaver_prepare
     rm -f "$STATE/hold" "$STATE/show.pid"
     stop_feh
-    ;;
-  status) status ;;
-  -h | --help)
-    sed -n '/^# 用法:/,/^#$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0
-    ;;
-  *)
-    echo "用法: ${0##*/} [daemon|show|stop|status]" >&2; exit 1
-    ;;
-esac
+    return
+  fi
+  _screensaver_prepare
+  show
+}

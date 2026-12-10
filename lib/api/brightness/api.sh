@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # api/brightness/api.sh - 亮度：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
 
-import core/args config api/notify/api api/osd/api
+import core/args config api/notify
 
 BRIGHTNESS_VCP=10 # MCCS 亮度代码
 BRIGHTNESS_ICON="󰃠"
@@ -149,21 +149,30 @@ brightness_run() {
   fi
   # ddcutil 的当前值缓存在状态文件里，先写再异步下发（连按时取到的是最新值）
   [ "$backend" = ddcutil ] && _brightness_save_state "$new"
-  osd "$new" "$BRIGHTNESS_ICON  ${new}%"
+  notify_osd "$new" "$BRIGHTNESS_ICON  ${new}%"
   [ "$new" -ne "$cur" ] && brightness_step "$backend" "$sign" || true
 }
 
 brightness_cli() {
-  case "${1:-}" in
-    up | down) brightness_run "$1" ;;
+  args.init "亮度：up | down | get"
+  args.add_options "ARG" "动作" "up | down | get"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  case "${pos[0]:-}" in
+    up | down) brightness_run "${pos[0]}" ;;
     get)
       local backend
       _brightness_load_config
       backend="$(brightness_detect_backend)" || return 1
       printf '%s' "$(brightness_percent "$backend")"
       ;;
+    '')
+      args.show_help >&2
+      return 1
+      ;;
     *)
-      printf '用法: omakase brightness {up|down|get}\n' >&2
+      printf '未知动作：%s（up | down | get）\n' "${pos[0]}" >&2
       return 1
       ;;
   esac

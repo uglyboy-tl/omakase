@@ -3,7 +3,7 @@
 #
 # 只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args config api/notify/api
+import core/args config api/notify
 
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
 

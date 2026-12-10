@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # api/screenshot/api.sh - 截图：区域 / 全屏，保存到截图目录并复制到剪贴板
 
-import core/args config api/notify/api api/clipboard/api
+import core/args config api/notify api/clipboard/api
 
 screenshot_require_maim() {
   command -v maim > /dev/null 2>&1 && return 0
@@ -48,14 +48,18 @@ screenshot_run() { # <region|full> <save|copy>
 }
 
 screenshot_cli() {
-  case "${1:-region}" in
-    region | r | '') screenshot_run region save ;;
-    full | f) screenshot_run full save ;;
+  args.init "截图：region（默认）区域保存+复制 | full 全屏保存+复制 | copy 区域仅复制 | copy-full 全屏仅复制"
+  args.add_options "ARG" "模式" "region（默认）| full | copy | copy-full"
+  args.process "$@"
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  case "${pos[0]:-region}" in
+    region) screenshot_run region save ;;
+    full) screenshot_run full save ;;
     copy) screenshot_run region copy ;;
     copy-full) screenshot_run full copy ;;
     *)
-      printf '用法: omakase screenshot [region|full|copy|copy-full]\n' >&2
-      printf '  region（默认）区域截图并保存+复制 · full 全屏保存+复制\n  copy 区域截图仅复制 · copy-full 全屏仅复制\n' >&2
+      printf '未知模式：%s（region | full | copy | copy-full）\n' "${pos[0]}" >&2
       return 1
       ;;
   esac

@@ -6,7 +6,7 @@ After=omakase-session.service
 Type=simple
 # user manager 启动早于 X，先等 socket 出现（DISPLAY 由会话 import 进来）
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
-ExecStart=%h/.local/bin/omakase sys-screensaver
+ExecStart=%h/.local/bin/omakase power screensaver --daemon
 Restart=on-failure
 RestartSec=3
 # 前置条件不满足（缺 feh/xprintidle、图源为空）时脚本退 1：只失败一次，不反复重启

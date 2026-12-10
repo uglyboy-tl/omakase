@@ -1,12 +1,12 @@
 [Unit]
-Description=idle-screensaver 抑制服务（提供 org.freedesktop.ScreenSaver）
+Description=omakase 屏保抑制服务（提供 org.freedesktop.ScreenSaver）
 # 总线名被别的服务占用时脚本自行让位
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/omakase sys-screensaver-dbus
+ExecStart=%h/.local/bin/omakase power screensaver --dbus
 Restart=on-failure
 RestartSec=3
 # 不在此处等 X：抑制接口要尽早可用。只有 Lock 显式检查 DISPLAY 并记日志，

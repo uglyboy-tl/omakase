@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui-theme.sh - 主题命令：当前主题 / 列表 / 预览 / 套用（渲染引擎在 lib/render.sh）
 
-import core/args config api/notify/api render
+import core/args config api/notify render
 
 THEME_STATE_FILE="${THEME_STATE_FILE:-$(path.state_dir)/theme/current}"
 

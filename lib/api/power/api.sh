@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# api/power/api.sh - 电源动作：关机 / 重启 / 睡眠 / 休眠 / 注销 / 锁屏
+# api/power/api.sh - 电源动作：关机 / 重启 / 睡眠 / 休眠 / 注销 / 锁屏 / 屏保
+# 独立入口（`omakase power <动作>`）：动作就是子命令，自带帮助。
 # 不做确认 —— 确认属于界面（powermenu 会问）。
+
+# import.sh 自带重入保护：同进程里已加载就直接返回，子进程里重新装
+source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
+import core/args api/power/logout api/power/lock api/power/screensaver
 
 # 重启进固件设置：systemd 251+ 支持 --firmware-setup（需要 UEFI）；
 # legacy BIOS 或老 systemd 上退回到 reboot2bios（装了才用）
-power_reboot_bios() {
+_power_reboot_bios() {
   if systemctl reboot --firmware-setup 2> /dev/null; then
     return 0
   fi
@@ -13,49 +18,50 @@ power_reboot_bios() {
   return 1
 }
 
-power_logout() {
-  if [ -n "${XDG_SESSION_ID:-}" ] && loginctl terminate-session "$XDG_SESSION_ID" 2> /dev/null; then
-    return 0
-  fi
-  bspc quit 2> /dev/null ||
-    {
-      printf '无法注销：没有可用的 logind 会话或 bspc\n' >&2; return 1
-    }
-}
+# 单参数动作的统一入口：参数交给 args（不收位置参数、-h 与 --dry-run 由它处理），
+# 再按当前子命令执行
+_power_action() {
+  args.init
+  args.add_options "dry-run" "" "只打印要做什么，不动手"
+  args.process "$@"
 
-power_run() {
-  # OMAKASE_DRY_RUN=1 只打印：测试夹具误触发时不会把机器关掉
-  if [ "${OMAKASE_DRY_RUN:-0}" = 1 ]; then
-    printf '[dry-run] power %s\n' "$1" >&2
+  if [ "${OMAKASE_DRY_RUN:-0}" = 1 ] || args.has "--dry-run"; then
+    printf '[dry-run] power %s\n' "${_ARGS_CURRENT_SUBCOMMAND:-}" >&2
     return 0
   fi
-  case "$1" in
+
+  case "${_ARGS_CURRENT_SUBCOMMAND:-}" in
     shutdown) systemctl poweroff ;;
     reboot) systemctl reboot ;;
-    bios) power_reboot_bios ;;
+    bios) _power_reboot_bios ;;
     suspend) systemctl suspend ;;
     hibernate) systemctl hibernate ;;
     logout) power_logout ;;
-    lock) exec omakase ui-screensaver show ;;
-    *)
-      printf '未知动作: %s\n' "$1" >&2
-      return 1
-      ;;
+    lock) power_lock ;;
   esac
 }
 
-power_cli() {
-  case "${1:-}" in
-    shutdown | poweroff | off) power_run shutdown ;;
-    reboot | restart) power_run reboot ;;
-    bios | firmware) power_run bios ;;
-    suspend | sleep) power_run suspend ;;
-    hibernate) power_run hibernate ;;
-    logout) power_run logout ;;
-    lock) power_run lock ;;
-    *)
-      printf '用法: omakase power <shutdown|reboot|bios|suspend|hibernate|logout|lock>\n' >&2
-      return 1
-      ;;
-  esac
+_register() {
+  args.name "omakase power"
+  args.init "电源：关机 / 重启 / 进固件 / 睡眠 / 休眠 / 注销 / 锁屏 / 屏保"
+  args.add_subcommand shutdown "关机" _power_action
+  args.add_subcommand reboot "重启" _power_action
+  args.add_subcommand bios "重启进固件设置，UEFI + systemd ≥ 251" _power_action
+  args.add_subcommand suspend "睡眠" _power_action
+  args.add_subcommand hibernate "休眠" _power_action
+  args.add_subcommand logout "注销：logind 优先，退回 bspc quit" _power_action
+  args.add_subcommand lock "锁屏：没有锁屏后端时退回内置屏保遮屏" _power_action
+  args.add_subcommand screensaver "内置屏保：--start(默认) | --stop | --status | --daemon | --dbus" power_screensaver
 }
+
+main() {
+  _register
+  args.process "$@" # 命中子命令即 exit
+  args.show_help >&2
+  return 1
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
+fi
