@@ -59,7 +59,7 @@
 ```
 omakase config <键>...            读配置（一行一个、与参数同序）
 omakase notify [-e] <文本>        通知
-omakase osd <0-100> <文本>        指示条
+omakase notify --osd <0-100> <文本>  指示条
 omakase clipboard [-t <mime>] [文件]  写剪贴板
 omakase power <动作>              电源动作
 ```

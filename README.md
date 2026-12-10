@@ -1,7 +1,8 @@
 # omakase
 
 X11 桌面工具层：主题、壁纸、屏保、快捷键、字体、音量亮度、截图，都收在**一个命令**后面。
-选型是 bspwm + sxhkd + rofi + polybar + dunst + feh；风格参考 Omarchy，但它不是移植 —— 那是 Wayland 的。
+**不绑定窗口管理器**：默认 bspwm + polybar + rofi + dunst + feh，但这些都是可换的实现，
+层本身只管 X11。风格参考 Omarchy，但它不是移植 —— 那是 Wayland 的。
 
 三条硬约束：
 
@@ -27,10 +28,10 @@ omakase doctor                    # 逐项体检
 | 换主题、换壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-font` |
 | 快捷键一览（选中即执行） | `omakase ui-keys` |
 | 开关（免打扰、Polybar 悬浮） | `omakase ui-toggle` |
-| 立即锁屏 | `omakase ui-screensaver show` |
+| 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
 | 音量 / 亮度 / 截图 | `omakase volume up` · `brightness up` · `screenshot` |
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
-| 通知 / 指示条 / 剪贴板 | `omakase notify` · `osd` · `clipboard` |
+| 通知 / 指示条 / 剪贴板 | `omakase notify`（`--osd` 是指示条） · `clipboard` |
 | 体检 | `omakase doctor` |
 
 完整清单：`omakase --help`；每个命令的说明：`omakase <命令> --help`。
@@ -71,4 +72,4 @@ deps.txt     依赖清单（doctor 也读它）
 `vendor/dynamic-wallpaper` 是 git submodule，只当壁纸图源读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源与许可。
-预览图相关代码源自 kittytgp（Apache-2.0），全文见 `lib/py/LICENSE.kittytgp`。
+预览图相关代码源自 kittytgp（Apache-2.0），全文见 `lib/python/LICENSE.kittytgp`。

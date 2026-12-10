@@ -6,12 +6,12 @@
 （systemd 不读子目录，所以 unit 文件名必须唯一）。单元只跑 `omakase sys-*`，不拼路径逻辑。
 
 ```bash
-systemctl --user list-units 'omakase*' 'sxhkd*' 'idle-screensaver*'
-systemctl --user status sxhkd.service
+systemctl --user list-units 'omakase*'
+systemctl --user status omakase-sxhkd.service
 journalctl --user -u omakase-session.service -n 50
 ```
 
-组与文件的对应关系看目录即可：`services/{sys-session,sys-sxhkd,sys-screensaver,sys-wallpaper}/`。
+组与文件的对应关系看目录即可：`services/{session,screensaver,sxhkd,wallpaper}/`；屏保的实现在 `lib/api/power/`。
 
 ## 日志
 

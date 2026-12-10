@@ -24,7 +24,7 @@ omakase menu            设置菜单（主题 / 壁纸 / 字体 / 开关 / 快�
 omakase ui-theme        换主题；--list 看有哪些，--current 看当前
 omakase ui-wallpaper    换壁纸风格（每小时图由 timer 自动轮换）
 omakase ui-keys         快捷键一览，选中即执行
-omakase power lock      锁屏（= ui-screensaver show）；power {shutdown|reboot|bios|suspend|hibernate|logout}
+omakase power lock      锁屏；power {shutdown|reboot|bios|suspend|hibernate|logout|screensaver}
 omakase doctor          出问题先跑这个
 ```
 

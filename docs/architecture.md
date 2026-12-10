@@ -25,7 +25,7 @@ plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
 ## 命令
 
 命令名就是分组：`ui-*` 是人手敲的界面入口，`sys-*` 只由 unit 与安装器调，`plugin` 管插件，
-其余（`menu` `notify` `osd` `clipboard` `config` `screenshot` `volume` `brightness` `power`）
+其余（`menu` `notify` `clipboard` `config` `screenshot` `volume` `brightness` `power`）
 是人和插件都会用的东西。清单永远以 `omakase --help` 为准。
 
 约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）；
@@ -34,7 +34,7 @@ plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
 ## 能力层 `lib/api/`
 
 只放与后端无关的原语：**没有界面 + 人人要 + 会被别的部件复用**，三条都成立才是 api。
-后端回落就写在各自目录里（`notify` 落到终端、`osd` 三档、`volume` 三档、`brightness` 三档），
+后端回落就写在各自目录里（`notify` 落到终端、`notify --osd` 三档、`volume` 三档、`brightness` 三档），
 顺序与降级行为看代码比看文档可靠。缺依赖时的原则只有一条：能降级就降级，降不了就明确报错，
 不静默失败。
 
