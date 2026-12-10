@@ -1,117 +1,58 @@
-# 运维
+# 运行与排错
 
-## systemd user unit
+## 常驻与定时
 
-`services/` 下按功能分组，共 7 个 unit 文件，由 `./setup` 递归找出来、平铺软链到 `~/.config/systemd/user/`：
+单元在 `services/<分组>/`，`omakase-setup` 会把它们平铺装进 `~/.config/systemd/user/`
+（systemd 不读子目录，所以 unit 文件名必须唯一）。单元只跑 `omakase sys-*`，不拼路径逻辑。
 
-```
-services/
-├── session/     omakase-session.service  omakase-session-watch.service
-│                session（会话初始化：熄屏策略 + 开关 + 壁纸）
-├── sxhkd/       sxhkd.service
-├── wallpaper/   omakase-wallpaper.service  omakase-wallpaper.timer
-└── screensaver/ idle-screensaver.service  idle-screensaver-dbus.service
-                 idle-screensaver.sh  idle-screensaver-dbus.py
+```bash
+systemctl --user list-units 'omakase*' 'sxhkd*' 'idle-screensaver*'
+systemctl --user status sxhkd.service
+journalctl --user -u omakase-session.service -n 50
 ```
 
-规则：**一个常驻功能 = 一个目录**（unit 定义 + 它跑的脚本）。目录里的 `*.service` / `*.timer`
-是上面那张表的来源，其余文件（如 `idle-screensaver.sh`、`*.py`）是被 unit 调起的实现，不是 unit。
-unit 文件名保持平铺（systemd 不读子目录），`setup` 会在重名时报错而不是静默覆盖；
-卸载时仓库残缺只警告，并按 `$UNIT_DIR` 里指向本仓库的链接兜底清理。
-
-| 单元 | 类型 | 做什么 |
-|---|---|---|
-| `omakase-session.service` | oneshot | 登录时：熄屏策略 + 套用全部开关 + 恢复壁纸 |
-| `omakase-session-watch.service` | 常驻 | `bspc subscribe` 断开即视为会话重建，等 WM 回来后重跑 session |
-| `omakase-wallpaper.timer` | timer | 每小时 `:02` 触发下面的 service |
-| `omakase-wallpaper.service` | oneshot | `omakase wall --refresh`（没有 `[Install]`，只由 timer 触发） |
-| `idle-screensaver.service` | 常驻 | 空闲后轮播图片，有输入即结束 |
-| `idle-screensaver-dbus.service` | 常驻 | 提供 `org.freedesktop.ScreenSaver` 抑制接口 |
-| `sxhkd.service` | 常驻 | 快捷键守护进程：XDG 主配置 + `conf.d` 片段，会接管外部实例 |
-
-单元里的命令一律是 `%h/.local/bin/omakase <子命令>`，所以仓库放在哪都不影响。
-除 D-Bus 抑制服务和 timer 外，每个 service 启动前都会先等一下 X socket（最多 10 秒），因此要求 user manager 的环境里有
-`DISPLAY`；没有的话它们会空转，`doctor` 会报出来。
-
-`Restart=always` 只出现在 `sxhkd.service`（被外部实例杀掉也要夺回）；
-`session-watch` 是 `on-failure`（注销后正常退出就不该再拉起）；
-`idle-screensaver` 加了 `RestartPreventExitStatus=1`（缺依赖时只失败一次，不反复重启）。
-
-## 生成物与重渲染
-
-每次渲染成功都会把「版本 + 渲染声明 + 全部模板」的校验和写进 `$XDG_STATE_HOME/omakase/render.sig`。
-改了模板或升了版本之后，`doctor` 的「生成物」段会显示：
-
-```
-✗ 生成物来自旧模板/旧版本，跑一次 `omakase theme <当前主题>` 刷新
-```
-
-按提示重跑一次即可；`git pull` 之后也该看一眼这一段。
+组与文件的对应关系看目录即可：`services/{sys-session,sys-sxhkd,sys-screensaver,sys-wallpaper}/`。
 
 ## 日志
 
-本机的 systemd user journal 收不到 unit 的 stdout/stderr，所以每个常驻进程自己写日志
-（目录可用 `OMAKASE_LOG_DIR` 覆盖，默认 `$XDG_STATE_HOME/omakase/logs/`；
-单个文件超过 256K 会在下次写入前自动截到尾部 128K，不需要 logrotate）：
+常驻进程与一次性入口都写 `$XDG_STATE_HOME/omakase/logs/<名字>.log` —— systemd journal 收不到
+unit 里脚本自己的输出。每个文件超过 256KB 时只留最后 128KB。文件名与命令同名。
 
-| 文件（`$XDG_STATE_HOME/omakase/logs/`） | 内容 |
-|---|---|
-| `session.log` | 登录时会话初始化做了什么（xset、壁纸、开关） |
-| `session-watch.log` | 会话重建的检测与重新套用 |
-| `sxhkd.log` | 启动、接管外部实例、失败原因 |
-| `screensaver.log` | 屏保为什么没起来 |
-| `wallpaper.log` | 整点刷新的结果 |
-| `idle-screensaver-dbus.log` | 抑制服务的启动情况 |
-| `setting-*.log`、`settings.log`、`toggle.log` | GUI 脚本在非终端下的输出 |
+## 体检
 
-排查时先看对应日志，再看 `omakase doctor` 与 `systemctl --user status <unit>`。
+`omakase doctor` 从头到尾「发现即报」，按段读：
 
-## 怎么读 doctor
+- **路径 / 配置**：仓库根、`local.conf` 是否被读到
+- **依赖**：core 缺是 `✗`（核心不可用），feature / theme 缺是 `-`（少一块功能）
+- **会话**：`DISPLAY` 有没有进 systemd user 环境、各 unit 是否真在工作
+- **渲染声明 / 生成物接线**：产物是否已渲染、签名是否过期、软链是否到位
+- **插件**：状态、缺依赖、坏目录、alias 冲突、生成物是否与启用列表一致
 
-`omakase doctor` 从头到尾是「发现即报」，分节含义：
+有 `✗` 就返回 1。升级后报「生成物来自旧模板/旧版本」，跑一次 `omakase ui-theme <当前主题>`
+即可（`OMAKASE_DRY_RUN=1` 只写文件不重载）。
 
-| 段落 | 看什么 |
-|---|---|
-| 路径 | 目录存在且可写才是 ✓；主题未设置会写「未设置」而不是假装正常 |
-| 配置 | 生效值一览，`*` 表示被 `local.conf` 覆盖；未知 key、缺 `=` 的行会直接报 |
-| 依赖 - 核心 | 缺了等于核心功能不可用，必须装 |
-| 依赖 - 功能 | 缺了只是对应功能消失；`-` 开头是「未装」 |
-| 依赖 - 主题目标 | 装了才渲染，没装自动跳过 |
-| 音量后端 | `wpctl` / `pactl` / `amixer` 至少有一个 |
-| 会话 | user 环境有 `DISPLAY`、各 unit 是 active；非 active 会附上次结果与排查命令 |
-| 渲染声明 | `render.conf` 每行的模板是否存在、产物是否已生成 |
-| 生成物接线 | 生成的文件是否真被各自主配置引用（文件名在、但没被 include 的情况很多） |
-| 壁纸 | 当前风格、timer 状态、根窗口到底有没有背景 |
-| 屏保 | `feh` / `xprintidle`、图源目录里有没有图片 |
-| 主题 / 开关 | 可用主题清单；可见开关及其状态（缺依赖的开关不列出） |
-
-## 常见问题
-
-| 现象 | 先查 |
-|---|---|
-| 登录后没有桌面背景 | `logs/session.log`；`doctor` 的「壁纸」段；`omakase wall <风格>` 手动试一次 |
-| 菜单 / 快捷键一览打不开 | `doctor` 的「生成物接线」：`~/.config/rofi/colors.rasi` 与 `omakase-preview/settings/viewer.rasi` 是否已生成（先跑一次 `omakase theme`） |
-| 快捷键全失效 | `systemctl --user status sxhkd`；`logs/sxhkd.log`（可能被外部实例抢了，或被你的重载键杀掉） |
-| 换了主题但某应用没变 | `doctor` 的「渲染声明」：该应用的产物是否存在；以及它的主配置有没有 include 我们生成的文件 |
-| 主题切换后边框色回来又变回去 | 你的 `bspwmrc` 需要 `source ~/.config/bspwm/colors.sh`；`bspc wm -r` 会重跑 `bspwmrc`，没 source 就会打回原形 |
-| unit 起不来 / 空转 | `doctor` 的「会话」段；`journalctl --user -u <unit>`；确认 `DISPLAY` 已 import 进 user 环境 |
-| 屏保不出现 | `doctor` 的「屏保」段；`logs/screensaver.log`；确认空闲阈值与图源 |
-| 亮度键没反应 | `doctor` 的「依赖」与 `ddc_display`；外接屏需要 `i2c` 组权限（`sudo usermod -aG i2c $USER` 后重新登录） |
-| 音量键没反应 | `doctor` 的「音量后端」；确认 `wpctl` / `pactl` / `amixer` 至少有一个 |
-
-## 卸载
+## 升级与卸载
 
 ```bash
-./setup --uninstall
+cd ~/.local/share/omakase
+git pull && git submodule update --init
+./bin/omakase-setup        # 重链 bin、重装 unit、重渲染；幂等
 ```
 
-它会：禁用 unit（**不立刻停**，否则你当场失去所有快捷键）、删除指向本仓库的软链、
-按安装清单删除仍带 `generated by omakase` 标记的产物、把之前的 `<文件>.omakase.bak` 还原回原位。
+**动了目录结构或 unit 名的版本必须重跑安装器**：已安装的软链会指向旧路径，悬空的 unit
+软链会让 systemd 反复重启一个跑不起来的旧命令。升级完 `omakase doctor` 确认一遍。
 
-保留不动：`~/.config/omakase/`（你的本地配置）、`$XDG_STATE_HOME/omakase/` 里除安装清单外的状态。
-想彻底清干净，自行删除这两处。
+卸载用 `omakase-setup --uninstall`：删 unit、删链接、还原备份过的原文件、删除带本项目标记的
+生成物；`~/.config/omakase/local.conf` 保留。
 
-## 备份
+## 出问题时
 
-生成物在覆盖任何不是本项目的同名文件前，会自动留下 `<文件>.omakase.bak`（只留一次）。
-判断依据是文件前 3 行有没有 `generated by omakase` 标记。
+先 `omakase doctor`，再看对应日志。几个典型：
+
+- **键位全失效** → `systemctl --user status sxhkd`、`omakase ui-keys`、`ls ~/.config/sxhkd/conf.d/`
+  有没有悬空软链
+- **主题没生效** → 渲染是按应用门控的，那个应用装了没；再看 `logs/theme.log`
+- **音量/亮度没反应** → 手跑 `omakase volume up` / `omakase brightness get` 看报错；
+  外接屏调光需要 i2c 组权限
+- **登录后没壁纸** → 图源 submodule 初始化了没；`omakase ui-wallpaper --current`
+- **菜单/快捷键一览打不开** → doctor 的「生成物接线」：rofi 的 rasi 渲染了没
