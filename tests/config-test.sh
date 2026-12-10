@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/config-test.sh - 配置层：默认值、本地覆盖、路径展开、列表拆分、key 枚举
+# 配置层：默认值、本地覆盖、路径展开、列表拆分、key 枚举
 
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -20,12 +20,12 @@ T="$TEST_BASE/trailws"
 mkdir -p "$T/omakase/plugins/x"
 printf 'id=x\nname=X\nbin=impl\n' > "$T/omakase/plugins/x/plugin.conf"
 printf 'trail_key=7   \n' > "$T/omakase/plugins/x/defaults.conf"
-eq "默认值去掉行尾空白" "7" "$(OMAKASE_PLUGIN_USER_DIR="$T/omakase/plugins" bash -c 'source "$1/lib/core/import.sh"; import config; omakase_conf_default trail_key' _ "$OMAKASE_HOME" 2>/dev/null)"
+eq "默认值去掉行尾空白" "7" "$(OMAKASE_PLUGIN_USER_DIR="$T/omakase/plugins" bash -c 'source "$1/lib/core/import.sh"; import config; omakase_conf_default trail_key' _ "$OMAKASE_HOME" 2> /dev/null)"
 
 echo "本地覆盖"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
 # shellcheck disable=SC2088  # 这里就是要测字面量 ~/ 的展开
-cat > "$OMAKASE_CONF_LOCAL" <<'EOF'
+cat > "$OMAKASE_CONF_LOCAL" << 'EOF'
 # 只覆盖想改的项
 volume_step=8
 screenshot_dir=~/shots

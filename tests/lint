@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 静态检查基线：语法、shellcheck（warning 及以上）、python 编译。
-# 放在这里而不是 .shellcheckrc —— rc 的自动发现不可靠，显式参数才可复现。
+# 不用 .shellcheckrc——rc 的自动发现不可靠，显式参数才可复现。
 set -uo pipefail
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 1
@@ -14,14 +14,14 @@ shebang_scripts() {
   git ls-files --cached --others --exclude-standard 'plugins/**' 'services/**' |
     while IFS= read -r f; do
       [ -f "$f" ] || continue
-      head -n 1 "$f" 2>/dev/null | grep -qE '^#!.*(bash|/sh)$' && printf '%s\n' "$f"
+      head -n 1 "$f" 2> /dev/null | grep -qE '^#!.*(bash|/sh)$' && printf '%s\n' "$f"
     done
 }
 
 mapfile -t scripts < <(
   {
     git ls-files --cached --others --exclude-standard \
-      '*.sh' 'setup' 'bin/*' 'settings/*' 'tests/*' 'themes/capture.sh'
+      '*.sh' 'bin/*' 'menu/*' 'tests/*' 'themes/capture.sh'
     shebang_scripts
   } | grep -v '\.py$' | sort -u |
     # 已从索引删除但还没提交的文件仍在 ls-files 里，跳过实际不存在的
@@ -32,7 +32,10 @@ mapfile -t pys < <(git ls-files --cached --others --exclude-standard '*.py' |
   while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done | sort -u)
 
 for f in "${scripts[@]}"; do
-  bash -n "$f" || { printf '语法错误: %s\n' "$f" >&2; fail=1; }
+  bash -n "$f" || {
+    printf '语法错误: %s\n' "$f" >&2
+    fail=1
+  }
 done
 
 if [ "${#scripts[@]}" -eq 0 ]; then
@@ -40,7 +43,7 @@ if [ "${#scripts[@]}" -eq 0 ]; then
   exit 1
 fi
 
-if command -v shellcheck >/dev/null 2>&1; then
+if command -v shellcheck > /dev/null 2>&1; then
   # info 级里这两条是有意为之：SC2016（配置模板里的字面 $HOME）、SC2012（用 ls 读目录）
   shellcheck -S warning -e SC2012,SC2016 "${scripts[@]}" || fail=1
 else

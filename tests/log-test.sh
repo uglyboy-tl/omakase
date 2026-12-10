@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# log-test.sh - 日志：写盘格式、按大小轮转、非交互输出的重定向
+# 日志：写盘格式、按大小轮转、非交互输出的重定向
 
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -31,11 +31,17 @@ has "首行是完整行（被切开的那截已丢弃）" "$(head -1 "$big")" "2
 check "不留临时文件" test ! -e "$big.trim"
 
 echo "非交互输出"
-( log.redirect pipelog; echo "管道里的输出" ) | cat >/dev/null
-has "管道时改写到日志" "$(cat "$(log.path pipelog)" 2>/dev/null)" "管道里的输出"
+(
+  log.redirect pipelog
+  echo "管道里的输出"
+) | cat > /dev/null
+has "管道时改写到日志" "$(cat "$(log.path pipelog)" 2> /dev/null)" "管道里的输出"
 
 out="$TEST_BASE/caller.txt"
-( log.redirect keeplog; echo "给调用方" ) > "$out"
+(
+  log.redirect keeplog
+  echo "给调用方"
+) > "$out"
 eq "调用方显式 > file 时不抢" "给调用方" "$(cat "$out")"
 check "此时不写日志文件" test ! -e "$(log.path keeplog)"
 

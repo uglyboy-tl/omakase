@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# tests/lib.sh - 用例共用的断言与隔离环境
 
 : "${OMAKASE_HOME:=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 export OMAKASE_HOME
 
 # 测试不读 stdin：被测命令里只要有一个读 stdin 的（stub、外部工具），
 # 就会连调用方的终端一起卡住。宁可测试拿不到输入，也不阻塞别人。
-exec 0</dev/null
+exec 0< /dev/null
 
 # 导入机制：函数必须存在于「子 bash」里。Debian 上 ImageMagick 的截图工具也叫 import，
 # 一旦某个子进程里 import 未定义，`import core/path` 会去执行那个截图工具（抓指针、等点击）。
@@ -16,30 +15,33 @@ export -f import
 _fail=0
 
 ok() { printf '  ok   %s\n' "$*"; }
-bad() { printf '  FAIL %s\n' "$*" >&2; _fail=$((_fail + 1)); }
+bad() {
+  printf '  FAIL %s\n' "$*" >&2
+  _fail=$((_fail + 1))
+}
 
-eq() { # <描述> <期望> <实际>
+eq() {
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 [$2]，实际 [$3]）"; fi
 }
 
-has() { # <描述> <文本> <子串>
+has() {
   case "$2" in
     *"$3"*) ok "$1" ;;
     *) bad "$1（未找到 [$3]）" ;;
   esac
 }
 
-lacks() { # <描述> <文本> <子串>
+lacks() {
   case "$2" in
     *"$3"*) bad "$1（不应出现 [$3]）" ;;
     *) ok "$1" ;;
   esac
 }
 
-check() { # <描述> <命令...>
+check() {
   local desc="$1"
   shift
-  if "$@" >/dev/null 2>&1; then ok "$desc"; else bad "$desc"; fi
+  if "$@" > /dev/null 2>&1; then ok "$desc"; else bad "$desc"; fi
 }
 
 finish() {

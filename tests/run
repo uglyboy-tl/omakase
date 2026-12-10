@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# tests/run - 跑 tests/*-test.sh；全绿退出 0
-#
 # 用例都是纯 assert，不引框架。每个用例自己把 XDG 目录指到临时目录，不碰真实配置。
 
 set -uo pipefail

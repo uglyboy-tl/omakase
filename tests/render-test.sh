@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/render-test.sh - 渲染器：产物完整性、生成标记、覆盖备份、事务性
+# 渲染器：产物完整性、生成标记、覆盖备份、事务性
 
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -13,6 +13,7 @@ cp -r "$OMAKASE_HOME/themes" "$OMAKASE_THEMES_DIR"
 cp "$OMAKASE_HOME/themes/render.conf" "$RENDER_CONF_FILE"
 source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/render.sh"
+source "$OMAKASE_HOME/lib/ui-theme.sh"
 
 echo "渲染一套主题"
 if render_theme nord; then ok "render_theme nord"; else bad "render_theme nord"; fi
@@ -35,16 +36,16 @@ check "gtk4 落盘（always 目标）" test -f "$XDG_CONFIG_HOME/gtk-4.0/gtk.css
 echo "覆盖保护"
 foreign="$XDG_CONFIG_HOME/gtk-3.0/gtk.css"
 printf '/* 用户自己的 gtk */\n' > "$foreign"
-render_theme nord >/dev/null 2>&1
+render_theme nord > /dev/null 2>&1
 check "外来文件被备份" test -f "$foreign.omakase.bak"
 eq "备份内容是原文" "/* 用户自己的 gtk */" "$(head -n1 "$foreign.omakase.bak")"
-render_theme dracula >/dev/null 2>&1
+render_theme dracula > /dev/null 2>&1
 eq "备份只留一次" "/* 用户自己的 gtk */" "$(head -n1 "$foreign.omakase.bak")"
 
 echo "事务性"
 printf 'x = {{ no_such_var }}\n' > "$TEMPLATES_DIR/zz-test-broken.tpl"
 printf 'zz|zz-test-broken.tpl|zz/out.conf||always\n' >> "$RENDER_CONF_FILE"
-if render_theme nord >/dev/null 2>&1; then
+if render_theme nord > /dev/null 2>&1; then
   bad "模板出错时应返回非 0"
 else
   ok "模板出错时返回非 0"

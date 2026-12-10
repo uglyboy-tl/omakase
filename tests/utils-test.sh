@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# tests/utils-test.sh - python 小工具：sxhkd 花括号展开、TSV 宽度对齐
+# python 小工具：sxhkd 花括号展开、TSV 宽度对齐
 
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 isolate
-SXHKD_PY="$OMAKASE_HOME/lib/py/sxhkd-shortcuts.py"
+SXHKD_PY="$OMAKASE_HOME/lib/py/sxhkd_shortcuts.py"
 ALIGN_PY="$OMAKASE_HOME/lib/py/column_align.py"
 
 fixture="$TEST_BASE/sxhkdrc"
-cat > "$fixture" <<'EOF'
+cat > "$fixture" << 'EOF'
 # 注释不算键位
 super + Return
 	alacritty
@@ -31,7 +31,7 @@ lacks "注释被跳过" "$out" "# 注释"
 echo "花括号组数不等时不崩（键组多于命令组 / 反之）"
 lopsided="$TEST_BASE/lopsided.sxhkd"
 mkdir -p "$(dirname "$lopsided")"
-cat > "$lopsided" <<'EOF'
+cat > "$lopsided" << 'EOF'
 super + {1,2,3}
 	foo {a,b}
 
@@ -52,6 +52,6 @@ has "第一行保留尾部列" "$(printf '%s\n' "$aligned" | head -n1)" "x"
 has "第二行保留尾部列" "$(printf '%s\n' "$aligned" | tail -n1)" "y"
 
 echo "空输入不报错"
-if printf '' | python3 "$ALIGN_PY" >/dev/null 2>&1; then ok "空输入退出 0"; else bad "空输入退出 0"; fi
+if printf '' | python3 "$ALIGN_PY" > /dev/null 2>&1; then ok "空输入退出 0"; else bad "空输入退出 0"; fi
 
 finish
