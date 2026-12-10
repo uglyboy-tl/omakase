@@ -1,11 +1,10 @@
 [Unit]
-Description=omakase sxhkd（快捷键守护进程：XDG 主配置 + conf.d 片段）
+Description=omakase sys-sxhkd（快捷键守护进程：XDG 主配置 + conf.d 片段）
 # 外部启动的 sxhkd（bspwmrc、别人的重载键）会被本 unit 接管，接管后它是唯一持有者。
 # 限流关掉（StartLimitIntervalSec=0）：主动 reload 也计入启动次数，
 # 之前几次正常 restart 就被判成崩溃循环、直接卡在 failed——键位全失，比转圈严重得多。
 # 真崩了就让它重启，日志在 $XDG_STATE_HOME/omakase/logs/sxhkd.log。
 StartLimitIntervalSec=0
-# 由本 unit 管生命周期：崩了自动拉起，重载键位 = `systemctl --user restart sxhkd`。
 
 [Service]
 Type=simple
@@ -15,7 +14,7 @@ KillMode=process
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
 # 清掉上一个实例并等它真的退出：sxhkd 抢不到键会直接退，快速 restart 时这就是失败循环的根源
 ExecStartPre=-/bin/sh -c 'pkill -x sxhkd 2>/dev/null; for i in $(seq 1 30); do pgrep -x sxhkd >/dev/null || exit 0; sleep 0.1; done; exit 0'
-ExecStart=%h/.local/bin/omakase sxhkd
+ExecStart=%h/.local/bin/omakase sys-sxhkd
 # 用 always：sxhkd 被信号打掉时 on-failure 不会拉起
 Restart=always
 RestartSec=1

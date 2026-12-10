@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# idle-screensaver-dbus.py - 提供 org.freedesktop.ScreenSaver 抑制接口，写心跳文件
-# $XDG_RUNTIME_DIR/idle-screensaver/dbus-inhibit 供 idle-screensaver.sh 读取。
+# sys-screensaver-dbus.py - 提供 org.freedesktop.ScreenSaver 抑制接口，心跳写 $XDG_RUNTIME_DIR/idle-screensaver/dbus-inhibit 供 idle-screensaver.sh 读取。
 import os
 import subprocess
 import sys
@@ -54,8 +53,7 @@ def write_heartbeat(st):
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         lines = "".join(
-            f"{c}\t{app}\t{reason}\n"
-            for c, (app, reason, _) in sorted(st.inhibitors.items())
+            f"{c}\t{app}\t{reason}\n" for c, (app, reason, _) in sorted(st.inhibitors.items())
         )
         tmp = HEARTBEAT.with_name(HEARTBEAT.name + ".tmp")
         tmp.write_text(lines)
@@ -78,8 +76,7 @@ class ScreenSaver(dbus.service.Object):
         super().__init__(bus_name, path)
         self.state = state
 
-    @dbus.service.method(IFACE, in_signature="ss", out_signature="u",
-                         sender_keyword="sender")
+    @dbus.service.method(IFACE, in_signature="ss", out_signature="u", sender_keyword="sender")
     def Inhibit(self, app, reason, sender=None):
         st = self.state
         cookie = st.next_cookie
@@ -114,10 +111,11 @@ class ScreenSaver(dbus.service.Object):
         # 走唯一入口，不拼内部路径：屏保实现搬目录时这里不用改
         cmd = [str(Path(home) / "bin" / "omakase"), "screensaver", "show"]
         try:
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+            subprocess.Popen(
+                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+            )
         except (OSError, subprocess.SubprocessError):
-            _log("Lock()：无法拉起屏保（omakase screensaver show）")
+            _log("Lock()：无法拉起屏保（omakase ui-screensaver show）")
 
     @dbus.service.method(IFACE, in_signature="", out_signature="")
     def SimulateUserActivity(self):
@@ -128,8 +126,12 @@ class ScreenSaver(dbus.service.Object):
             return
         st.last_reset = now
         try:
-            subprocess.run(["xset", "s", "reset"], timeout=2,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(
+                ["xset", "s", "reset"],
+                timeout=2,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         except (OSError, subprocess.SubprocessError):
             pass
 
@@ -161,15 +163,18 @@ def main():
     try:
         name = dbus.service.BusName(IFACE, bus=bus, do_not_queue=True)
     except dbus.exceptions.DBusException:
-        _log("总线名已被占用，让位退出")  # 已有服务提供同名接口
+        _log("总线名已被占用，让位退出")
         return 0
     st = State()
     obj = ScreenSaver(name, PATHS[0], st)
     for path in PATHS[1:]:
         ScreenSaver(name, path, st)
-    bus.add_signal_receiver(obj.drop_sender, signal_name="NameOwnerChanged",
-                            dbus_interface="org.freedesktop.DBus",
-                            path="/org/freedesktop/DBus")
+    bus.add_signal_receiver(
+        obj.drop_sender,
+        signal_name="NameOwnerChanged",
+        dbus_interface="org.freedesktop.DBus",
+        path="/org/freedesktop/DBus",
+    )
     GLib.timeout_add(HEARTBEAT_MS, tick, st)
     try:
         GLib.MainLoop().run()

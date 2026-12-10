@@ -4,7 +4,7 @@
 # 音乐/新闻等）留在你自己的 ~/.config/sxhkd/sxhkdrc。
 #
 # 加载方式：把本文件放进 `~/.config/sxhkd/conf.d/`，`sxhkd.service`
-# （= `omakase sxhkd`）会把主配置与 conf.d 下所有片段一起加载。
+# （= `omakase sys-sxhkd`）会把主配置与 conf.d 下所有片段一起加载。
 #
 # 前提：`omakase` 在 PATH 里（安装时链到 ~/.local/bin）。
 
@@ -15,13 +15,33 @@ super + Escape
 	systemctl --user restart sxhkd.service
 
 # === 设置与菜单 ===
+# 键位统一从 `omakase` 进；菜单实现是 menu/menu，由 omakase menu 调起
 super + semicolon
 	omakase menu --gui
 
 super + k
-	omakase keys --gui
+	omakase menu keys --gui
 
-# 其余桌面操作（蓝牙 / 截图 / 音量 / 亮度 / 状态栏三模块）由插件提供，
-# 见 plugins/<id>/bindings.sxhkd；插件键位由 setup 链到 conf.d。
+# === 音量 / 亮度 / 截图（系统能力，不走插件） ===
+XF86Audio{RaiseVolume,LowerVolume,Mute}
+	omakase volume {up,down,mute}
+
+XF86MonBrightness{Up,Down}
+	omakase brightness {up,down}
+
+Print
+	omakase screenshot
+
+shift + Print
+	omakase screenshot full
+
+ctrl + Print
+	omakase screenshot copy
+
+ctrl + shift + Print
+	omakase screenshot copy-full
+
+# 其余桌面操作（蓝牙 / 状态栏三模块）由插件提供，
+# 见 plugins/<id>/bindings.sxhkd；插件键位由 omakase-setup 链到 conf.d。
 
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=omakase 壁纸每小时轮换（替代原来的 crontab @hourly）
+Description=omakase 壁纸每小时轮换
 
 [Timer]
 # 整点触发，与 dwall 的「按小时取图」对齐（+2min 错开登录瞬间的 session unit）

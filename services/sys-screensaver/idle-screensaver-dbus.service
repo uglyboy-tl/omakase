@@ -6,7 +6,7 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/omakase screensaver-dbus
+ExecStart=%h/.local/bin/omakase sys-screensaver-dbus
 Restart=on-failure
 RestartSec=3
 # 不在此处等 X：抑制接口要尽早可用。只有 Lock 显式检查 DISPLAY 并记日志，

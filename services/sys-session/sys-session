@@ -4,12 +4,11 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/../../lib/core/import.sh"
-import log toggles
+import log ui-toggle
 
-# 配置只读一次，两个键
-mapfile -t _cfg < <(omakase conf x_screensaver dpms_off_minutes)
+mapfile -t _cfg < <(omakase config x_screensaver dpms_off_minutes)
 if [ "${#_cfg[@]}" -ne 2 ]; then
-  log.write session "读不到配置：omakase conf 没返回 2 行（omakase 在 PATH 里吗？）"
+  log.write session "读不到配置：omakase config 没返回 2 行（omakase 在 PATH 里吗？）"
   exit 1
 fi
 
@@ -17,7 +16,7 @@ log.write session "start DISPLAY=${DISPLAY:-} XDG_SESSION_TYPE=${XDG_SESSION_TYP
 
 # X 自带屏保与 DPMS 属于用户的 X 资源：由配置决定要不要碰，并在日志里留痕
 if [ "${_cfg[0]}" != leave ]; then
-  if xset s off 2>/dev/null; then
+  if xset s off 2> /dev/null; then
     log.write session "已关闭 X 自带屏保（x_screensaver=off）"
   else
     log.write session "xset s off 失败"
@@ -25,8 +24,8 @@ if [ "${_cfg[0]}" != leave ]; then
 fi
 
 dpms_minutes="${_cfg[1]}"
-if [ "$dpms_minutes" -gt 0 ] 2>/dev/null; then
-  if xset dpms 0 0 $((dpms_minutes * 60)) 2>/dev/null; then
+if [ "$dpms_minutes" -gt 0 ] 2> /dev/null; then
+  if xset dpms 0 0 $((dpms_minutes * 60)) 2> /dev/null; then
     log.write session "DPMS 熄屏设为 ${dpms_minutes} 分钟"
   else
     log.write session "xset dpms 失败"
@@ -35,11 +34,11 @@ else
   log.write session "dpms_off_minutes=0，不改 DPMS"
 fi
 
-toggles_apply_all settle
+toggle_apply_all settle
 
 # 壁纸：走命令行，不读状态文件。0=重设成功，2=还没选过风格，其余=失败
 wall_rc=0
-omakase wall --refresh 2>&1 || wall_rc=$?
+omakase sys-wall-refresh 2>&1 || wall_rc=$?
 case "$wall_rc" in
   0) log.write session "壁纸：已按时段重设" ;;
   2) log.write session "壁纸：还没选过风格，跳过" ;;
