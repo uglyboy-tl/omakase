@@ -3,7 +3,7 @@
 
 import core/args sys-sxhkd plugin/scan plugin/state
 
-SXHKD_CMD="$OMAKASE_HOME/lib/py/sxhkd_shortcuts.py"
+SXHKD_CMD="$OMAKASE_HOME/lib/python/sxhkd_shortcuts.py"
 
 # 框架自己的键位说明；插件的键位不写在这里（标签用插件自己的 name）
 declare -gA KEYS_LABEL=(
