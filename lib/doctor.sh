@@ -238,6 +238,27 @@ doctor_wallpaper() {
     printf '  %s 没有记录风格（跑一次 `omakase ui-wallpaper`）\n' "$no"
   fi
 
+  local wcmd preset
+  wcmd="$(omakase_conf wallpaper_command)"
+  case "$wcmd" in
+    @*)
+      preset="${wcmd#@}"
+      if [ -n "${WALLPAPER_PRESETS["$preset"]:-}" ]; then
+        printf '  %s 后端预设：@%s\n' "$ok" "$preset"
+      else
+        printf '  %s 后端预设 @%s 不存在（可选：%s）\n' "$no" "$preset" "${!WALLPAPER_PRESETS[*]}"
+      fi
+      ;;
+    *)
+      preset="${wcmd%% *}"
+      if [ -x "$preset" ] || command -v "$preset" > /dev/null 2>&1; then
+        printf '  %s 后端命令：%s\n' "$ok" "$preset"
+      else
+        printf '  %s 后端命令不存在：%s（旧版这里填的是 dwall 路径，现在写 @预设 或完整命令）\n' "$no" "$preset"
+      fi
+      ;;
+  esac
+
   if command -v crontab > /dev/null 2>&1; then
     local n
     n="$(crontab -l 2> /dev/null | grep -cF -- 'omakase' || true)"
