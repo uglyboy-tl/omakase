@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# menu - 设置菜单第一页：列出内置页与插件页，选中就转到 menu/menu-<页>.sh
+
+set -euo pipefail
+
+# 帮助要在 ui_boot 之前：GUI 模式下 log.redirect 会把 stdout/stderr 收进日志
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help)
+      printf '用法: omakase menu [页] [--gui|--tui]\n页: theme / wallpaper / font / toggles / keys / about / plugins\n' >&2
+      exit 0
+      ;;
+  esac
+done
+
+source "${BASH_SOURCE[0]%/*}/ui.sh"
+ui_boot "$@"
+
+declare -A MENU_TARGET=(
+  [主题]=menu-theme.sh
+  [壁纸]=menu-wallpaper.sh
+  [字体]=menu-font.sh
+  [开关]=menu-toggles.sh
+  [快捷键]=menu-keys.sh
+  [关于]=menu-about.sh
+  [插件]=menu-plugins.sh
+)
+
+# 命令行跳页用 ASCII 页名，菜单项用中文标签
+declare -A MENU_PAGE=(
+  [theme]=主题
+  [wallpaper]=壁纸
+  [font]=字体
+  [toggles]=开关
+  [keys]=快捷键
+  [about]=关于
+  [plugins]=插件
+)
+
+MENU_HAS_PLUGINS=0
+[ -z "$(omakase plugin menu)" ] || MENU_HAS_PLUGINS=1
+
+menu_items() {
+  printf '%s\n' 主题 壁纸 字体 开关
+  # 插件项排在快捷键上面：功能类聚在一起，关于放最后
+  [ "$MENU_HAS_PLUGINS" = 0 ] || printf '%s\n' 插件
+  printf '%s\n' 快捷键 关于
+}
+
+run_page() {
+  local page="${MENU_TARGET[$1]:-}"
+  [ -n "$page" ] || return 0
+  "$OMAKASE_HOME/menu/$page"
+}
+
+handle_item() {
+  run_page "$1"
+}
+
+PAGE=""
+for arg in "$@"; do
+  case "$arg" in
+    --gui | --tui) ;;
+    *) PAGE="$arg" ;;
+  esac
+done
+
+if [ -n "$PAGE" ]; then
+  label="${MENU_PAGE[$PAGE]:-}"
+  [ -n "$label" ] || {
+    printf 'omakase menu: 未知页 %s（可选：theme / wallpaper / font / toggles / keys / about / plugins）\n' "$PAGE" >&2
+    exit 1
+  }
+  [ "$label" != 插件 ] || [ "$MENU_HAS_PLUGINS" = 1 ] || {
+    printf 'omakase menu: 没有插件声明 menu_label，插件页是空的\n' >&2
+    exit 1
+  }
+  run_page "$label"
+  exit $?
+fi
+
+menu_loop "设置" menu_items handle_item --root

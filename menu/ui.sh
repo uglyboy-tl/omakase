@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# selectors.sh - 通用选择器：fzf(tui) / rofi(gui) 两种界面，供其他脚本复用。
+# ui.sh - 菜单层底座：开界面（ui_boot）+ 选一项（select_ui）+ 菜单循环（menu_loop）
 
-import core/path
+set -euo pipefail
 
-IMG_PREVIEW="$OMAKASE_HOME/lib/py/img-preview.py"
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
+import core/path log
+
+IMG_PREVIEW="$OMAKASE_HOME/lib/py/image_preview.py"
 # rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
@@ -13,7 +16,6 @@ ROFI_SETTINGS_THEME="$ROFI_THEME_DIR/omakase-settings.rasi"
 # 写死 tui 会让从 sxhkd 启动的命令（stdin 是 /dev/null）落到 fzf 上并立即退出，界面根本不出来。
 : "${SELECTOR_UI:=auto}"
 
-# 检测终端是否支持 kitty 图形协议（ghostty/kitty/wezterm；tmux 下查外层客户端）
 kitty_graphics_supported() {
   [ -n "${GHOSTTY_RESOURCES_DIR:-}" ] || [ -n "${KITTY_WINDOW_ID:-}" ] && return 0
   case "${TERM:-}" in
@@ -22,56 +24,70 @@ kitty_graphics_supported() {
   case "${TERM_PROGRAM:-}" in
     ghostty | WezTerm | wezterm) return 0 ;;
   esac
-  if [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
-    case "$(tmux display-message -p '#{client_termname}' 2>/dev/null)" in
+  if [ -n "${TMUX:-}" ] && command -v tmux > /dev/null 2>&1; then
+    case "$(tmux display-message -p '#{client_termname}' 2> /dev/null)" in
       *kitty* | *ghostty* | *wezterm*) return 0 ;;
     esac
   fi
   return 1
 }
 
-# 两个选择器共有的选项解析（fzf 另用 -h/-H/-W，rofi 收到不用而已）。结果写进 SELECTOR_* 全局变量。
 _selector_parse_args() {
   SELECTOR_PROMPT="选择" SELECTOR_HEADER="" SELECTOR_DATA="" SELECTOR_SELECTED=""
   SELECTOR_HEIGHT="40%" SELECTOR_IMAGE_CMD="" SELECTOR_PREVIEW_WINDOW="right:60%"
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -p | --prompt) SELECTOR_PROMPT="$2"; shift 2 ;;
-      -h | --header) SELECTOR_HEADER="$2"; shift 2 ;;
-      -d | --data) SELECTOR_DATA="$2"; shift 2 ;;
-      -s | --selected) SELECTOR_SELECTED="$2"; shift 2 ;;
-      -H | --height) SELECTOR_HEIGHT="$2"; shift 2 ;;
-      -i | --image-cmd) SELECTOR_IMAGE_CMD="$2"; shift 2 ;;
-      -W | --preview-window) SELECTOR_PREVIEW_WINDOW="$2"; shift 2 ;;
+      -p | --prompt)
+        SELECTOR_PROMPT="${2:-}"; shift 2
+        ;;
+      -h | --header)
+        SELECTOR_HEADER="${2:-}"; shift 2
+        ;;
+      -d | --data)
+        SELECTOR_DATA="${2:-}"; shift 2
+        ;;
+      -s | --selected)
+        SELECTOR_SELECTED="${2:-}"; shift 2
+        ;;
+      -H | --height)
+        SELECTOR_HEIGHT="${2:-}"; shift 2
+        ;;
+      -i | --image-cmd)
+        SELECTOR_IMAGE_CMD="${2:-}"; shift 2
+        ;;
+      -W | --preview-window)
+        SELECTOR_PREVIEW_WINDOW="${2:-}"; shift 2
+        ;;
       *) shift ;;
     esac
   done
 }
 
-# 在换行分隔的列表里定位内容所在行号（0 基，找不到为 -1），结果写进变量 $1。
 # $1 是 nameref，内部变量都以 `__` 开头，避免与调用方的变量名冲突。
 _list_index_of() { # <输出变量> <列表> <内容>
   local -n __idx_out="$1"
   local __list="$2" __want="$3" __line __n=0
   __idx_out=-1
   while IFS= read -r __line; do
-    if [ "$__line" = "$__want" ]; then __idx_out="$__n"; return 0; fi
+    if [ "$__line" = "$__want" ]; then
+      __idx_out="$__n"; return 0
+    fi
     __n=$((__n + 1))
   done <<< "$__list"
 }
 
-# _list_index_of 的逆操作：取第 <索引> 行（0 基，越界为空）。
 _list_line_at() { # <输出变量> <列表> <索引>
   local -n __line_out="$1"
   local __list="$2" __want="$3" __line __n=0
   __line_out=""
   while IFS= read -r __line; do
-    if [ "$__n" -eq "$__want" ]; then __line_out="$__line"; return 0; fi
+    if [ "$__n" -eq "$__want" ]; then
+      __line_out="$__line"; return 0
+    fi
     __n=$((__n + 1))
   done <<< "$__list"
 }
 
-# fzf 选择器：用户选择的内容走 stdout；0=成功, 1=取消
 fzf_selector() {
   _selector_parse_args "$@"
   local prompt="$SELECTOR_PROMPT" header="$SELECTOR_HEADER" data="$SELECTOR_DATA"
@@ -90,7 +106,6 @@ fzf_selector() {
   )
 
   if [[ -n "$image_cmd" && -x "$IMG_PREVIEW" ]] && kitty_graphics_supported; then
-    # {} 由 fzf 替换
     fzf_args+=(--preview "${IMG_PREVIEW} \"\$($image_cmd)\"" --preview-window "$preview_window")
   else
     fzf_args+=(--no-preview)
@@ -103,16 +118,15 @@ fzf_selector() {
   [[ $selected_row -gt 0 ]] && fzf_args+=(--bind "load:pos:$((selected_row + 1))")
 
   local result
-  result=$(echo "$data" | fzf "${fzf_args[@]}" 2>/dev/null) || return 1
+  result=$(echo "$data" | fzf "${fzf_args[@]}" 2> /dev/null) || return 1
   echo "$result"
 }
 
-# rofi 图标并行解析的 worker（经 export -f 供 xargs 的子 bash 调用）。
 _rofi_icon_worker() {
   local i="$1" line quoted_line icon
   line="$(cat "${ROFI_TMPDIR}/in.${i}")"
   quoted_line="$(printf %q "$line")"
-  icon="$(eval "${ROFI_IMAGE_CMD//\{\}/$quoted_line}" 2>/dev/null || true)"
+  icon="$(eval "${ROFI_IMAGE_CMD//\{\}/$quoted_line}" 2> /dev/null || true)"
   if [ -n "$icon" ] && [ -f "$icon" ]; then
     printf '%s\0icon\x1f%s' "$line" "$icon" > "${ROFI_TMPDIR}/out.${i}"
   else
@@ -126,14 +140,14 @@ export -f _rofi_icon_worker
 rofi_busy_guard() {
   local pidfile="${XDG_RUNTIME_DIR:-/tmp}/rofi.pid" pid comm
   [ -f "$pidfile" ] || return 1
-  pid="$(cat "$pidfile" 2>/dev/null)" || return 1
+  pid="$(cat "$pidfile" 2> /dev/null)" || return 1
   case "$pid" in '' | *[!0-9]*) return 1 ;; esac
   [ -d "/proc/$pid" ] || return 1 # 陈旧 pidfile 交给 rofi 自己清
-  comm="$(cat "/proc/$pid/comm" 2>/dev/null)" || return 1
+  comm="$(cat "/proc/$pid/comm" 2> /dev/null)" || return 1
   [ "$comm" = rofi ] || return 1
   printf 'omakase: 另一个 rofi 还开着（pid %s），先关掉它再试\n' "$pid" >&2
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    omakase notify -e "另一个 rofi 还开着（pid $pid），先关掉它再试" 2>/dev/null
+    omakase notify -e "另一个 rofi 还开着（pid $pid），先关掉它再试" 2> /dev/null
   fi
   return 0
 }
@@ -183,9 +197,11 @@ rofi_selector() {
           printf '\n'
         done
       } | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" \
-            -kb-move-char-back "$kb_move_back" -kb-move-char-forward "$kb_move_forward" \
-            -kb-accept-entry "$accept_keys" -kb-cancel "$cancel_keys"
-    ) || { rm -rf "$tmpdir"; return 1; }
+        -kb-move-char-back "$kb_move_back" -kb-move-char-forward "$kb_move_forward" \
+        -kb-accept-entry "$accept_keys" -kb-cancel "$cancel_keys"
+    ) || {
+      rm -rf "$tmpdir"; return 1
+    }
     rm -rf "$tmpdir"
   else
     local -a theme_arg=()
@@ -197,22 +213,20 @@ rofi_selector() {
   echo "$result"
 }
 
-# 当前可用的界面：gui(rofi) 优先（本项目面向桌面会话），无图形会话时才用 tui(fzf)。
 selector_available_ui() {
   if selector_gui_supported; then
     printf 'gui'
-  elif command -v fzf >/dev/null 2>&1; then
+  elif command -v fzf > /dev/null 2>&1; then
     printf 'tui'
   else
     return 1
   fi
 }
 
-# 统一选择器：rofi 是 core，fzf 只是「无 GUI 或偏好 TUI」时的替代。
 select_ui() {
   local ui="${SELECTOR_UI:-auto}"
 
-  if [ "$ui" = "tui" ] && ! command -v fzf >/dev/null 2>&1; then
+  if [ "$ui" = "tui" ] && ! command -v fzf > /dev/null 2>&1; then
     ui=auto
   fi
 
@@ -223,7 +237,7 @@ select_ui() {
     gui | auto)
       if selector_gui_supported; then
         rofi_selector "$@"
-      elif command -v fzf >/dev/null 2>&1; then
+      elif command -v fzf > /dev/null 2>&1; then
         fzf_selector "$@"
       else
         printf 'omakase: 没有可用的界面（需要 rofi + 图形会话，或 fzf）\n' >&2
@@ -234,6 +248,55 @@ select_ui() {
 }
 
 selector_gui_supported() {
-  command -v rofi >/dev/null 2>&1 \
-    && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }
+  command -v rofi > /dev/null 2>&1 &&
+    { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }
+}
+
+ui_boot() {
+  local want="${SELECTOR_UI:-auto}" arg
+  for arg in "$@"; do
+    case "$arg" in
+      --gui) want=gui ;;
+      --tui) want=tui ;;
+    esac
+  done
+  if [ "$want" = "auto" ]; then
+    want="$(selector_available_ui || printf 'gui')"
+  fi
+  SELECTOR_UI="$want"
+  export SELECTOR_UI
+  if [ "$SELECTOR_UI" = gui ]; then
+    log.redirect
+  fi
+}
+
+# 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root)捕获后以 0 退出。
+MENU_EXIT_ALL=10
+
+menu_loop() {
+  local root=0 prompt="$1" items_cmd="$2" handler="$3"
+  shift 3
+  [ "${1:-}" = "--root" ] && root=1
+
+  # 记住上次选中项的“位”而非内容：内容会随状态变（如开关的开/关标签）。
+  local last_idx=-1
+
+  while true; do
+    local items choice sel="" rc=0
+    items="$("$items_cmd")"
+
+    [ "$last_idx" -ge 0 ] && _list_line_at sel "$items" "$last_idx"
+
+    choice=$(select_ui -p "$prompt" -d "$items" -s "$sel") || return 0
+    [ -n "$choice" ] || return 0
+
+    _list_index_of last_idx "$items" "$choice"
+
+    "$handler" "$choice" "$last_idx" || rc=$?
+    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
+      [ "$root" -eq 1 ] && exit 0 || exit "$MENU_EXIT_ALL"
+    elif [ "$rc" -ne 0 ]; then
+      return "$rc"
+    fi
+  done
 }
