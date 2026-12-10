@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# osd/api.sh - 桌面指示条：<0-100> <文本>
+# api/osd/api.sh - 桌面指示条：<0-100> <文本>
 # 后端来自配置 osd=dunst|notify-send|none；dunst 在跑时用 dunstify 以便原位替换
-
 import core/args
 import core/console
+import config
 
 # osd 键的取值范围只在这里列一次，doctor 用它校验
 osd_backend_names() {
@@ -18,20 +18,19 @@ osd() {
   case "$backend" in
     none) return 0 ;;
     notify-send)
-      command -v notify-send >/dev/null 2>&1 || return 0
+      command -v notify-send > /dev/null 2>&1 || return 0
       notify-send -t "$timeout" "$text" -h int:value:"$value"
       ;;
     *)
-      if command -v dunstify >/dev/null 2>&1 && pgrep -x dunst >/dev/null 2>&1; then
+      if command -v dunstify > /dev/null 2>&1 && pgrep -x dunst > /dev/null 2>&1; then
         dunstify -r 2593 -t "$timeout" "$text" -h int:value:"$value"
-      elif command -v notify-send >/dev/null 2>&1; then
+      elif command -v notify-send > /dev/null 2>&1; then
         notify-send -t "$timeout" "$text" -h int:value:"$value"
       fi
       ;;
   esac
 }
 
-# omakase osd <0-100> <文本>
 osd_cli() {
   args.init "桌面指示条"
   args.add_options "ARG" "level" "0-100 的数值"
