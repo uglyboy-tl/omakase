@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """按显示宽度补齐 TSV 前两列，输出对齐后的文本（CJK 记 2 列）。"""
+
 import sys
 import unicodedata
 

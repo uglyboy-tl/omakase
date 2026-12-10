@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 # image_cache - fzf 预览图缓存引擎
-#
-# 把缩放后的预览 PNG 缓存到 $XDG_CACHE_HOME/omakase/image-cache/，供 img-preview.py 复用。
-# 缓存键 = sha1(源路径 + mtime + 大小 + 目标尺寸)，源变化自动失效，写入时清理过期条目。
-# rofi 侧直接用原图路径，不走本模块。
+# 缓存键 = sha1(源路径 + mtime + 大小 + 目标尺寸)，源变化自动失效。
 import argparse
 import hashlib
 import os
@@ -15,7 +12,11 @@ import time
 from pathlib import Path
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")) / "omakase" / "image-cache"
+CACHE_DIR = (
+    Path(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"))
+    / "omakase"
+    / "image-cache"
+)
 DEFAULT_MAX_AGE_DAYS = 14
 
 
@@ -84,7 +85,9 @@ def _to_png(src, max_w, max_h):
             args += ["-resize", f"{max_w or ''}x{max_h or ''}>"]
         args += ["png:-"]
         try:
-            proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+            proc = subprocess.run(
+                args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True
+            )
             if proc.stdout.startswith(PNG_SIGNATURE):
                 return proc.stdout
         except Exception:
@@ -95,7 +98,6 @@ def _to_png(src, max_w, max_h):
 
 
 def get_png_bytes(src, max_w=None, max_h=None):
-    """源图 → 缓存 PNG 字节。"""
     cache = cache_path(src, max_w, max_h)
     data = _read_cached(cache)
     if data is None:
@@ -106,7 +108,6 @@ def get_png_bytes(src, max_w=None, max_h=None):
 
 
 def prune(max_age_days=DEFAULT_MAX_AGE_DAYS):
-    """清理过期的预览缓存（best-effort）。"""
     try:
         cutoff = time.time() - max_age_days * 86400
         for name in os.listdir(CACHE_DIR):
@@ -121,7 +122,6 @@ def prune(max_age_days=DEFAULT_MAX_AGE_DAYS):
 
 
 def get_image_path(src, max_w=None, max_h=None):
-    """源图 → 缓存 PNG 路径（调试/CLI 用）。"""
     get_png_bytes(src, max_w, max_h)
     return str(cache_path(src, max_w, max_h))
 

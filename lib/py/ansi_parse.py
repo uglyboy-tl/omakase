@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""ANSI 解析核心模块（共享）
-
-解析 ANSI 转义序列（SGR 颜色 + 光标左右移动），输出 (char, fg_hex, bold) cells。
-两个转换器（ansi-to-ansi / ansi-to-pango）共享此模块。
-"""
+"""ANSI 解析核心模块（共享）"""
 
 import argparse
 import os
@@ -12,20 +8,43 @@ import sys
 import unicodedata
 
 DEFAULT_PALETTE = {
-    0: "#313244", 1: "#f38ba8", 2: "#a6e3a1", 3: "#f9e2af",
-    4: "#89b4fa", 5: "#cba6f7", 6: "#94e2d5", 7: "#cdd6f4",
-    8: "#6c7086", 9: "#f38ba8", 10: "#a6e3a1", 11: "#f9e2af",
-    12: "#89b4fa", 13: "#f5c2e7", 14: "#94e2d5", 15: "#f5e0dc",
+    0: "#313244",
+    1: "#f38ba8",
+    2: "#a6e3a1",
+    3: "#f9e2af",
+    4: "#89b4fa",
+    5: "#cba6f7",
+    6: "#94e2d5",
+    7: "#cdd6f4",
+    8: "#6c7086",
+    9: "#f38ba8",
+    10: "#a6e3a1",
+    11: "#f9e2af",
+    12: "#89b4fa",
+    13: "#f5c2e7",
+    14: "#94e2d5",
+    15: "#f5e0dc",
 }
 
-# 匹配 CSI 序列：ESC [ 参数 终止字母
 CSI_RE = re.compile(r"\x1b\[([0-9;]*)([A-Za-z])")
 
 COLOR_KEYS = {
-    "black": 0, "red": 1, "green": 2, "yellow": 3,
-    "blue": 4, "magenta": 5, "cyan": 6, "white": 7,
-    "bright_black": 8, "bright_red": 9, "bright_green": 10, "bright_yellow": 11,
-    "bright_blue": 12, "bright_magenta": 13, "bright_cyan": 14, "bright_white": 15,
+    "black": 0,
+    "red": 1,
+    "green": 2,
+    "yellow": 3,
+    "blue": 4,
+    "magenta": 5,
+    "cyan": 6,
+    "white": 7,
+    "bright_black": 8,
+    "bright_red": 9,
+    "bright_green": 10,
+    "bright_yellow": 11,
+    "bright_blue": 12,
+    "bright_magenta": 13,
+    "bright_cyan": 14,
+    "bright_white": 15,
 }
 
 
@@ -58,20 +77,20 @@ def color_256(n):
     if n < 232:
         n -= 16
         r, g, b = n // 36, (n // 6) % 6, n % 6
+
         def conv(x):
             return 0 if x == 0 else 55 + x * 40
+
         return f"#{conv(r):02x}{conv(g):02x}{conv(b):02x}"
     v = 8 + (n - 232) * 10
     return f"#{v:02x}{v:02x}{v:02x}"
 
 
 def cell_width(c):
-    """单字符在终端中的显示宽度（1 或 2）"""
     return 2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
 
 
 def _parse_sgr(params, palette, fg, bold):
-    """解析 SGR 参数，返回 (fg_hex, bold)"""
     codes = [int(x) for x in params.split(";") if x != ""] or [0]
     k = 0
     while k < len(codes):
@@ -103,7 +122,6 @@ def _parse_sgr(params, palette, fg, bold):
 def parse_ansi_stream(data, palette):
     """解析 ANSI 流，返回每行的 cells 列表。
 
-    每行是 [(char, fg_hex_or_None, bold_bool), ...]
     dcol 按终端显示列递增（CJK=2），CJK 只写1个 cell + "\x00" 占位。
     """
     output_lines = []
@@ -146,7 +164,6 @@ def parse_ansi_stream(data, palette):
 
 
 def run_cli(render_line, description="ANSI 转换器"):
-    """共享 CLI 驱动：解析 --colors、读 stdin，逐行调用 render_line 输出。"""
     ap = argparse.ArgumentParser(description=description)
     ap.add_argument("--colors", help="colors.toml 路径（主题调色板）")
     args = ap.parse_args()
@@ -158,7 +175,6 @@ def run_cli(render_line, description="ANSI 转换器"):
 
 
 def strip_trailing_blank(cells):
-    """原地移除行尾的空白与 CJK 占位符"""
     while cells and cells[-1][0] in (" ", "\x00"):
         cells.pop()
 
@@ -167,7 +183,6 @@ def iter_runs(cells, by_width=False):
     """把 cells 合并为连续 run，按 (fg, bold) 分组。
 
     by_width=True 时同时按显示宽度拆分（CJK/半角不混在同一 run）。
-    yield (text, fg, bold)，text 已剔除 "\x00" 占位符。
     """
     i, n = 0, len(cells)
     while i < n:

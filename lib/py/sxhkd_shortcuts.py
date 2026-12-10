@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# 解析 sxhkdrc，输出花括号展开后的 "键位<TAB>命令"（参数：sxhkdrc 路径）
-# 键位与命令的花括号按组对齐（命令多出的组复用最后一个键位组索引）
+# 解析 sxhkdrc，输出花括号展开后的 "键位<TAB>命令"（键位与命令的组按索引对齐）。
 import itertools
 import re
 import sys
@@ -80,9 +79,9 @@ def main():
     try:
         lines = open(path, encoding="utf-8").read().splitlines()
     except OSError as e:
-        sys.exit(f"sxhkd-shortcuts: {e}")
+        sys.exit(f"sxhkd_shortcuts: {e}")
 
-    entries = []  # (key, [command lines])
+    entries = []
     key, cmds = None, []
     for line in lines:
         stripped = line.strip()
@@ -105,8 +104,10 @@ def main():
         csegs, cgroups = parse(command)
         n = len(kgroups)
         for combo in itertools.product(*[range(len(g)) for g in kgroups]):
+
             def pick(j, _combo=combo, _n=n):
                 return _combo[min(j, _n - 1)] if _n else 0
+
             k = render(ksegs, kgroups, lambda idx, _c=combo: _c[idx])
             c = render(csegs, cgroups, pick)
             print(f"{k}\t{c}")

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-# img-preview - 在 fzf 预览窗格用 kitty 图形协议显示图片（Unicode 占位符）
-#
-# 用途: 由 selectors.sh 的 fzf 选择器调用；读 fzf 提供的
-#       FZF_PREVIEW_COLUMNS / FZF_PREVIEW_LINES 决定显示尺寸。
-# 用法: img-preview.py <图片路径>
-# 依赖: python3；非 PNG 图片需要 ImageMagick（magick 或 convert）
+# image_preview - 在 fzf 预览窗格用 kitty 图形协议显示图片（Unicode 占位符）
 #
 # 逻辑源自 kittytgp <https://github.com/AnswerDotAI/kittytgp>，Apache-2.0，
 # 见同目录 LICENSE.kittytgp。此处仅内联变音符表并裁剪 CLI。
@@ -21,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-# 统一预览图缓存模块（同目录）
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image_cache  # noqa: E402
 
@@ -32,7 +26,7 @@ except ImportError:  # pragma: no cover
     fcntl = None
     termios = None
 
-PLACEHOLDER = "\U0010EEEE"
+PLACEHOLDER = "\U0010eeee"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 DEFAULT_CHUNK_SIZE = 4096
 
@@ -353,6 +347,7 @@ def _load_diacritics():
 
 DIACRITICS = _load_diacritics()
 
+
 def _parse_png_size(data: bytes) -> tuple[int, int]:
     if not data.startswith(PNG_SIGNATURE):
         raise ValueError("input is not a PNG file")
@@ -425,7 +420,9 @@ def _geometry_from_fileno(
     if cols <= 0 or rows <= 0:
         return None
     if cell_width_px is not None and cell_height_px is not None:
-        return TerminalGeometry(cols=cols, rows=rows, cell_width_px=cell_width_px, cell_height_px=cell_height_px)
+        return TerminalGeometry(
+            cols=cols, rows=rows, cell_width_px=cell_width_px, cell_height_px=cell_height_px
+        )
     if xpixel > 0 and ypixel > 0:
         return TerminalGeometry(
             cols=cols,
@@ -435,7 +432,9 @@ def _geometry_from_fileno(
         )
     tmux_cell = _tmux_cell_size()
     if tmux_cell is not None:
-        return TerminalGeometry(cols=cols, rows=rows, cell_width_px=tmux_cell[0], cell_height_px=tmux_cell[1])
+        return TerminalGeometry(
+            cols=cols, rows=rows, cell_width_px=tmux_cell[0], cell_height_px=tmux_cell[1]
+        )
     return None
 
 
@@ -450,7 +449,9 @@ def get_terminal_geometry(
         return geom
     try:
         with open("/dev/tty", "rb", buffering=0) as tty:
-            geom = _geometry_from_fileno(tty.fileno(), cell_width_px=cell_width_px, cell_height_px=cell_height_px)
+            geom = _geometry_from_fileno(
+                tty.fileno(), cell_width_px=cell_width_px, cell_height_px=cell_height_px
+            )
     except OSError:
         geom = None
     if geom is not None:
@@ -463,7 +464,9 @@ def get_terminal_geometry(
             cell_width_px=cell_width_px,
             cell_height_px=cell_height_px,
         )
-    raise RuntimeError("unable to determine terminal cell size; pass --cell-size, --cols, or --rows")
+    raise RuntimeError(
+        "unable to determine terminal cell size; pass --cell-size, --cols, or --rows"
+    )
 
 
 def _fit_cells(
@@ -507,8 +510,12 @@ def _fit_cells(
 def _tmux_passthrough_enabled() -> bool | None:
     "Effective `allow-passthrough` for this pane (inherited options included), or None when tmux cannot be asked."
     try:
-        out = subprocess.run(["tmux", "show-options", "-pAqv", "allow-passthrough"],
-                             capture_output=True, text=True, timeout=1)
+        out = subprocess.run(
+            ["tmux", "show-options", "-pAqv", "allow-passthrough"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
         return out.stdout.strip() in ("on", "all")
     except Exception:
         return None
@@ -520,11 +527,15 @@ _warned_passthrough = False
 def _warn_passthrough_off() -> None:
     "Warn (once) when tmux would silently swallow the graphics transmit -- the classic invisible-images cause."
     global _warned_passthrough
-    if _warned_passthrough or _tmux_passthrough_enabled() is not False: return
+    if _warned_passthrough or _tmux_passthrough_enabled() is not False:
+        return
     _warned_passthrough = True
-    print("kittytgp: tmux 'allow-passthrough' is off (the default since tmux 3.3a), so image data "
-          "cannot reach your terminal and placeholders will show nothing.\nFix now:  tmux set -g allow-passthrough on\n"
-          "Persist:  add 'set -g allow-passthrough on' to ~/.tmux.conf", file=sys.stderr)
+    print(
+        "kittytgp: tmux 'allow-passthrough' is off (the default since tmux 3.3a), so image data "
+        "cannot reach your terminal and placeholders will show nothing.\nFix now:  tmux set -g allow-passthrough on\n"
+        "Persist:  add 'set -g allow-passthrough on' to ~/.tmux.conf",
+        file=sys.stderr,
+    )
 
 
 def _resolve_passthrough(mode: str) -> str:
@@ -532,7 +543,8 @@ def _resolve_passthrough(mode: str) -> str:
         raise ValueError("passthrough must be 'auto', 'none', or 'tmux'")
     if mode == "auto":
         mode = "tmux" if os.environ.get("TMUX") else "none"
-    if mode == "tmux": _warn_passthrough_off()
+    if mode == "tmux":
+        _warn_passthrough_off()
     return mode
 
 
@@ -566,7 +578,9 @@ def _iter_transmit_chunks(
 
 def _placeholder_grid(cols: int, rows: int, image_id: int) -> str:
     if rows > len(DIACRITICS):
-        raise ValueError(f"too many rows for kitty Unicode placeholders: {rows} > {len(DIACRITICS)}")
+        raise ValueError(
+            f"too many rows for kitty Unicode placeholders: {rows} > {len(DIACRITICS)}"
+        )
     if cols <= 0 or rows <= 0:
         raise ValueError("cols and rows must be positive")
     r = (image_id >> 16) & 255
@@ -591,10 +605,15 @@ def normalize_image_id(image_id: int | None) -> int:
 
 def _tmux_client_term(env) -> str:
     "The attached tmux client's terminal name (e.g. 'xterm-ghostty'), '' outside tmux or on any failure."
-    if not env.get("TMUX"): return ""
+    if not env.get("TMUX"):
+        return ""
     try:
-        out = subprocess.run(["tmux", "display-message", "-p", "#{client_termname}"],
-                             capture_output=True, text=True, timeout=1)
+        out = subprocess.run(
+            ["tmux", "display-message", "-p", "#{client_termname}"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
         return out.stdout.strip()
     except Exception:
         return ""
@@ -605,10 +624,17 @@ def kitty_env_hint(env=None) -> bool:
     arrive (tmux does not route terminal responses to panes). Checks terminal id vars
     (KITTY_WINDOW_ID, GHOSTTY_RESOURCES_DIR survive into tmux panes), TERM/TERM_PROGRAM
     (though tmux overwrites both), and finally asks tmux what its attached client is."""
-    if env is None: env = os.environ
+    if env is None:
+        env = os.environ
     term, prog = env.get("TERM", ""), env.get("TERM_PROGRAM", "").lower()
-    if (env.get("KITTY_WINDOW_ID") or env.get("GHOSTTY_RESOURCES_DIR")
-            or "kitty" in term or "ghostty" in term or prog in ("ghostty", "wezterm")): return True
+    if (
+        env.get("KITTY_WINDOW_ID")
+        or env.get("GHOSTTY_RESOURCES_DIR")
+        or "kitty" in term
+        or "ghostty" in term
+        or prog in ("ghostty", "wezterm")
+    ):
+        return True
     client = _tmux_client_term(env)
     return "kitty" in client or "ghostty" in client
 
@@ -668,8 +694,12 @@ DELETE_ALL = b"\x1b_Ga=d,d=A\x1b\\"
 
 def _fallback(path):
     try:
-        proc = subprocess.run(["file", "--brief", "--dereference", "--mime", "--", path],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        proc = subprocess.run(
+            ["file", "--brief", "--dereference", "--mime", "--", path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
         text = proc.stdout.strip()
     except Exception:
         text = ""
@@ -677,7 +707,9 @@ def _fallback(path):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="img-preview.py", description="kitty image preview for fzf")
+    parser = argparse.ArgumentParser(
+        prog="image_preview.py", description="kitty image preview for fzf"
+    )
     parser.add_argument("image")
     args = parser.parse_args(argv)
     path = args.image
@@ -712,7 +744,9 @@ def main(argv=None):
     )
 
     try:
-        png = image_cache.get_png_bytes(path, pcols * geom.cell_width_px, prows * geom.cell_height_px)
+        png = image_cache.get_png_bytes(
+            path, pcols * geom.cell_width_px, prows * geom.cell_height_px
+        )
         _data, img_w, img_h = _read_png(png)
         cols, rows = _fit_cells(img_w, img_h, preview, cols=None, rows=None, newline=True)
         payload = build_render_bytes(png, cols=cols, rows=rows, passthrough="none", newline=True)

@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""ANSI → Pango 转换器（rofi 用）
+"""ANSI → Pango 转换器（rofi 用）"""
 
-将含 ANSI 转义码（SGR 颜色 + 光标左右移动）的终端输出转为 rofi 的 Pango markup。
-供 lib/show.sh 的 show_gui 在只读窗中展示带颜色的命令输出。
-"""
-
-from ansi_parse import cell_width, strip_trailing_blank, iter_runs, run_cli
+from ansi_parse import cell_width, iter_runs, run_cli, strip_trailing_blank
 
 LETTER_SPACING = 900  # Pango 单位，1024=1pt
 
@@ -15,7 +11,6 @@ def xml_escape(t):
 
 
 def render_line_pango(cells, spacing=LETTER_SPACING):
-    """将 cells 渲染为 Pango markup 行"""
     if not cells:
         return "\u00a0"
 
