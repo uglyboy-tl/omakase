@@ -17,7 +17,7 @@ export OMAKASE_HOME
 # shellcheck disable=SC2034
 SCRIPT_NAME=omakase
 
-# 导出：重载命令走 `sh -c`、fzf 预览的 img-preview.py 都是子进程，读不到未导出的变量。
+# 导出：重载命令走 `sh -c`、fzf 预览的 image_preview.py 都是子进程，读不到未导出的变量。
 # SCRIPT_NAME 不导出：子进程自己会 import core/path（它就是本文件）拿到同一个名字。
 export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 

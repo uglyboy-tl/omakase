@@ -2,21 +2,17 @@
 # config.sh - 配置读取：defaults/default.conf 提供默认值，~/.config/omakase/local.conf 覆盖
 
 import core/path
-#
-# 脚本不写死本地路径/数值，一律走 omakase_conf <key> [默认值]。
-# 值里允许以 `~/` 或 `$HOME/` 开头，读取时展开。
 
 OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/defaults/default.conf}"
 OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$(path.config_dir)/local.conf}"
 
 declare -gA _OMAKASE_CONF=()
 
-# 插件默认值来源：仓库插件 + 用户插件（目录名不参与，按文件 glob）
+# 插件目录的唯一定义处（plugin.sh 直接用这两个值）
 : "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
 : "${OMAKASE_PLUGIN_USER_DIR:=$(path.config_dir)/plugins}"
 
-# 插件的 defaults.conf：先仓库后用户，后者覆盖前者。
-# 用 while read 而不是 $(...)：路径含空格时不会断。
+# 插件的 defaults.conf：先仓库后用户，后者覆盖前者。用循环而不是 $(...)，路径含空格时不会断。
 _plugin_defaults_files() {
   local d
   for d in "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf; do
@@ -24,8 +20,7 @@ _plugin_defaults_files() {
   done
 }
 
-# 默认值文件列表：系统 -> 仓库插件 -> 用户插件（_plugin_defaults_files）
-# 不包含 local.conf；调用方自己追加。
+# 系统 -> 仓库插件 -> 用户插件；不包含 local.conf，调用方自己追加。
 _defaults_files() {
   local d
   printf '%s\n' "$OMAKASE_CONF_DEFAULTS"
@@ -44,10 +39,10 @@ _config_load() {
       key="${line%%=*}"
       value="${line#*=}"
       key="${key//[[:space:]]/}"
+      value="${value#"${value%%[![:space:]]*}"}"
       value="${value%"${value##*[![:space:]]}"}"
       [ -n "$key" ] || continue
-      # 逗号分隔的值在加载时规整：每项去两端空白、丢空项、再拼回逗号。
-      # 读的时候就能直接 IFS=, 切，不用每处再做一遍防御。
+      # 逗号分隔的值在加载时规整：每项去两端空白、丢空项、再拼回逗号
       case "$value" in
         *,*)
           _normalize_list "$value"
@@ -60,7 +55,7 @@ _config_load() {
 }
 
 # 结果写进 _NORM_RESULT（不靠 echo，避免加载时为每个键 fork 一次）
-_normalize_list() { # <value>
+_normalize_list() {
   local item out=""
   local -a parts=()
   local IFS=','
@@ -98,7 +93,6 @@ omakase_conf_list() { # <key>：逗号分隔 → 一行一项（值在加载时�
   printf '%s\n' "${value//,/$'\n'}"
 }
 
-# 声明的 key：系统默认配置 + 各插件的 defaults.conf（一行一个，去重）
 omakase_conf_keys() {
   local f
   local -a files=()
@@ -111,13 +105,11 @@ omakase_conf_keys() {
       [ -n "${seen[$key]:-}" ] && continue
       seen[$key]=1
       printf '%s\n' "$key"
-    done < <(grep -vE '^[[:space:]]*(#|$)' "$f" | cut -d= -f1)
+    done < <(grep -vE '^[[:space:]]*(#|$)' "$f" | cut -d= -f1 | sed 's/[[:space:]]*$//')
   done
 }
 
-# 被多个默认值文件重复声明的 key（后一个会静默覆盖前一个，值得报一声）
-# 同一层内被重复声明的 key：仓库内部、或用户目录内部。
-# 跨层（用户覆盖仓库）是设计上允许的，不算问题。
+# 同一层内被重复声明的 key；跨层（用户覆盖仓库）是设计上允许的，不算问题。
 omakase_conf_duplicate_keys() {
   local layer d
   for layer in "$OMAKASE_PLUGIN_REPO_DIR" "$OMAKASE_PLUGIN_USER_DIR"; do
@@ -128,8 +120,7 @@ omakase_conf_duplicate_keys() {
   done | sort -u
 }
 
-# 某个 key 的默认值（不看 local.conf），用于 doctor 判断“这个键是不是数值型”。
-# 与 _config_load 一致：后面的文件覆盖前面的，所以取最后一个命中值。
+# 某个 key 的默认值（不看 local.conf），后面的文件覆盖前面的。
 omakase_conf_default() {
   local key="$1" f line k found=""
   local -a files=()
@@ -142,8 +133,20 @@ omakase_conf_default() {
       k="${k//[[:space:]]/}"
       [ "$k" = "$key" ] || continue
       found="${line#*=}"
-      found="${found%"${found##*[![:space:]]}"}" # 与 _config_load 一致：去行尾空白
+      found="${found%"${found##*[![:space:]]}"}"
     done < "$f"
   done
   printf '%s' "$found"
+}
+
+config_cli() {
+  if [ $# -eq 0 ]; then
+    printf '用法: omakase config <键>...\n' >&2
+    return 1
+  fi
+  local key
+  for key in "$@"; do
+    omakase_conf "$key"
+    printf '\n'
+  done
 }
