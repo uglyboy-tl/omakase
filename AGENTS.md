@@ -13,9 +13,8 @@ shfmt -w -i 2 -ci -sr -ln bash <改过的脚本>   # 落地
 ```
 
 - **只格式化这次改过的文件。** 不要一次性重排整个仓库 —— 会产生几十个文件的纯空白 diff。
-- 两个例外，任何时候都不要格式化：
+- 例外，任何时候都不要格式化：
   - `lib/core/` —— 与 bashlet 上游逐字一致（只在 import 出处与中文错误串上有差异）
-  - `bin/dwall` —— GPL-3.0 fork，改它要单独说清
 - `services/sys-screensaver/idle-screensaver.sh` 与 `plugins/powermenu/powermenu` 目前是 tab 缩进；
   改到它们时顺带用上面的命令归一。
 

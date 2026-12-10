@@ -38,7 +38,7 @@ omakase doctor                    # 逐项体检
 ## 目录
 
 ```
-bin/         可执行入口：omakase、omakase-plugin、omakase-setup、dwall
+bin/         可执行入口：omakase、omakase-setup
 lib/         实现：core/（导入/路径/输出/args）、api/（与后端无关的原语）、
              ui-*.sh（功能）、sys-*.sh（系统侧）、引擎（config/plugin/doctor/log/picom/py）
 menu/        界面层：ui.sh（选择器/菜单循环）+ menu 入口 + 各页面
@@ -66,11 +66,9 @@ deps.txt     依赖清单（doctor 也读它）
 
 ## 许可
 
-本项目（除下列例外）以 MIT 发布，见 [LICENSE](LICENSE)。
+本项目以 MIT 发布，见 [LICENSE](LICENSE)。
 
-**例外**：`bin/dwall` 是 [adi1090x/dynamic-wallpaper](https://github.com/adi1090x/dynamic-wallpaper)
-的 `dwall.sh` 修改版，上游 GPL-3.0，因此该文件同样适用 GPL-3.0，全文见
-[LICENSE.GPL-3.0](LICENSE.GPL-3.0)；`vendor/dynamic-wallpaper` 子模块整体为 GPL-3.0。
+`vendor/dynamic-wallpaper` 是 git submodule，只当壁纸图源读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源与许可。
-屏保与预览图相关的内联上游片段见 `lib/py/LICENSE.kittytgp`。
+预览图相关代码源自 kittytgp（Apache-2.0），全文见 `lib/py/LICENSE.kittytgp`。
