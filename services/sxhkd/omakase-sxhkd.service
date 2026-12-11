@@ -1,19 +1,16 @@
 [Unit]
 Description=omakase 快捷键守护进程（XDG 主配置 + conf.d 片段）
-# 外部启动的 sxhkd（bspwmrc、别人的重载键）会被本 unit 接管，接管后它是唯一持有者。
-# 限流关掉：主动 reload 也计入启动次数，几次正常 restart 就会被判成崩溃循环、卡在 failed。
+# 限流关掉：主动 reload 也算启动次数，会被误判成崩溃循环
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 # 重启只杀 sxhkd 自己：默认的 control-group 会把从键位启动的终端一起 SIGKILL
 KillMode=process
-# 等 X socket（user manager 启动早于 X；DISPLAY 由会话 import 进来）
-ExecStartPre=/bin/sh -c 'i=0; while [ $i -lt 50 ]; do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; i=$((i + 1)); sleep 0.2; done; exit 0'
-# 清掉上一个实例并等它真的退出：sxhkd 抢不到键会直接退，快速 restart 时这就是失败循环的根源
-ExecStartPre=-/bin/sh -c 'pkill -x sxhkd 2>/dev/null; i=0; while [ $i -lt 30 ]; do pgrep -x sxhkd >/dev/null || exit 0; i=$((i + 1)); sleep 0.1; done; exit 0'
-ExecStart=%h/.local/bin/omakase sys-sxhkd
-# 用 always：sxhkd 被信号打掉时 on-failure 不会拉起；日志在 $XDG_STATE_HOME/omakase/logs/sxhkd.log
+# user manager 启动早于 X
+ExecStartPre=%h/.local/bin/omakase sys-session --x-ready
+ExecStart=%h/.local/bin/omakase sys-sxhkd --replace
+# 被杀也要拉起：on-failure 不管信号退出
 Restart=always
 RestartSec=1
 

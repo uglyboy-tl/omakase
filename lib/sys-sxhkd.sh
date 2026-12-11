@@ -37,6 +37,7 @@ _sxhkd_takeover() {
 
 sxhkd_daemon() {
   args.init "快捷键守护进程（前台运行，由 systemd unit 拉起）"
+  args.add_options "replace" "" "先清掉已有的 sxhkd 实例再启动（unit 用）"
   args.process "$@"
 
   command -v sxhkd > /dev/null 2>&1 || {
@@ -53,8 +54,11 @@ sxhkd_daemon() {
     return 1
   fi
 
-  # systemd 模式下不互杀：会打死刚被拉起、正持有这个 unit 的自己，造成 restart 循环
-  [ -n "${INVOCATION_ID:-}" ] || _sxhkd_takeover
+  # --replace（unit 用）连 systemd 自己的实例也清；手动运行时只接管外部起来的实例
+  # （systemd 模式下互杀会打死刚被拉起、正持有这个 unit 的自己，造成 restart 循环）
+  if args.has "--replace" || [ -z "${INVOCATION_ID:-}" ]; then
+    _sxhkd_takeover
+  fi
 
   local -a files=()
   mapfile -t files < <(sxhkd_conf_files)
