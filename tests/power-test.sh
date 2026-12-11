@@ -82,4 +82,112 @@ eq "screensaver 选项可用" "0" "$(
   echo $?
 )"
 
+echo "screensaver：按 Chromium 名单找服务"
+export PATH="$STUB:$PATH"
+
+# 一个都没有：pgrep 说 xscreensaver 没跑，dbus-send 说名字都没人占
+cat > "$STUB/pgrep" << EOF
+#!/usr/bin/env bash
+exit 1
+EOF
+cat > "$STUB/dbus-send" << EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *NameHasOwner*) echo '   boolean false' ;;
+  *) printf '%s\\n' "\$*" >> "$TEST_BASE/dbus.log" ;;
+esac
+EOF
+chmod +x "$STUB/pgrep" "$STUB/dbus-send"
+
+eq "没有屏保服务时 --needed 返回 0" "0" "$(
+  "$POWER_CLI" screensaver --needed > /dev/null 2>&1
+  echo $?
+)"
+eq "没有屏保服务时 --status 返回 1" "1" "$(
+  "$POWER_CLI" screensaver --status > /dev/null 2>&1
+  echo $?
+)"
+
+# 有服务：NameHasOwner 只对 TARGET 回 true，其余动作记进 dbus.log
+cat > "$STUB/dbus-send" << EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *NameHasOwner*)
+    case "\$*" in
+      *"string:\${TARGET:-}"*) echo '   boolean true' ;;
+      *) echo '   boolean false' ;;
+    esac
+    ;;
+  *GetActiveTime*) echo '   uint32 12' ;;
+  *) printf '%s\\n' "\$*" >> "$TEST_BASE/dbus.log" ;;
+esac
+EOF
+chmod +x "$STUB/dbus-send"
+
+eq "有服务时 --needed 返回 1" "1" "$(
+  TARGET=org.freedesktop.ScreenSaver "$POWER_CLI" screensaver --needed > /dev/null 2>&1
+  echo $?
+)"
+has "--status 报出服务名与秒数" "$(
+  TARGET=org.freedesktop.ScreenSaver "$POWER_CLI" screensaver --status 2>&1
+)" "org.freedesktop.ScreenSaver，屏保已激活 12 秒"
+
+expect_start() {
+  case "$1" in
+    org.freedesktop.ScreenSaver | org.gnome.ScreenSaver) echo Activate ;;
+    *) echo "SetActive boolean:true" ;;
+  esac
+}
+expect_stop() {
+  case "$1" in
+    org.freedesktop.ScreenSaver) echo SimulateUserActivity ;;
+    org.gnome.ScreenSaver) echo Deactivate ;;
+    *) echo "SetActive boolean:false" ;;
+  esac
+}
+for target in org.freedesktop.ScreenSaver org.cinnamon.ScreenSaver org.gnome.ScreenSaver \
+  org.mate.ScreenSaver org.xfce.ScreenSaver; do
+  rm -f "$TEST_BASE/dbus.log"
+  TARGET="$target" "$POWER_CLI" screensaver --start > /dev/null 2>&1
+  has "$target 的 --start 调 $(expect_start "$target")" "$(cat "$TEST_BASE/dbus.log")" ".$(expect_start "$target")"
+  rm -f "$TEST_BASE/dbus.log"
+  TARGET="$target" "$POWER_CLI" screensaver --lock > /dev/null 2>&1
+  has "$target 的 --lock 调 Lock" "$(cat "$TEST_BASE/dbus.log")" ".Lock"
+  rm -f "$TEST_BASE/dbus.log"
+  TARGET="$target" "$POWER_CLI" screensaver --stop > /dev/null 2>&1
+  has "$target 的 --stop 调 $(expect_stop "$target")" "$(cat "$TEST_BASE/dbus.log")" ".$(expect_stop "$target")"
+done
+
+echo "screensaver：xscreensaver 优先"
+cat > "$STUB/pgrep" << EOF
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$STUB/xscreensaver-command" << EOF
+#!/usr/bin/env bash
+printf 'xsc %s\\n' "\$*" >> "$TEST_BASE/xsc.log"
+EOF
+chmod +x "$STUB/pgrep" "$STUB/xscreensaver-command"
+eq "xscreensaver 在跑时 --needed 返回 1" "1" "$(
+  "$POWER_CLI" screensaver --needed > /dev/null 2>&1
+  echo $?
+)"
+for pair in "start:-activate" "lock:-lock" "stop:-deactivate"; do
+  rm -f "$TEST_BASE/xsc.log"
+  "$POWER_CLI" screensaver "--${pair%%:*}" > /dev/null 2>&1
+  has "xscreensaver 的 --${pair%%:*} 调 ${pair#*:}" "$(cat "$TEST_BASE/xsc.log")" "xsc ${pair#*:}"
+done
+
+echo "power lock：没有认证锁时交给屏保服务的 Lock"
+cat > "$STUB/pgrep" << EOF
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$STUB/pgrep"
+rm -f "$TEST_BASE/dbus.log"
+TARGET=org.freedesktop.ScreenSaver OMAKASE_DRY_RUN=0 "$POWER_CLI" lock > /dev/null 2>&1
+eq "power lock 返回 0" "0" "$?"
+has "power lock 走 D-Bus Lock" "$(cat "$TEST_BASE/dbus.log" 2> /dev/null || true)" \
+  "org.freedesktop.ScreenSaver.Lock"
+
 finish

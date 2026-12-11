@@ -174,14 +174,12 @@ eq "notify --osd 正常发送" "0" "$?"
 eq "clipboard 读不到文件返回 1" "1" "$?"
 
 echo "屏保：归在 power 下"
-"$CLI" power screensaver --status > /dev/null 2>&1
-eq "power screensaver --status 可运行" "0" "$?"
 "$CLI" ui-screensaver > /dev/null 2>&1
 eq "ui-screensaver 已不存在" "1" "$?"
-"$CLI" sys-screensaver > /dev/null 2>&1
-eq "sys-screensaver 已不存在" "1" "$?"
+"$CLI" sys-screensaver --help > /dev/null 2>&1
+eq "sys-screensaver 是服务入口（--help 可用）" "0" "$?"
 "$CLI" sys-screensaver-dbus > /dev/null 2>&1
-eq "sys-screensaver-dbus 已不存在" "1" "$?"
+eq "sys-screensaver-dbus 已并入单一服务" "1" "$?"
 
 echo "子命令表"
 "$CLI" --version > /dev/null 2>&1

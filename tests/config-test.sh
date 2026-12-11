@@ -41,7 +41,7 @@ list="$(omakase_conf_list font_fallback)"
 eq "font_fallback 拆成 4 项" "4" "$(printf '%s\n' "$list" | wc -l)"
 has "font_fallback 含 Maple" "$list" "Maple Mono Normal CN"
 keys="$(omakase_conf_keys)"
-has "keys 含 dpms_off_minutes" "$keys" "dpms_off_minutes"
+has "keys 含 screensaver_idle_seconds" "$keys" "screensaver_idle_seconds"
 has "keys 含 x_screensaver" "$keys" "x_screensaver"
 
 echo "列表解析不展开 glob、且去掉两端空白"
