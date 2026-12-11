@@ -1,20 +1,15 @@
 [Unit]
 Description=omakase 会话重建监视（X 重建后重跑会话初始化）
-# omakase-session 是 oneshot + RemainAfterExit，X 重建后仍算 active、不会重跑；
-# 这个守护盯 X socket 的 inode，变了就让 systemd 重启一次 session。
-# 只在 linger 开着时需要：linger=no 时注销会连 user manager 一起停，下次登录
-# default.target 重新 reach，session 自己就会重跑。
+# session 是 oneshot + RemainAfterExit，X 重建后不会自己重跑，这里盯 socket inode 重启它
+# linger 关掉时注销会连 user manager 一起停，下次登录 session 自然重跑，不需要这个守护
 ConditionPathExists=/var/lib/systemd/linger/%u
 After=omakase-session.service
 
 [Service]
 Type=simple
-# user manager 启动早于 X，先等 socket 出现（DISPLAY 由会话 import 进来）
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
 ExecStart=%h/.local/bin/omakase sys-session --watch
 Restart=on-failure
 RestartSec=3
-# 日志由脚本自己写 logs/session-watch.log（user journal 收不到 unit 输出）
 
 [Install]
 WantedBy=default.target

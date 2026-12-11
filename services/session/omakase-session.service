@@ -1,13 +1,12 @@
 [Unit]
 Description=omakase 会话初始化（壁纸 → 熄屏策略 → 开关）
-# 用 default.target 而不是 graphical-session.target：X11 会话不会去启动后者。
+# X11 会话不会启动 graphical-session.target，所以挂在 default.target 上
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# default.target 比 X 早，这里等 X socket 出现（最多 10 秒；DISPLAY 由会话 import 进 user manager）。
-# 不在这里等 polybar：需要 bar 窗口的开关自己等（见 lib/sys-toggles/polybar-float.sh）。
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
+# default.target 比 X 早，这里先等 X；polybar 由需要它的开关自己等
+ExecStartPre=%h/.local/bin/omakase sys-session --x-ready
 ExecStart=%h/.local/bin/omakase sys-session
 TimeoutStartSec=60
 
