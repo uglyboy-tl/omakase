@@ -43,10 +43,10 @@ plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
 ## 渲染管线
 
 ```
-themes/colors/<主题>/colors.toml   只写真实色值
+themes/colors/<主题>/colors.toml   只写真实色值（$XDG_CONFIG_HOME/omakase/themes/ 同名覆盖）
   ├─ 派生 UI 色 + 注入 font_family / font_size / corner_radius
   ▼  sed 替换 {{ key }}
-themes/templates/<应用>/*.tpl
+themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_HOME/omakase/themes/templates/）
   ▼  themes/render.conf + plugins/*/render.conf
 目标文件（默认相对 $XDG_CONFIG_HOME，`data:` 前缀相对 $XDG_DATA_HOME）
 ```
@@ -65,6 +65,6 @@ themes/templates/<应用>/*.tpl
 配置合并顺序：`defaults/default.conf` → 仓库插件 → 用户插件 → `~/.config/omakase/local.conf`。
 用户只改最后一个；键清单以 `defaults/default.conf` 为准（那里带注释）。
 
-产物与状态的位置只有三个根：`~/.config/omakase/`（配置、插件、装配产物）、
+产物与状态的位置只有三个根：`~/.config/omakase/`（配置、插件、用户主题与模板、装配产物）、
 `$XDG_STATE_HOME/omakase/`（当前值、开关、日志、安装清单）、`$XDG_CACHE_HOME/omakase/`（预览缓存）。
 仓库目录永远只读 —— 所有脚本自定位根目录的前提。

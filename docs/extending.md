@@ -4,8 +4,24 @@
 
 ## 加主题
 
-`themes/colors/<名字>/` 放 `colors.toml`（只写真色值，派生色由 `lib/render.sh` 算）和 `preview.jpg`；
-新产物在 `themes/render.conf` 加一行 `应用|模板|输出|重载|标记`。
+一个主题 = `colors/<名字>/colors.toml`（只写真色值，派生色由 `lib/render.sh` 算）+ 可选的 `preview.jpg`。
+放两处之一：
+
+| 想做什么 | 放哪 |
+|---|---|
+| 贡献给仓库 | `themes/colors/<名字>/` |
+| 自己用 | `~/.config/omakase/themes/colors/<名字>/` |
+
+两处同名时**用户目录整只覆盖**仓库那份（不合并键），`omakase ui-theme --list` 只列一次。
+用户目录的 `themes/templates/` 也一样，同名模板优先于仓库模板。
+
+覆盖时 `colors.toml` 要写全模板用到的键（照抄一份仓库主题最稳）：少键的后果是渲染直接失败，
+报「引用了未定义的变量」，而不是悄悄少一行颜色。`preview.jpg` 是例外 —— 用户主题没铺时
+`omakase ui-theme --preview` 会回落到仓库同名主题的预览图。
+
+新产物（换模板 / 加一个应用）不在这里做：写到 `themes/render.conf`（仓库）或某个插件的
+`render.conf`（`plugins/<id>/render.conf`，模板相对插件目录）即可。
+只想换一份模板、不想动仓库时，把它放进 `~/.config/omakase/themes/templates/` 下同名路径即可覆盖。
 
 ## 加开关
 

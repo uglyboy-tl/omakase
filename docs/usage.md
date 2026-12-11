@@ -38,3 +38,6 @@ locker_command=@i3lock
 
 键与默认值以 [`defaults/default.conf`](../defaults/default.conf) 为准 —— 壁纸、屏保、锁屏的键都在那儿。
 改颜色 / 圆角 / 字体之后跑一次 `omakase ui-theme <主题>` 重新渲染。
+
+自己的主题放 `~/.config/omakase/themes/colors/<名字>/colors.toml`（照抄一份仓库主题改色即可），
+和仓库同名就覆盖仓库那份；`omakase ui-theme --list` 会一起列出来。
