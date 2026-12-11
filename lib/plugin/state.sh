@@ -94,9 +94,16 @@ plugin_validate() { # <id>：问题一行一条写到 stdout
   plugin_id_valid "$id" ||
     problems="${problems}id 只能用字母数字与 . _ -（且不以符号开头）：$id"$'\n'
 
-  for kind in id name bin; do
+  for kind in id name; do
     [ -n "$(plugin_field "$1" "$kind")" ] || problems="${problems}缺少必填字段 $kind"$'\n'
   done
+
+  if [ -x "$dir/toggle" ]; then
+    "$dir/toggle" requires < /dev/null > /dev/null 2>&1 ||
+      problems="${problems}toggle requires 返回非 0"$'\n'
+  elif [ -f "$dir/toggle" ]; then
+    problems="${problems}toggle 不可执行"$'\n'
+  fi
 
   if plugin_kinds_has "$id" bar-widget; then
     grep -q '^\[module/' "$dir/polybar.ini" ||
@@ -131,8 +138,9 @@ plugin_validate() { # <id>：问题一行一条写到 stdout
 
 plugin_enable() {
   local id="$1" problems missing
+  # 命令替换会吃掉末尾换行，补一个
   if ! problems="$(plugin_validate "$id")"; then
-    printf '%s' "$problems" >&2
+    printf '%s\n' "$problems" >&2
     return 1
   fi
   if plugin_first_party "$id"; then

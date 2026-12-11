@@ -10,6 +10,7 @@ import core/console
 # 五个子模块各自持有自己的状态与依赖：scan（目录与发现）→ state（启停）→ assemble（产物）
 # → alias（子命令注册）→ run（执行）
 import plugin/run
+import plugin/toggle
 
 plugin_cli() {
   args.name "omakase plugin"
@@ -22,6 +23,7 @@ plugin_cli() {
   args.add_subcommand render "按启用列表重建装配产物" plugin_render_cli
   args.add_subcommand paths "每个插件里某个文件的 id 与路径 paths <文件名>" plugin_paths_cli
   args.add_subcommand run "执行插件 run <id> [参数…]（参数原样透传）" plugin_run_cli
+  args.add_subcommand toggle "开关：--list 列、--apply-all 重放、<id> [0|1] 翻转或设值" plugin_toggle_cli
 
   [ $# -gt 0 ] || {
     plugin_list_cli
@@ -41,6 +43,7 @@ plugin_list_cli() {
     state="$(plugin_state "$id")"
     deps="$(plugin_missing_deps "$id")"
     printf '%-12s %-8s %s' "$id" "$state" "$(plugin_field "$id" name)"
+    plugin_kinds_has "$id" toggle && printf '  [开关 %s]' "$(state_mark "$(plugin_toggle_state "$id")")"
     [ -n "$deps" ] && printf '（缺 %s）' "$deps"
     plugin_shadows_first_party "$id" && printf '  [覆盖第一方]'
     printf '\n'
@@ -88,8 +91,11 @@ plugin_info_cli() {
       sed 's/^\[module\///; s/\]$//' | tr '\n' ' ' || true)"
     printf 'bar 模块    %s\n' "${modules% }"
   fi
-  printf '实现        %s\n' "$(plugin_field "$id" bin)"
-  printf '依赖        %s\n' "$(plugin_field "$id" requires)"
+  [ -n "$(plugin_field "$id" bin)" ] && printf '实现        %s\n' "$(plugin_field "$id" bin)"
+  [ -n "$(plugin_field "$id" requires)" ] && printf '依赖        %s\n' "$(plugin_field "$id" requires)"
+  local toggle_deps
+  toggle_deps="$(plugin_toggle_deps "$id" 2> /dev/null)"
+  [ -n "$toggle_deps" ] && printf '开关依赖    %s\n' "$toggle_deps"
   local alias_of
   alias_of="$(plugin_field "$id" alias)"
   [ -z "$alias_of" ] || printf '别名        %s\n' "$alias_of"

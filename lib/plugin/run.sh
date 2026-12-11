@@ -5,6 +5,14 @@ import plugin/alias
 import plugin/state
 import plugin/assemble
 
+# 第一方随仓库分发，不受启用列表约束；第三方要显式启用。run 与开关共用
+plugin_ready() { # <id>
+  plugin_first_party "$1" && return 0
+  plugin_enabled "$1" && return 0
+  printf '%s 插件未启用（omakase plugin enable %s）\n' "$1" "$1" >&2
+  return 1
+}
+
 plugin_run() {
   local id="${1:-}" dir bin missing
   shift || true
@@ -16,11 +24,7 @@ plugin_run() {
     printf '未知插件：%s\n' "$id" >&2
     return 1
   fi
-  # 第一方随仓库分发，不受启用列表约束；第三方要显式启用
-  if ! plugin_first_party "$id" && ! plugin_enabled "$id"; then
-    printf '%s 插件未启用（omakase plugin enable %s）\n' "$id" "$id" >&2
-    return 1
-  fi
+  plugin_ready "$id" || return 1
   missing="$(plugin_missing_deps "$id")"
   if [ -n "$missing" ]; then
     printf '%s 缺依赖：%s\n' "$id" "$missing" >&2

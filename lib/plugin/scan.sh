@@ -30,7 +30,8 @@ plugin_bin_inside_dir() {
 }
 
 # 槽位由目录内容决定，不写进 plugin.conf：
-#   有 polybar.ini → bar-widget；有非空 bindings.sxhkd → bindings；写了 menu_label → menu
+#   有 polybar.ini → bar-widget；有非空 bindings.sxhkd → bindings；写了 menu_label → menu；
+#   有可执行的 toggle → toggle
 plugin_kinds() { # <id>：一行一个
   local dir kinds=""
   if [ -n "${_PLUGIN_KINDS[$1]+x}" ]; then
@@ -40,6 +41,7 @@ plugin_kinds() { # <id>：一行一个
   dir="$(plugin_dir "$1")" || return 0
   [ -f "$dir/polybar.ini" ] && kinds+="bar-widget"$'\n'
   [ -s "$dir/bindings.sxhkd" ] && kinds+="bindings"$'\n'
+  [ -x "$dir/toggle" ] && kinds+="toggle"$'\n'
   [ -n "$(plugin_field "$1" menu_label)" ] && kinds+="menu"$'\n'
   _PLUGIN_KINDS["$1"]="$kinds"
   [ -n "$kinds" ] && printf '%s' "$kinds"
