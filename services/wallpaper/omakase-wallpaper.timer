@@ -2,11 +2,9 @@
 Description=omakase 壁纸每小时轮换
 
 [Timer]
-# 整点触发，与内置后端的「按小时取图」对齐（+2min 错开登录瞬间的 session unit）
-OnCalendar=*-*-* *:02:00
-# 关机错过的那次，开机后补一次
-Persistent=true
-# 只在本用户有 X 会话时才有意义；无 DISPLAY 时 service 里的等待会自然跳过
+# 壁纸按小时取图，整点换
+OnCalendar=*-*-* *:00:00
+# 开机补跑会和 session 的登录重设重复，所以不设 Persistent
 Unit=omakase-wallpaper.service
 
 [Install]
