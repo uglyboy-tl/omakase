@@ -5,7 +5,7 @@
 
 # import.sh 自带重入保护：同进程里已加载就直接返回，子进程里重新装
 source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
-import core/args api/power/logout api/power/lock api/power/screensaver
+import core/args api/power/logout api/power/screensaver
 
 # 重启进固件设置：systemd 251+ 支持 --firmware-setup（需要 UEFI）；
 # legacy BIOS 或老 systemd 上退回到 reboot2bios（装了才用）
@@ -37,7 +37,7 @@ _power_action() {
     suspend) systemctl suspend ;;
     hibernate) systemctl hibernate ;;
     logout) power_logout ;;
-    lock) power_lock ;;
+    lock) power_screensaver --lock ;;
   esac
 }
 
@@ -49,9 +49,9 @@ _register() {
   args.add_subcommand bios "重启进固件设置，UEFI + systemd ≥ 251" _power_action
   args.add_subcommand suspend "睡眠" _power_action
   args.add_subcommand hibernate "休眠" _power_action
-  args.add_subcommand logout "注销：logind 优先，退回 bspc quit" _power_action
-  args.add_subcommand lock "锁屏：没有锁屏后端时退回内置屏保遮屏" _power_action
-  args.add_subcommand screensaver "内置屏保：--start(默认) | --stop | --status | --daemon | --dbus" power_screensaver
+  args.add_subcommand logout "注销：logind 停掉整个 session scope" _power_action
+  args.add_subcommand lock "锁屏：交给屏保服务的 Lock（认证由 locker_command 决定）" _power_action
+  args.add_subcommand screensaver "屏保：--start | --lock | --stop | --status（走 org.freedesktop.ScreenSaver）" power_screensaver
 }
 
 main() {

@@ -23,6 +23,9 @@ cmd_plugin() { exec "$OMAKASE_HOME/lib/plugin.sh" "$@"; }
 # 体检的重依赖不进 omakase 的启动路径，所以单独一个进程
 cmd_doctor() { exec "$OMAKASE_HOME/lib/doctor.sh" "$@"; }
 
+# 屏保服务是常驻进程：python 自己实现 org.freedesktop.ScreenSaver
+cmd_sys_screensaver() { exec "$OMAKASE_HOME/lib/sys-screensaver/service.py" "$@"; }
+
 _version() { printf 'omakase %s\n' "$VERSION"; }
 
 # 子命令表：名字 → 要执行的命令或函数。命名即分组：ui-* 手敲入口、sys-* 由 systemd 与安装器调。
@@ -57,6 +60,7 @@ _register_commands() {
 
   args.add_subcommand sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
   args.add_subcommand sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
+  args.add_subcommand sys-screensaver "屏保服务：实现 org.freedesktop.ScreenSaver（unit 用）" cmd_sys_screensaver
 
   plugin_register_commands
 }

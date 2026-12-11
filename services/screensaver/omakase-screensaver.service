@@ -1,17 +1,19 @@
 [Unit]
-Description=omakase 屏保（空闲后全屏轮播图片，有输入即结束）
+Description=omakase 屏保服务（实现 org.freedesktop.ScreenSaver）
 After=omakase-session.service
 
 [Service]
 Type=simple
-# user manager 启动早于 X，先等 socket 出现（DISPLAY 由会话 import 进来）
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -n "$DISPLAY" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#*:}" ] && exit 0; sleep 0.2; done; exit 0'
-ExecStart=%h/.local/bin/omakase power screensaver --daemon
+# 系统已经自带屏保服务（xfce4-screensaver 等占着 org.freedesktop.ScreenSaver）就不启动
+ExecCondition=%h/.local/bin/omakase power screensaver --needed
+# user manager 启动早于 X
+ExecStartPre=%h/.local/bin/omakase sys-session --x-ready
+ExecStart=%h/.local/bin/omakase sys-screensaver
 Restart=on-failure
 RestartSec=3
-# 前置条件不满足（缺 feh/xprintidle、图源为空）时脚本退 1：只失败一次，不反复重启
+# 退出 1 = 前置条件不满足（缺 python3-dbus 等），只失败一次
 RestartPreventExitStatus=1
-# 脚本要收尾（停 feh、恢复 DPMS），给足时间
+# 退出时要收尾：停驱动、恢复 DPMS
 TimeoutStopSec=10
 
 [Install]
