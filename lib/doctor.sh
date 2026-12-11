@@ -7,9 +7,16 @@
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/core/import.sh"
 
-import core/args render ui-theme sys-sxhkd ui-toggle plugin/run ui-wallpaper api/notify
+import core/args render ui-theme sys-sxhkd ui-toggle plugin/run ui-wallpaper api/notify api/power/screensaver
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
+
+_ok() { printf '  ✓ %s\n' "$*"; }
+_bad() { printf '  ✗ %s\n' "$*"; }
+_note() { printf '  - %s\n' "$*"; }
+
+# systemd user unit 的某个属性；unit 不存在时为空
+_unit_field() { systemctl --user show "$1" -p "$2" --value 2> /dev/null || true; }
 
 # "<分节>\t<包名>\t<检查方式>\t<说明>"；检查方式为 cmd:<命令> 或 py:<模块>，默认同包名
 _deps_entries() {
@@ -58,7 +65,7 @@ _dep_present() { # <包名|cmd:命令[|命令...]|py:模块>
 }
 
 doctor_deps() {
-  local ok="✓" no="✗" section pkg check desc cur=""
+  local section pkg check desc cur=""
   local -A titles=(
     [core]='依赖 - 核心（缺了核心功能不可用）'
     [feature]='依赖 - 功能（缺了对应功能自动消失）'
@@ -72,14 +79,14 @@ doctor_deps() {
       cur="$section"
     fi
     if _dep_present "$check"; then
-      printf '  %s %s\n' "$ok" "$pkg"
-    else
-      case "$section" in
-        core) printf '  %s %s（缺）：%s\n' "$no" "$pkg" "$desc" ;;
-        theme) printf '  - %s（未装，主题会跳过它）\n' "$pkg" ;;
-        *) printf '  - %s（未装）：%s\n' "$pkg" "$desc" ;;
-      esac
+      _ok "$pkg"
+      continue
     fi
+    case "$section" in
+      core) _bad "$pkg（缺）：$desc" ;;
+      theme) _note "$pkg（未装，主题会跳过它）" ;;
+      *) _note "$pkg（未装）：$desc" ;;
+    esac
   done < <(_deps_entries)
 }
 
@@ -161,7 +168,7 @@ _wire() {
 }
 
 doctor_wiring() {
-  local cfg="$XDG_CONFIG_HOME"
+  local cfg="$XDG_CONFIG_HOME" f app needle hint files
   printf '\n生成物接线\n'
 
   if [ -f "$cfg/rofi/colors.rasi" ]; then
@@ -170,52 +177,43 @@ doctor_wiring() {
     printf '  ✗ rofi colors.rasi 缺失：先跑一次 `omakase ui-theme <主题>`，否则 ui-menu/ui-keys 起不来\n'
   fi
 
-  # 插件自己的 rasi 由各插件的 render.conf 声明，已在「渲染声明」段逐个检查，这里不单独列名字
-
-  if command -v polybar > /dev/null 2>&1; then
-    _wire polybar "colors.ini" 'colors.ini 缺失时 polybar 启动失败' "$cfg"/polybar/*.ini
-    _wire 'polybar 模块' "plugins/polybar.ini" \
-      '在自己的 polybar 配置里 include-file 指向 plugins/polybar.ini' "$cfg"/polybar/*.ini
-    # 模块硬依赖 font-2 / font-3 / font-5 三个槽位（format-font / label-font），缺了图标是空白
-    local -a pbfiles=("$cfg"/polybar/*.ini "$cfg"/polybar/*/*.ini)
-    if [ -f "${pbfiles[0]}" ]; then
-      local slot missing_slots=()
-      for slot in 2 3 5; do
-        grep -qE "^[[:space:]]*font-${slot}[[:space:]]*=" "${pbfiles[@]}" 2> /dev/null || missing_slots+=("font-$slot")
-      done
-      [ "${#missing_slots[@]}" -eq 0 ] ||
-        printf '  ✗ polybar 配置缺字体槽：%s（模块的 format-font/label-font 指向它们，缺了图标会空白）\n' "${missing_slots[*]}"
-    fi
-  fi
-  if command -v alacritty > /dev/null 2>&1; then
-    _wire alacritty "colors.toml" '需在 [general] import 里引入' "$cfg"/alacritty/alacritty.toml
-  fi
-  if command -v ghostty > /dev/null 2>&1; then
-    _wire ghostty "colors.conf" '需 config-file/theme 指向 colors.conf' "$cfg"/ghostty/config*
-  fi
-  if command -v bspwm > /dev/null 2>&1; then
-    _wire bspwm "colors.sh" '需 source ~/.config/bspwm/colors.sh' "$cfg"/bspwm/bspwmrc
-  fi
-  if command -v zathura > /dev/null 2>&1; then
-    _wire zathura "colors.conf" '需 include colors.conf' "$cfg"/zathura/zathurarc
-  fi
-  if command -v fcitx5 > /dev/null 2>&1; then
-    _wire fcitx5 "Theme=omakase" '需一次性设 Theme=omakase' "$cfg"/fcitx5/conf/classicui.conf
-  fi
-  if command -v urxvt > /dev/null 2>&1; then
-    _wire urxvt "Xresources.d" '需 cpp #include 引 Xresources.d/*' "$cfg"/X11/Xresources "$HOME"/.Xresources
-  fi
-
-  local f
-  for f in "$cfg/gtk-3.0/gtk.css" "$cfg/gtk-4.0/gtk.css"; do
-    if [ -f "$f" ]; then
-      printf '  ✓ %s（整文件接管，勿手改）\n' "$(_shrink_path "$f")"
-    fi
+  # 应用|产物里的关键字符串|没引用时的提示|要查的文件（空格分隔，可含 glob）
+  local -a wires=(
+    "polybar|colors.ini|colors.ini 缺失时 polybar 启动失败|$cfg/polybar/*.ini"
+    "polybar 模块|plugins/polybar.ini|在自己的 polybar 配置里 include-file 指向它|$cfg/polybar/*.ini"
+    "alacritty|colors.toml|需在 [general] import 里引入|$cfg/alacritty/alacritty.toml"
+    "ghostty|colors.conf|需 config-file/theme 指向 colors.conf|$cfg/ghostty/config*"
+    "bspwm|colors.sh|需 source ~/.config/bspwm/colors.sh|$cfg/bspwm/bspwmrc"
+    "zathura|colors.conf|需 include colors.conf|$cfg/zathura/zathurarc"
+    "fcitx5|Theme=omakase|需一次性设 Theme=omakase|$cfg/fcitx5/conf/classicui.conf"
+    "urxvt|Xresources.d|需 cpp #include 引 Xresources.d/*|$cfg/X11/Xresources $HOME/.Xresources"
+    "btop|color_theme = \"omakase\"|btop 要一次性设 color_theme = \"omakase\"|$cfg/btop/btop.conf"
+  )
+  local w
+  for w in "${wires[@]}"; do
+    IFS='|' read -r app needle hint files <<< "$w"
+    command -v "${app%% *}" > /dev/null 2>&1 || continue
+    # shellcheck disable=SC2086  # files 是空格分隔的文件列表
+    _wire "$app" "$needle" "$hint" $files
   done
 
-  if command -v btop > /dev/null 2>&1; then
-    _wire btop "color_theme = \"omakase\"" 'btop 要一次性设 color_theme = "omakase"' "$cfg"/btop/btop.conf
+  # 模块硬依赖 font-2 / font-3 / font-5 三个槽位（format-font / label-font），缺了图标是空白
+  if command -v polybar > /dev/null 2>&1; then
+    local -a pbfiles=("$cfg"/polybar/*.ini "$cfg"/polybar/*/*.ini)
+    if [ -f "${pbfiles[0]}" ]; then
+      local slot missing=()
+      for slot in 2 3 5; do
+        grep -qE "^[[:space:]]*font-${slot}[[:space:]]*=" "${pbfiles[@]}" 2> /dev/null || missing+=("font-$slot")
+      done
+      [ "${#missing[@]}" -eq 0 ] ||
+        printf '  ✗ polybar 配置缺字体槽：%s（模块的 format-font/label-font 指向它们，缺了图标会空白）\n' "${missing[*]}"
+    fi
   fi
+
+  for f in "$cfg/gtk-3.0/gtk.css" "$cfg/gtk-4.0/gtk.css"; do
+    [ -f "$f" ] && printf '  ✓ %s（整文件接管，勿手改）\n' "$(_shrink_path "$f")"
+  done
+
   if command -v dunst > /dev/null 2>&1; then
     if [ -f "$cfg/dunst/dunstrc.d/colors.conf" ]; then
       printf '  ✓ dunst：dunstrc.d/colors.conf 已生成\n'
@@ -235,15 +233,15 @@ doctor_wiring() {
 }
 
 doctor_wallpaper() {
-  local ok="✓" no="✗" style st
+  local style st
   printf '\n壁纸\n'
   style="$(wallpaper_current 2> /dev/null || true)"
   if [ -n "$style" ] && wallpaper_validate "$style"; then
-    printf '  %s 当前风格：%s\n' "$ok" "$style"
+    _ok "当前风格：$style"
   elif [ -n "$style" ]; then
-    printf '  %s 当前风格 %s 不在图源目录（%s）\n' "$no" "$style" "$(_shrink_path "$WALLPAPER_DIR")"
+    _bad "当前风格 $style 不在图源目录（$(_shrink_path "$WALLPAPER_DIR")）"
   else
-    printf '  %s 没有记录风格（跑一次 `omakase ui-wallpaper`）\n' "$no"
+    _bad '没有记录风格（跑一次 `omakase ui-wallpaper`）'
   fi
 
   local wcmd preset
@@ -252,17 +250,17 @@ doctor_wallpaper() {
     @*)
       preset="${wcmd#@}"
       if [ -n "${WALLPAPER_PRESETS["$preset"]:-}" ]; then
-        printf '  %s 后端预设：@%s\n' "$ok" "$preset"
+        _ok "后端预设：@$preset"
       else
-        printf '  %s 后端预设 @%s 不存在（可选：%s）\n' "$no" "$preset" "${!WALLPAPER_PRESETS[*]}"
+        _bad "后端预设 @$preset 不存在（可选：${!WALLPAPER_PRESETS[*]}）"
       fi
       ;;
     *)
       preset="${wcmd%% *}"
       if [ -x "$preset" ] || command -v "$preset" > /dev/null 2>&1; then
-        printf '  %s 后端命令：%s\n' "$ok" "$preset"
+        _ok "后端命令：$preset"
       else
-        printf '  %s 后端命令不存在：%s（旧版这里填的是 dwall 路径，现在写 @预设 或完整命令）\n' "$no" "$preset"
+        _bad "后端命令不存在：$preset（旧版这里填的是 dwall 路径，现在写 @预设 或完整命令）"
       fi
       ;;
   esac
@@ -271,63 +269,75 @@ doctor_wallpaper() {
     local n
     n="$(crontab -l 2> /dev/null | grep -cF -- 'omakase' || true)"
     if [ "${n:-0}" -gt 0 ]; then
-      printf '  %s crontab 里还有 %s 条 omakase 条目：crontab -l | grep -v omakase | crontab -\n' "$no" "$n"
+      _bad "crontab 里还有 $n 条 omakase 条目：crontab -l | grep -v omakase | crontab -"
     fi
   fi
 
-  st="$(systemctl --user is-enabled omakase-wallpaper.timer 2> /dev/null || true)"
+  st="$(_unit_field omakase-wallpaper.timer UnitFileState)"
   if [ "$st" = "enabled" ]; then
-    printf '  %s 每小时轮换：omakase-wallpaper.timer 已启用\n' "$ok"
+    _ok "每小时轮换：omakase-wallpaper.timer 已启用"
   else
-    printf '  %s 每小时轮换：omakase-wallpaper.timer 未启用（%s）\n' "$no" "${st:-not-found}"
+    _bad "每小时轮换：omakase-wallpaper.timer 未启用（${st:-not-found}）"
     printf '     systemctl --user enable --now omakase-wallpaper.timer\n'
   fi
 
-  st="$(systemctl --user is-active omakase-wallpaper.timer 2> /dev/null || true)"
+  st="$(_unit_field omakase-wallpaper.timer ActiveState)"
   if [ "$st" = "active" ]; then
     local next_us next_at=""
-    next_us="$(systemctl --user show omakase-wallpaper.timer -p NextElapseUSecRealtime --value 2> /dev/null)"
+    next_us="$(_unit_field omakase-wallpaper.timer NextElapseUSecRealtime)"
     case "$next_us" in
       '' | 0 | n/a) ;;
       *) next_at="$next_us" ;;
     esac
-    printf '  %s timer 正在运行%s\n' "$ok" "${next_at:+（下次 $next_at）}"
+    _ok "timer 正在运行${next_at:+（下次 $next_at）}"
   else
-    printf '  %s timer 未运行（%s）\n' "$no" "${st:-inactive}"
+    _bad "timer 未运行（${st:-inactive}）"
   fi
 
   if [ -z "${DISPLAY:-}" ]; then
-    printf '  - 无 DISPLAY，跳过根窗口检查\n'
+    _note "无 DISPLAY，跳过根窗口检查"
   elif xprop -root _XROOTPMAP_ID 2> /dev/null | grep -q 'PIXMAP'; then
-    printf '  %s 根窗口有背景\n' "$ok"
+    _ok "根窗口有背景"
   else
-    printf '  %s 根窗口没有背景：`omakase ui-wallpaper %s` 或看 logs/session.log\n' "$no" "${style:-<风格>}"
+    _bad "根窗口没有背景：$(omakase ui-wallpaper ${style:-<风格>}) 或看 logs/session.log"
   fi
 }
 
-# 屏保：缺 feh/xprintidle 或图源为空时守护进程会静默退出，这里提前暴露
+# 屏保：先看谁在服务（本项目的服务 / 系统自带），再看画面所需的依赖与图源
 doctor_screensaver() {
-  local ok="✓" no="✗" dir count
+  local dir count
   printf '\n屏保\n'
-  for cmd in feh xprintidle; do
-    if command -v "$cmd" > /dev/null 2>&1; then
-      printf '  %s %s\n' "$ok" "$cmd"
-    else
-      printf '  %s %s（缺，屏保不会启动）\n' "$no" "$cmd"
-    fi
-  done
+  if ! _ss_resolve; then
+    _bad "没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）"
+    return 0
+  fi
+  if [ "$SS_PROVIDER" = xscreensaver ]; then
+    _ok "服务：xscreensaver（用户自己跑的）"
+  else
+    _ok "服务：$SS_BUS"
+  fi
+
+  # 系统自带屏保时，画面与图源由它决定，这里只报服务归属
+  if [ "$(_unit_field omakase-screensaver.service ActiveState)" != active ]; then
+    return 0
+  fi
+  if ! command -v feh > /dev/null 2>&1 || ! command -v xprintidle > /dev/null 2>&1; then
+    _note "缺 feh 或 xprintidle：只用 X 自带的黑屏"
+    return 0
+  fi
+  _ok "feh + xprintidle：轮播图片"
   dir="$(omakase_conf screensaver_dir)"
   [ -n "$dir" ] || dir="$(omakase_conf wallpaper_dir)"
   [ -n "$dir" ] || dir="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   if [ ! -d "$dir" ]; then
-    printf '  %s 图源目录不存在：%s\n' "$no" "$(_shrink_path "$dir")"
+    _bad "图源目录不存在：$(_shrink_path "$dir")"
     return 0
   fi
   count="$(find "$dir" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2> /dev/null | head -n 200 | wc -l)"
   if [ "$count" -gt 0 ]; then
-    printf '  %s 图源 %s（至少 %s 张）\n' "$ok" "$(_shrink_path "$dir")" "$count"
+    _ok "图源 $(_shrink_path "$dir")（至少 $count 张）"
   else
-    printf '  %s 图源目录里没有图片：%s（submodule 未初始化？）\n' "$no" "$(_shrink_path "$dir")"
+    _bad "图源目录里没有图片：$(_shrink_path "$dir")（submodule 未初始化？）"
   fi
 }
 
@@ -386,90 +396,86 @@ doctor_plugin_conf_keys() {
   fi
 }
 
-doctor_plugins() {
-  local ok="✓" no="✗" dash="-" id state deps any=0
-  printf '\n插件\n'
+_plugins_list() {
+  local id state deps any=0
   while IFS= read -r id; do
+    any=1
     state="$(plugin_state "$id")"
     deps="$(plugin_missing_deps "$id")"
-    any=1
     case "$state" in
-      enabled) printf '  %s %-12s %s\n' "$ok" "$id" "$(plugin_field "$id" name)" ;;
-      bundled) printf '  %s %-12s %s\n' "$ok" "$id" "$(plugin_field "$id" name)" ;;
-      disabled) printf '  %s %-12s %s（未启用）\n' "$dash" "$id" "$(plugin_field "$id" name)" ;;
-      blocked) printf '  %s %-12s %s（缺 %s）\n' "$no" "$id" "$(plugin_field "$id" name)" "$deps" ;;
+      enabled | bundled) printf '  ✓ %-12s %s\n' "$id" "$(plugin_field "$id" name)" ;;
+      disabled) printf '  - %-12s %s（未启用）\n' "$id" "$(plugin_field "$id" name)" ;;
+      blocked) printf '  ✗ %-12s %s（缺 %s）\n' "$id" "$(plugin_field "$id" name)" "$deps" ;;
     esac
   done < <(plugin_ids)
   [ "$any" = 1 ] || printf '  （没有发现插件）\n'
+}
 
-  # 有 plugin.conf 但 id 缺失/非法的目录：插件会静默消失，必须报出来
-  local bad
+# 目录 id 缺失/非法与 alias 冲突：插件会静默消失或静默失效，必须报出来
+_plugins_bad() {
+  local bad kind alias who
   while IFS= read -r bad; do
-    [ -n "$bad" ] && printf '  %s %s\n' "$no" "$bad"
+    [ -n "$bad" ] && printf '  ✗ %s\n' "$bad"
   done < <(plugin_bad_dirs)
-
-  local kind alias who
   while IFS=$'\t' read -r kind alias who; do
     [ -n "$kind" ] || continue
     case "$kind" in
-      reserved) printf '  %s 插件 %s 的 alias「%s」是保留字（%s），不会生效\n' "$no" "$who" "$alias" "${PLUGIN_ALIAS_RESERVED[*]}" ;;
-      duplicate) printf '  %s 两个插件抢同一个 alias「%s」：%s（只有第一个生效）\n' "$no" "$alias" "$who" ;;
+      reserved) printf '  ✗ 插件 %s 的 alias「%s」是保留字（%s），不会生效\n' "$who" "$alias" "${PLUGIN_ALIAS_RESERVED[*]}" ;;
+      duplicate) printf '  ✗ 两个插件抢同一个 alias「%s」：%s（只有第一个生效）\n' "$alias" "$who" ;;
     esac
   done < <(plugin_alias_conflicts)
+}
 
-  local f
+_plugins_outputs() {
+  local f id wired=0 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar" cfg
+  local -a stale=() all=()
+  mapfile -t all < <(plugin_ids)
   for f in "$PLUGINS_POLYBAR_OUT" "$PLUGINS_SXHKD_OUT"; do
-    if [ ! -f "$f" ]; then
-      printf '  %s %s 不存在（跑一次 omakase-setup 或 omakase plugin render）\n' "$no" "$(_shrink_path "$f")"
-    fi
+    [ -f "$f" ] || printf '  ✗ %s 不存在（跑一次 omakase-setup 或 omakase plugin render）\n' "$(_shrink_path "$f")"
   done
-
-  local stale=()
   while IFS= read -r id; do
     plugin_wired "$id" || stale+=("$id")
   done < <(plugin_merged_ids)
   if [ "${#stale[@]}" -gt 0 ]; then
-    printf '  %s 生成物少了这些插件的段落：%s（跑一次 omakase plugin render）\n' "$no" "${stale[*]}"
-  elif [ "$any" = 1 ]; then
-    printf '  %s 生成物与启用列表一致\n' "$ok"
+    printf '  ✗ 生成物少了这些插件的段落：%s（跑一次 omakase plugin render）\n' "${stale[*]}"
+  elif [ "${#all[@]}" -gt 0 ]; then
+    printf '  ✓ 生成物与启用列表一致\n'
   fi
-
-  local wired=0 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar" cfg
   for cfg in "$cfgdir"/*.ini; do
     [ -f "$cfg" ] || continue
     grep -q "plugins/polybar.ini" "$cfg" 2> /dev/null && wired=1 && break
   done
-  if [ "$wired" = 0 ] && [ "$any" = 1 ]; then
-    printf '  %s 没有任何 polybar 配置引用 plugins/polybar.ini：插件里的 bar 模块不会显示\n' "$dash"
-  fi
+  [ "$wired" = 1 ] || printf '  - 没有任何 polybar 配置引用 plugins/polybar.ini：插件里的 bar 模块不会显示\n'
+}
 
+doctor_plugins() {
+  printf '\n插件\n'
+  _plugins_list
+  _plugins_bad
+  _plugins_outputs
   doctor_plugin_includes "$OMAKASE_HOME/plugins/polybar.ini"
   doctor_plugin_conf_keys
   if command -v polybar > /dev/null 2>&1 && ! pgrep -x polybar > /dev/null 2>&1; then
-    printf '  %s polybar 没在运行：插件里的 bar 模块看不到（插件本身不受影响）\n' "$dash"
+    printf '  - polybar 没在运行：插件里的 bar 模块看不到（插件本身不受影响）\n'
   fi
 }
 
-doctor() {
-  local version
-  version="$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev')"
+_dir_mark() {
+  if [ ! -d "$1" ]; then
+    printf '✗ 不存在'
+  elif [ -w "$1" ]; then
+    printf '✓'
+  else
+    printf '✗ 不可写'
+  fi
+}
+
+doctor_paths() {
   local state_home config_dir cache_dir
   state_home="$(path.state_dir)"
   config_dir="$(path.config_dir)"
   cache_dir="$(path.cache_dir)"
-  printf 'omakase %s\n\n' "$version"
-
-  # 目录：存在且可写才算 ✓（不猜、不自动创建）
-  _dir_mark() {
-    if [ ! -d "$1" ]; then
-      printf '✗ 不存在'
-    elif [ -w "$1" ]; then
-      printf '✓'
-    else
-      printf '✗ 不可写'
-    fi
-  }
-  printf '路径\n'
+  printf 'omakase %s\n\n路径\n' "$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev')"
   printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
   printf '  %s 产物目录      %s\n' "$(_dir_mark "$config_dir")" "$config_dir"
   printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home")" "$state_home"
@@ -479,79 +485,80 @@ doctor() {
   else
     printf '  - 当前主题      未设置（跑一次 `omakase ui-theme`）\n'
   fi
+}
 
+# 本地配置：能解析、不写没声明的 key
+doctor_config_file() {
   printf '\n配置（生效值；`*` = 被本地配置覆盖）\n'
-  if [ -f "$OMAKASE_CONF_LOCAL" ]; then
-    printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
-  else
+  if [ ! -f "$OMAKASE_CONF_LOCAL" ]; then
     printf '  本地配置 未创建（%s）\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+    return 0
   fi
-  if [ -f "$OMAKASE_CONF_LOCAL" ]; then
-    local -A known=()
-    local line k
-    while IFS= read -r key; do known["$key"]=1; done < <(omakase_conf_keys)
-    while IFS= read -r line; do
-      case "$line" in '' | '#'*) continue ;; esac
-      case "$line" in
-        *=*) ;;
-        *)
-          printf '  ✗ 本地配置这一行没有 `=`：%s\n' "$line"
-          continue
-          ;;
-      esac
-      k="${line%%=*}"
-      k="${k//[[:space:]]/}"
-      if [ -z "${known[$k]:-}" ]; then
-        printf '  ✗ 本地配置里未知 key：%s（不会生效）\n' "$k"
-      fi
-    done < "$OMAKASE_CONF_LOCAL"
-  fi
-
-  local vk vv vd
-  while IFS= read -r vk; do
-    vd="$(omakase_conf_default "$vk")"
-    case "$vd" in '' | *[!0-9]*) continue ;; esac
-    vv="$(omakase_conf "$vk" "")"
-    [ -n "$vv" ] || continue
-    case "$vv" in
-      *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$vk" "$vv" ;;
+  printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+  local -A known=()
+  local line key
+  while IFS= read -r key; do known["$key"]=1; done < <(omakase_conf_keys)
+  while IFS= read -r line; do
+    case "$line" in '' | '#'*) continue ;; esac
+    case "$line" in
+      *=*) ;;
+      *)
+        printf '  ✗ 本地配置这一行没有 `=`：%s\n' "$line"
+        continue
+        ;;
     esac
+    key="${line%%=*}"
+    key="${key//[[:space:]]/}"
+    [ -n "${known[$key]:-}" ] || printf '  ✗ 本地配置里未知 key：%s（不会生效）\n' "$key"
+  done < "$OMAKASE_CONF_LOCAL"
+}
+
+# 数字与枚举：可选值来自 api/notify 的 osd_backend_names，加后端不用改这里
+doctor_config_values() {
+  local key value osd_backends w h bad
+  while IFS= read -r key; do
+    case "$(omakase_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
+    value="$(omakase_conf "$key" "")"
+    [ -n "$value" ] || continue
+    case "$value" in *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$key" "$value" ;; esac
   done < <(omakase_conf_keys)
+
   local dup
   while IFS= read -r dup; do
     [ -n "$dup" ] && printf '  ✗ %s 被多个 defaults 文件重复声明（后者覆盖前者）\n' "$dup"
   done < <(omakase_conf_duplicate_keys)
-  # 枚举型的核心键值域写在这里；osd 的取值来自 lib/api/notify.sh 的 osd_backend_names，加后端不用改这里
-  local osd_backends
+
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
-  for vk in osd x_screensaver; do
-    vv="$(omakase_conf "$vk" "")"
-    if [ -z "$vv" ]; then
-      printf '  ✗ %s 被置空（删掉这一行用默认值）\n' "$vk"
+  for key in osd x_screensaver; do
+    value="$(omakase_conf "$key" "")"
+    if [ -z "$value" ]; then
+      printf '  ✗ %s 被置空（删掉这一行用默认值）\n' "$key"
       continue
     fi
-    case "$vk:$vv" in
+    case "$key:$value" in
       osd:*)
         case " $osd_backends " in
-          *" ${vv} "*) ;;
-          *) printf '  ✗ osd 只能是 %s：%s\n' "${osd_backends% }" "$vv" ;;
+          *" $value "*) ;;
+          *) printf '  ✗ osd 只能是 %s：%s\n' "${osd_backends% }" "$value" ;;
         esac
         ;;
       x_screensaver:off | x_screensaver:leave) ;;
-      x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$vv" ;;
+      x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$value" ;;
     esac
   done
-  # 插件自己的键（如 powermenu_advanced）由插件在运行时校验并提示，doctor 不替它维护枚举
-  for vk in capture_mode capture_mode_native; do
-    vv="$(omakase_conf "$vk" "")"
-    [ -n "$vv" ] || continue
-    local w="${vv%%x*}" h="${vv##*x}" bad=0
-    case "$vv" in *x*x*) bad=1 ;; esac
+
+  for key in capture_mode capture_mode_native; do
+    value="$(omakase_conf "$key" "")"
+    [ -n "$value" ] || continue
+    w="${value%%x*}" h="${value##*x}" bad=0
+    case "$value" in *x*x*) bad=1 ;; esac
     case "$w" in '' | *[!0-9]* | 0*) bad=1 ;; esac
     case "$h" in '' | *[!0-9]* | 0*) bad=1 ;; esac
-    [ "$bad" = 0 ] || printf '  ✗ %s 应形如 2560x1440：%s\n' "$vk" "$vv"
+    [ "$bad" = 0 ] || printf '  ✗ %s 应形如 2560x1440：%s\n' "$key" "$value"
   done
+}
 
+doctor_config_dump() {
   local key value mark
   while IFS= read -r key; do
     [ -n "$key" ] || continue
@@ -559,96 +566,124 @@ doctor() {
     if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL" 2> /dev/null; then mark=" *"; else mark=""; fi
     printf '  %-24s %s%s\n' "$key" "${value:-（空）}" "$mark"
   done < <(omakase_conf_keys)
+}
 
-  local term_pref term_found="" t
-  term_pref="$(omakase_conf terminal)"
-  for t in "${term_pref:-}" ghostty alacritty x-terminal-emulator xterm; do
-    [ -n "$t" ] || continue
-    if command -v "$t" > /dev/null 2>&1; then
-      term_found="$t"
+doctor_config() {
+  doctor_config_file
+  doctor_config_values
+  doctor_config_dump
+}
+
+doctor_backends() {
+  local pref found="" cand
+  pref="$(omakase_conf terminal)"
+  for cand in "${pref:-}" ghostty alacritty x-terminal-emulator xterm; do
+    [ -n "$cand" ] || continue
+    if command -v "$cand" > /dev/null 2>&1; then
+      found="$cand"
       break
     fi
   done
-  printf '  终端：偏好=%s，实际可用=%s\n' "${term_pref:-未设置}" "${term_found:-无}"
-
-  doctor_deps
+  printf '  终端：偏好=%s，实际可用=%s\n' "${pref:-未设置}" "${found:-无}"
 
   local vol=""
-  for t in wpctl pactl amixer; do
-    if command -v "$t" > /dev/null 2>&1; then
-      vol="$t"
+  for cand in wpctl pactl amixer; do
+    if command -v "$cand" > /dev/null 2>&1; then
+      vol="$cand"
       break
     fi
   done
   printf '\n音量后端（wpctl / pactl / amixer 任一）\n'
   if [ -n "$vol" ]; then
-    printf '  ✓ %s\n' "$vol"
+    _ok "$vol"
   else
-    printf '  ✗ 一个都没有：音量键与 OSD 不可用\n'
+    _bad "一个都没有：音量键与 OSD 不可用"
   fi
+}
 
+doctor_session() {
   printf '\n会话（systemd user）\n'
   if systemctl --user show-environment 2> /dev/null | grep -q '^DISPLAY='; then
-    printf '  ✓ user 环境里有 DISPLAY\n'
+    _ok "user 环境里有 DISPLAY"
   else
-    printf '  ✗ user 环境里没有 DISPLAY：session / 屏保 / sxhkd 会空转\n'
+    _bad "user 环境里没有 DISPLAY：session / 屏保 / sxhkd 会空转"
     printf '     修法：会话启动脚本里 `systemctl --user import-environment DISPLAY XAUTHORITY`\n'
   fi
-  local u st
-  local linger
+  local linger unit state result
   linger="$(loginctl show-user "$(id -un)" -p Linger --value 2> /dev/null || printf 'no')"
-  for u in omakase-session.service omakase-session-watch.service omakase-screensaver.service omakase-screensaver-dbus.service omakase-sxhkd.service; do
-    # watch 只在 linger 开着时才会启动（unit 里的 ConditionPathExists）
-    if [ "$u" = omakase-session-watch.service ] && [ "$linger" != "yes" ]; then
-      printf '  ✓ %s（linger=no，不需要）\n' "$u"
+  for unit in omakase-session.service omakase-session-watch.service omakase-screensaver.service omakase-sxhkd.service; do
+    if [ "$unit" = omakase-session-watch.service ] && [ "$linger" != yes ]; then
+      _ok "$unit（linger=no，不需要）"
       continue
     fi
-    st="$(systemctl --user is-active "$u" 2> /dev/null || true)"
-    if [ "$st" = "active" ]; then
-      printf '  ✓ %s\n' "$u"
-    else
-      local result
-      result="$(systemctl --user show "$u" -p Result --value 2> /dev/null || true)"
-      printf '  ✗ %s（%s%s）\n' "$u" "${st:-not-found}" "${result:+，上次结果 $result}"
-      printf '     systemctl --user status %s / journalctl --user -u %s\n' "$u" "$u"
+    state="$(_unit_field "$unit" ActiveState)"
+    if [ "$state" = active ]; then
+      _ok "$unit"
+      continue
     fi
+    result="$(_unit_field "$unit" Result)"
+    # 屏保服务在别人服务时自行退出（exec-condition 或被 gate 拦下后 exit 0），不算失败
+    if [ "$unit" = omakase-screensaver.service ] &&
+      { [ "$result" = exec-condition ] || [ "$result" = success ]; }; then
+      _note "$unit（已让位给系统屏保）"
+      continue
+    fi
+    _bad "$unit（${state:-not-found}${result:+，上次结果 $result}）"
+    printf '     systemctl --user status %s / journalctl --user -u %s\n' "$unit" "$unit"
   done
+}
 
-  doctor_render_conf
-  doctor_plugins
-  doctor_wiring
-  doctor_wallpaper
-  doctor_screensaver
+doctor_artifacts() {
+  local state_home sig current
+  state_home="$(path.state_dir)"
+  sig="$state_home/render.sig"
+  printf '\n生成物\n'
+  current="$(render_signature || true)"
+  if [ -z "$current" ]; then
+    _bad "算不出渲染签名（模板目录缺失？检查 $OMAKASE_THEMES_DIR/templates）"
+  elif [ ! -f "$sig" ]; then
+    _note '还没有渲染记录（跑一次 `omakase ui-theme <主题>` 会留下）'
+  elif [ "$(cat "$sig" 2> /dev/null)" = "$current" ]; then
+    _ok "生成物与当前模板一致"
+  else
+    local theme
+    theme="$(cat "$state_home/theme/current" 2> /dev/null || printf '<当前主题>')"
+    _bad "生成物来自旧模板/旧版本，跑一次 $(omakase ui-theme $theme) 刷新"
+  fi
+}
 
+doctor_themes() {
   local -a names=()
   mapfile -t names < <(theme_names)
-  printf '\n生成物\n'
-  local sig_file="$state_home/render.sig" cur_sig=""
-  cur_sig="$(render_signature || true)"
-  if [ -z "$cur_sig" ]; then
-    printf '  ✗ 算不出渲染签名（模板目录缺失？检查 %s）\n' "$OMAKASE_THEMES_DIR/templates"
-  elif [ -f "$sig_file" ]; then
-    if [ "$(cat "$sig_file" 2> /dev/null)" = "$cur_sig" ]; then
-      printf '  ✓ 生成物与当前模板一致\n'
-    else
-      printf '  ✗ 生成物来自旧模板/旧版本，跑一次 `omakase ui-theme %s` 刷新\n' \
-        "$(cat "$state_home/theme/current" 2> /dev/null || printf '<当前主题>')"
-    fi
-  else
-    printf '  - 还没有渲染记录（跑一次 `omakase ui-theme <主题>` 会留下）\n'
-  fi
-
   printf '\n主题（%s 个）\n' "${#names[@]}"
-  local n
-  for n in "${names[@]}"; do printf '  %s\n' "$n"; done
+  local name
+  for name in "${names[@]}"; do printf '  %s\n' "$name"; done
+}
 
-  printf '\n开关（缺依赖的开关不在这里）\n'
+doctor_toggles() {
   local key label state any=0
+  printf '\n开关（缺依赖的开关不在这里）\n'
   while IFS=$'\t' read -r key label state; do
     printf '  %-20s %s：%s\n' "$key" "$label" "$(state_mark "$state")"
     any=1
   done < <(toggle_lines)
   [ "$any" = 1 ] || printf '  （无）\n'
+}
+
+doctor() {
+  doctor_paths
+  doctor_config
+  doctor_deps
+  doctor_backends
+  doctor_session
+  doctor_render_conf
+  doctor_plugins
+  doctor_wiring
+  doctor_wallpaper
+  doctor_screensaver
+  doctor_artifacts
+  doctor_themes
+  doctor_toggles
 }
 
 _register() {
@@ -658,16 +693,19 @@ _register() {
   args.add_subcommand artifacts "产物清单：本项目会写入的文件（一行一个绝对路径）" artifacts_cli
 }
 
+# EXIT trap 在 main 返回之后才跑，那时函数局部变量已经没了，所以用全局
+_doctor_log=""
+
 main() {
   _register
   args.process "$@"
 
-  # 没给子命令：跑体检。保持边跑边打（依赖探测、systemctl 不缓冲），退出码从落盘输出里判
-  local log rc=0
-  log="$(mktemp)"
-  trap 'rm -f "$log"' EXIT
-  doctor 2>&1 | tee "$log"
-  grep -q '✗' "$log" && rc=1
+  # 没给子命令：跑体检。边跑边打（依赖探测、systemctl 不缓冲），退出码从落盘输出里判
+  local rc=0
+  _doctor_log="$(mktemp)"
+  trap 'rm -f "$_doctor_log"' EXIT
+  doctor 2>&1 | tee "$_doctor_log"
+  grep -q '✗' "$_doctor_log" && rc=1
   return "$rc"
 }
 
