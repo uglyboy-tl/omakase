@@ -19,25 +19,28 @@ bash                        # 所有入口脚本
 coreutils                   # 基础命令 [cmd: ls]
 util-linux                  # flock / mktemp / readlink（sxhkd 启动锁、亮度锁）[cmd: flock]
 systemd                     # user 会话与 unit；power 用 systemctl / loginctl [cmd: systemctl]
-python3                     # 预览图、ANSI 转换、预览缓存、pw-dump JSON、D-Bus 抑制服务
+python3                     # 预览图、ANSI 转换、预览缓存、pw-dump JSON、屏保服务
 sxhkd                       # 快捷键：本项目定义的键一律走它（omakase sys-sxhkd 管生命周期）
-x11-utils                   # xprop：窗口 / WM 状态探测（全屏判定、合成器稳定性、会话监视）[cmd: xprop]
+x11-utils                   # xprop：WM 标识、根窗口背景、合成器稳定性、会话监视 [cmd: xprop]
 libnotify-bin               # 桌面通知：notify 与 OSD 都走 notify-send [cmd: notify-send]
 procps                      # pgrep / pkill：sxhkd 接管、dunst 探测、字体与渲染重载 [cmd: pgrep]
 
 # 以下都是「默认实现」：层本身不依赖具体 WM / 面板 / 选择器 / 合成器，缺了换别的
 # ===== feature =====
-bspwm                       # 默认窗口管理器 [cmd: bspc]
+bspwm                       # 默认窗口管理器（本项目读 EWMH，运行时不调 bspc）[cmd: bspc]
 polybar                     # 状态栏；颜色与模块脚本都由本项目渲染，自带条就不用
 rofi                        # 选择界面主体；缺了退到 fzf
 feh                         # 壁纸默认后端（@feh）与内置屏保的图片渲染器
+xscreensaver                # 可选屏保：在跑时 power screensaver 直接驱动它，我们的服务不启动 [cmd: xscreensaver-command]
+dbus                        # dbus-send：power screensaver 与外部屏保服务通信，doctor 也用它查 [cmd: dbus-send]
 picom                       # 合成器（圆角/阴影/模糊）；polybar-float 开关也依赖它
 dunst                       # OSD 后端之一，提供 dunstify（进度条 + 原位替换）；通知本身走 notify-send
 fzf                         # TUI 选择界面（无图形会话，或 `--tui` 时用；缺了自动走 rofi）
 imagemagick                 # 预览缩放、字体样张（IM7 的 magick 或 IM6 的 convert）[cmd: magick|convert]
 maim                        # 截图（omakase screenshot；缺了截图报错，其余不受影响）
 xclip                       # 剪贴板后端（omakase clipboard / screenshot 复制；缺了只能存文件）
-x11-xserver-utils           # xset / xrdb：熄屏策略与 urxvt 颜色重载 [cmd: xset]
+x11-xserver-utils           # xset：关 X 自带屏保、抑制期临时关 DPMS；xrdb 给 urxvt 载色 [cmd: xset]
+i3lock                      # 锁屏实现之一（也可 slock / xsecurelock / betterlockscreen），装上后在 locker_command 里指定 [cmd: i3lock|slock|xsecurelock|betterlockscreen]
 xdotool                     # 按 class 找 Polybar 窗口
 xprintidle                  # 空闲检测（屏保）
 bluez                       # 蓝牙菜单（bluetooth 插件的 requires）[cmd: bluetoothctl]
@@ -51,7 +54,7 @@ jq                          # 开发工具：themes/capture.sh 生成主题预�
 fastfetch                   # 「关于」菜单（缺了用内置的最小系统信息兜底）
 fontconfig                  # 字体切换与样张（fc-list / fc-match / fc-cache）[cmd: fc-list]
 wireplumber                 # 音量后端之一（首选）；pactl / amixer 作为回退，三者有其一即可 [cmd: wpctl]
-python3-dbus                # 屏保抑制服务（org.freedesktop.ScreenSaver）[py: dbus]
+python3-dbus                # 屏保服务（org.freedesktop.ScreenSaver）[py: dbus]
 python3-gi                  # 同上（GLib 主循环）[py: gi]
 
 # ===== theme =====
