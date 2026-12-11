@@ -7,7 +7,7 @@ source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/core/import.sh"
 
 import core/args
 import sys-sxhkd sys-session log config ui-theme \
-  ui-wallpaper ui-font ui-keys ui-toggle plugin/alias \
+  ui-wallpaper ui-font ui-keys plugin/alias \
   api/notify api/clipboard/api api/screenshot/api api/volume \
   api/brightness/api
 VERSION="$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev\n')"
@@ -41,7 +41,7 @@ _register_commands() {
   args.add_options "version" "v" "显示版本"
 
   args.add_subcommand menu "设置菜单 menu [页] [--tui|--gui]（实现：menu/menu）" menu_cli
-  args.add_subcommand plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run}" cmd_plugin
+  args.add_subcommand plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run|toggle}" cmd_plugin
   args.add_subcommand config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
   args.add_subcommand notify "发一条通知 notify [-e|--error] <文本>" notify_cli
   args.add_subcommand clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
@@ -54,7 +54,6 @@ _register_commands() {
   args.add_subcommand ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
   args.add_subcommand ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
   args.add_subcommand ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
-  args.add_subcommand ui-toggle "开关 ui-toggle [--list] [键 [0|1]]：列 / 翻转 / 设值" toggle_cli
 
   args.add_subcommand doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" cmd_doctor
 
