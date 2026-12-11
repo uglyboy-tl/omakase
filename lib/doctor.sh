@@ -7,7 +7,7 @@
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/core/import.sh"
 
-import core/args render ui-theme sys-sxhkd ui-toggle plugin/run ui-wallpaper api/notify api/power/screensaver
+import core/args render ui-theme sys-sxhkd plugin/run plugin/toggle ui-wallpaper api/notify api/power/screensaver
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -661,12 +661,17 @@ doctor_themes() {
 }
 
 doctor_toggles() {
-  local key label state any=0
-  printf '\n开关（缺依赖的开关不在这里）\n'
-  while IFS=$'\t' read -r key label state; do
-    printf '  %-20s %s：%s\n' "$key" "$label" "$(state_mark "$state")"
+  local id missing any=0
+  printf '\n开关\n'
+  while IFS= read -r id; do
+    missing="$(plugin_toggle_missing "$id")"
+    if [ -n "$missing" ]; then
+      printf '  %-20s %s：缺 %s\n' "$id" "$(plugin_field "$id" name)" "$(printf '%s' "$missing" | tr '\n' ' ')"
+    else
+      printf '  %-20s %s：%s\n' "$id" "$(plugin_field "$id" name)" "$(state_mark "$(plugin_toggle_state "$id")")"
+    fi
     any=1
-  done < <(toggle_lines)
+  done < <(plugin_toggle_ids)
   [ "$any" = 1 ] || printf '  （无）\n'
 }
 
