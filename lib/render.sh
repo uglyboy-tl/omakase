@@ -212,9 +212,24 @@ render() {
 }
 
 OMAKASE_THEMES_DIR="${OMAKASE_THEMES_DIR:-${OMAKASE_HOME:-}/themes}"
+THEMES_USER_DIR="${THEMES_USER_DIR:-$(path.config_dir)/themes}"
+THEMES_USER_DIR="${THEMES_USER_DIR%/}"
 COLORS_DIR="$OMAKASE_THEMES_DIR/colors"
 TEMPLATES_DIR="$OMAKASE_THEMES_DIR/templates"
 RENDER_CONF_FILE="${RENDER_CONF_FILE:-$OMAKASE_THEMES_DIR/render.conf}"
+
+# 主题目录：用户目录优先，同名整只覆盖仓库里的
+theme_dir() { # <名字>
+  local d
+  case "${1:-}" in '' | */* | *..*) return 1 ;; esac
+  for d in "$THEMES_USER_DIR/colors/$1" "$COLORS_DIR/$1"; do
+    [ -f "$d/colors.toml" ] && {
+      printf '%s' "$d"
+      return 0
+    }
+  done
+  return 1
+}
 
 # 模板路径：先找 themes/templates/，再按 $OMAKASE_HOME/ 解析。插件专属模板放在插件目录里
 # （plugins/<id>/*.tpl），它的 render.conf 里写相对插件目录的文件名即可。
@@ -224,6 +239,8 @@ render_template_path() {
   if [ -n "$tmpl" ] && [ "${tmpl#/}" != "$tmpl" ] && [ -f "$tmpl" ]; then
     # 插件声明的模板：render_targets 已补成绝对路径（相对名不认，避免命中当前目录的同名文件）
     printf '%s' "$tmpl"
+  elif [ -f "$THEMES_USER_DIR/templates/$tmpl" ]; then
+    printf '%s' "$THEMES_USER_DIR/templates/$tmpl"
   elif [ -f "$TEMPLATES_DIR/$tmpl" ]; then
     printf '%s' "$TEMPLATES_DIR/$tmpl"
   elif [ -n "${OMAKASE_HOME:-}" ] && [ -f "$OMAKASE_HOME/$tmpl" ]; then
@@ -256,16 +273,23 @@ render_targets() {
   done < <(plugin_ids)
 }
 
-# 渲染签名：版本号 + 渲染声明 + 全部模板的校验和，记在状态目录，用于判断
-# 「磁盘上这批生成物是不是当前模板渲染的」（模板改了却没重渲染时 doctor 会指出来）
-render_signature() {
+# 渲染签名：版本号 + 渲染声明 + 模板与所用调色板的校验和，记在状态目录，用于判断
+# 「磁盘上这批生成物是不是当前模板渲染的」（模板改了却没重渲染时 doctor 会指出来）。
+# 给了主题名就只算那一份调色板：新增/删除别的主题不该让当前产物"过期"
+render_signature() { # [主题名]
   local tpl="${TEMPLATES_DIR:-$OMAKASE_THEMES_DIR/templates}"
   local colors="${COLORS_DIR:-$OMAKASE_THEMES_DIR/colors}"
-  local had_nullglob=0
+  local had_nullglob=0 theme_dir_used=""
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
   # 只扫模板目录的一层子目录（templates/rofi/*.tpl）与插件目录里的模板；更深的层级不计入签名
-  local -a tpls=("$tpl"/*.tpl "$tpl"/*/*.tpl) palettes=("$colors"/*/colors.toml)
+  local -a tpls=("$tpl"/*.tpl "$tpl"/*/*.tpl) palettes=()
+  tpls+=("$THEMES_USER_DIR"/templates/*.tpl "$THEMES_USER_DIR"/templates/*/*.tpl)
+  if [ -n "${1:-}" ] && theme_dir_used="$(theme_dir "$1")"; then
+    palettes=("$theme_dir_used/colors.toml")
+  else
+    palettes=("$colors"/*/colors.toml "$THEMES_USER_DIR"/colors/*/colors.toml)
+  fi
   if [ -n "${OMAKASE_HOME:-}" ]; then
     tpls+=("$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf)
   fi
@@ -279,6 +303,12 @@ render_signature() {
   {
     cat "$OMAKASE_HOME/VERSION" 2> /dev/null
     cat "$RENDER_CONF_FILE" 2> /dev/null
+    # 注入型输入：模板里出现的字体/圆角不来自 colors.toml，改了它们产物就变
+    printf '%s\n' "$(omakase_conf font_family 2> /dev/null)"
+    printf '%s\n' "$(omakase_conf font_size 2> /dev/null)"
+    printf '%s\n' "$(omakase_conf corner_radius 2> /dev/null)"
+    # render 取回退链第一项当图标字体，签名跟着只取第一项
+    omakase_conf_list font_fallback 2> /dev/null | head -n1 || true
     # 派生规则在 render.sh、主题枚举在 ui-theme.sh：改哪个都等于改产物
     cat "$OMAKASE_HOME/lib/render.sh" "$OMAKASE_HOME/lib/ui-theme.sh" 2> /dev/null
     cat "${tpls[@]}"
@@ -296,8 +326,13 @@ render_dest() {
 
 # 只处理已安装的应用（除 render.conf 标了 always 的）；先全部渲染到暂存目录，全部成功再统一提交
 render_theme() {
-  local theme="$1" app tmpl out reload flags dest tmp stage
+  local theme="$1" app tmpl out reload flags dest tmp stage colors
   local -a dests=() staged=()
+
+  if ! colors="$(theme_dir "$theme")/colors.toml" || [ ! -f "$colors" ]; then
+    printf '主题不存在：%s\n' "$theme" >&2
+    return 1
+  fi
 
   stage="$(mktemp -d)" || return 1
   while IFS='|' read -r app tmpl out reload flags; do
@@ -311,7 +346,7 @@ render_theme() {
       rm -rf "$stage"
       return 1
     fi
-    if ! render "$COLORS_DIR/$theme/colors.toml" "$tpl_path" "$tmp"; then
+    if ! render "$colors" "$tpl_path" "$tmp"; then
       rm -rf "$stage"
       return 1
     fi
@@ -340,9 +375,11 @@ render_theme() {
 
   local sig_dir sig
   sig_dir="$(path.state_dir)"
-  if sig="$(render_signature)" && [ -n "$sig" ] && mkdir -p "$sig_dir" 2> /dev/null; then
+  if sig="$(render_signature "$theme")" && [ -n "$sig" ] && mkdir -p "$sig_dir" 2> /dev/null; then
     printf '%s\n' "$sig" > "$sig_dir/render.sig.tmp" 2> /dev/null &&
       mv -f "$sig_dir/render.sig.tmp" "$sig_dir/render.sig" 2> /dev/null
+    printf '%s\n' "$theme" > "$sig_dir/render.theme.tmp" 2> /dev/null &&
+      mv -f "$sig_dir/render.theme.tmp" "$sig_dir/render.theme" 2> /dev/null
   fi
   return 0
 }

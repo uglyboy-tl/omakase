@@ -5,9 +5,13 @@ import core/args config api/notify render
 
 THEME_STATE_FILE="${THEME_STATE_FILE:-$(path.state_dir)/theme/current}"
 
+# 仓库与用户两层合并；同名只列一次（谁的生效由 theme_dir 决定）
 theme_names() {
-  [ -d "$COLORS_DIR" ] || return 0
-  find "$COLORS_DIR" -mindepth 2 -maxdepth 2 -name colors.toml -printf '%h\n' | xargs -r -n1 basename | sort
+  local dir
+  for dir in "$COLORS_DIR" "$THEMES_USER_DIR/colors"; do
+    [ -d "$dir" ] || continue
+    find "$dir" -mindepth 2 -maxdepth 2 -name colors.toml -printf '%h\n' | xargs -r -n1 basename
+  done | sort -u
 }
 
 theme_list() { theme_names; }
@@ -18,8 +22,7 @@ theme_current() {
 }
 
 theme_validate() {
-  case "${1:-}" in '' | */* | *..*) return 1 ;; esac
-  [ -f "$COLORS_DIR/$1/colors.toml" ]
+  theme_dir "${1:-}" > /dev/null
 }
 
 theme_apply() {
@@ -36,8 +39,14 @@ theme_apply() {
 }
 
 theme_preview() {
-  local file="$COLORS_DIR/${1:-}/preview.jpg"
-  [ -f "$file" ] && printf '%s\n' "$file"
+  local dir file
+  dir="$(theme_dir "${1:-}")" || return 0
+  for file in "$dir/preview.jpg" "$COLORS_DIR/${1:-}/preview.jpg"; do
+    [ -f "$file" ] && {
+      printf '%s\n' "$file"
+      return 0
+    }
+  done
   return 0
 }
 
