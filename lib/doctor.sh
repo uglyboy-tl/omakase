@@ -299,7 +299,7 @@ doctor_wallpaper() {
   elif xprop -root _XROOTPMAP_ID 2> /dev/null | grep -q 'PIXMAP'; then
     _ok "根窗口有背景"
   else
-    _bad "根窗口没有背景：$(omakase ui-wallpaper ${style:-<风格>}) 或看 logs/session.log"
+    _bad "根窗口没有背景：跑一次 omakase ui-wallpaper ${style:-<风格>}，或看 logs/session.log"
   fi
 }
 
@@ -638,7 +638,9 @@ doctor_artifacts() {
   state_home="$(path.state_dir)"
   sig="$state_home/render.sig"
   printf '\n生成物\n'
-  current="$(render_signature || true)"
+  local rendered_theme=""
+  rendered_theme="$(cat "$state_home/render.theme" 2> /dev/null || true)"
+  current="$(render_signature "$rendered_theme" || true)"
   if [ -z "$current" ]; then
     _bad "算不出渲染签名（模板目录缺失？检查 $OMAKASE_THEMES_DIR/templates）"
   elif [ ! -f "$sig" ]; then
@@ -648,16 +650,65 @@ doctor_artifacts() {
   else
     local theme
     theme="$(cat "$state_home/theme/current" 2> /dev/null || printf '<当前主题>')"
-    _bad "生成物来自旧模板/旧版本，跑一次 $(omakase ui-theme $theme) 刷新"
+    _bad "生成物来自旧模板/旧版本，跑一次 omakase ui-theme ${theme:-<主题>} 刷新"
   fi
 }
 
 doctor_themes() {
   local -a names=()
   mapfile -t names < <(theme_names)
-  printf '\n主题（%s 个）\n' "${#names[@]}"
-  local name
-  for name in "${names[@]}"; do printf '  %s\n' "$name"; done
+  local repo_count user_count overrides name dir missing
+  repo_count="$(find "$COLORS_DIR" -mindepth 2 -maxdepth 2 -name colors.toml 2> /dev/null | wc -l || true)"
+  user_count="$(find "$THEMES_USER_DIR/colors" -mindepth 2 -maxdepth 2 -name colors.toml 2> /dev/null | wc -l || true)"
+  overrides=0
+  for name in "${names[@]}"; do
+    # if 而不是 && 链：set -e 下末尾失败会中断整个 doctor
+    if [ -d "$COLORS_DIR/$name" ] && [ -d "$THEMES_USER_DIR/colors/$name" ]; then
+      overrides=$((overrides + 1))
+    fi
+  done
+  printf '\n主题（%s 个；仓库 %s，用户 %s，同名覆盖 %s）\n' "${#names[@]}" "$repo_count" "$user_count" "$overrides"
+  for name in "${names[@]}"; do
+    dir="$(theme_dir "$name")" || continue
+    case "$dir" in
+      "$THEMES_USER_DIR"/*) printf '  %-16s 用户%s\n' "$name" "$([ -f "$THEMES_USER_DIR/colors/$name/preview.jpg" ] || printf '（无 preview.jpg）')" ;;
+      *) printf '  %s\n' "$name" ;;
+    esac
+  done
+  # 用户主题少写了键，模板里会留下字面 {{ 变量 }}、渲染直接失败，所以这里先点出来。
+  # 参照只用「模板真的引用到的键」：mode 这类只给脚本看的字段不参与比较
+  local -a ref_files=("$COLORS_DIR"/*/colors.toml)
+  [ -f "${ref_files[0]:-}" ] || {
+    _note "仓库里没有调色板，跳过用户主题的缺键检查"
+    return 0
+  }
+  local -a ref_keys=()
+  mapfile -t ref_keys < <(
+    grep -rhoE '\{\{ [a-z0-9_]+ \}\}' "$TEMPLATES_DIR" "$THEMES_USER_DIR/templates" \
+      "$OMAKASE_HOME"/plugins/*/*.tpl "$(path.config_dir)"/plugins/*/*.tpl 2> /dev/null |
+      sed 's/[{} ]//g' | sort -u
+  )
+  local key keys=""
+  while IFS= read -r key; do
+    for name in "${ref_keys[@]}"; do
+      [ "$key" = "$name" ] && {
+        keys="${keys:+$keys }$key"
+        break
+      }
+    done
+  done < <(grep -hoE '^[[:space:]]*[a-z_]+[[:space:]]*=' "${ref_files[@]}" | tr -d ' =' | sort -u)
+  [ -n "$keys" ] || {
+    _note "模板里没引用任何颜色键，跳过缺键检查"
+    return 0
+  }
+  for name in "${names[@]}"; do
+    dir="$(theme_dir "$name")" || continue
+    case "$dir" in "$THEMES_USER_DIR"/*) ;; *) continue ;; esac
+    missing="$(comm -23 <(printf '%s\n' "$keys" | tr ' ' '\n' | sort -u) \
+      <(grep -oE '^[[:space:]]*[a-z_]+[[:space:]]*=' "$dir/colors.toml" 2> /dev/null | tr -d ' =' | sort -u) | paste -sd' ')"
+    [ -z "$missing" ] || _bad "用户主题 $name 缺键：$missing"
+  done
+  return 0
 }
 
 doctor_toggles() {
