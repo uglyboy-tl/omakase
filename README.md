@@ -24,10 +24,10 @@ omakase doctor                    # 逐项体检
 
 | 做什么 | 命令 |
 |---|---|
-| 设置菜单（主题 / 壁纸 / 字体 / 开关 / 快捷键 / 关于 / 插件） | `omakase menu` |
+| 设置菜单（主题 / 壁纸 / 字体 / 插件（含开关）/ 快捷键 / 关于） | `omakase menu` |
 | 换主题、换壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-font` |
 | 快捷键一览（选中即执行） | `omakase ui-keys` |
-| 开关（免打扰、Polybar 悬浮） | `omakase ui-toggle` |
+| 开关（免打扰、Polybar 悬浮） | `omakase plugin toggle` |
 | 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
 | 音量 / 亮度 / 截图 | `omakase volume up` · `brightness up` · `screenshot` |
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
@@ -41,7 +41,7 @@ omakase doctor                    # 逐项体检
 ```
 bin/         可执行入口：omakase、omakase-setup
 lib/         实现：core/（导入/路径/输出/args）、api/（与后端无关的原语）、
-             ui-*.sh（功能）、sys-*.sh（系统侧）、引擎（config/plugin/doctor/log/picom/py）
+             ui-*.sh（功能）、sys-*.sh（系统侧）、引擎（config/plugin/doctor/log/python）
 menu/        界面层：ui.sh（选择器/菜单循环）+ menu 入口 + 各页面
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现

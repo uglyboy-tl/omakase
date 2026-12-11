@@ -20,7 +20,6 @@ omakase ui-theme       换主题      --list / --current / --preview <名>
 omakase ui-wallpaper   换壁纸风格  --refresh 按当前时段重设
 omakase ui-font        换等宽字体
 omakase ui-keys        快捷键一览
-omakase ui-toggle      开关
 omakase power          shutdown | reboot | bios | suspend | hibernate | logout | lock | screensaver
 omakase doctor         体检
 ```

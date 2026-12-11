@@ -9,13 +9,18 @@
 
 ## 加开关
 
-`lib/sys-toggles/<键>.sh` 实现四个子命令，`omakase ui-toggle` 自动发现：
+开关是插件的一个面：`plugins/<id>/` 放 `plugin.conf`（`id`/`name` 必填）+ 可执行的 `toggle`，
+`omakase plugin toggle` 自动发现。
 
 ```
-requires | label | default | apply <0|1> [settle]
+toggle requires          # 依赖，空格分隔，a|b 择一；空 = 无额外依赖
+toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 ```
 
-`settle` 是登录时的批量套用（组件可能还没起，失败可忽略）；交互时失败必须报。
+依赖与「后端在不在跑」的探测都写在这里，引擎不猜。状态存 `$XDG_STATE_HOME/omakase/plugins/<id>.toggle`，
+默认关；脚本返回 0 才落盘。`settle` 是登录时的批量重放（组件可能还没起，失败忽略）；交互时失败必须报。
+
+一个插件可以只有 `toggle`（`polybar-float` 就是），也可以同时有 `bin` 干活、`toggle` 管开关。
 
 ## 加命令
 

@@ -39,7 +39,7 @@
   数组在 `lib/plugin/alias.sh` 顶部，注册、doctor 提示、`--help` 的 NOTICE 都用这一份。
 - 两个插件抢同一个 alias 时先声明者生效，**doctor 报冲突**；这里不刷屏。
 
-## 四、四类槽位由目录内容推断
+## 四、五类槽位由目录内容推断
 
 | 槽位 | 触发条件 | 装配去向 |
 |---|---|---|
@@ -47,8 +47,10 @@
 | 键位 | `bindings.sxhkd` 非空 | 第一方：`omakase-setup` 链到 `conf.d/`；第三方：拼进 `~/.config/omakase/hooks/plugins.sxhkd` |
 | 菜单项 | `menu_label` 非空 | `omakase menu` 的「插件」页 |
 | 主题产物 | `render.conf` | `omakase ui-theme` 一并渲染 |
+| 开关 | `toggle` 可执行 | `omakase plugin toggle` 与菜单的「开关」页 |
 
 不写 `kinds=`、不写 `bar_module=`：**文件在就是声明**，不会有"声明了但文件不在"这种不一致。
+`bin` 与 `toggle` 都不是必填：只放 `render.conf`（扩充主题产物）和只有 `toggle`（纯开关）的插件都合法。
 代价是想留一份样例又不注入做不到 —— 那就别放在插件目录里。
 
 ## 五、实现层依赖什么
@@ -81,6 +83,7 @@ omakase power <动作>              电源动作
 | `omakase` 在 PATH | 插件只由 `omakase plugin run` 拉起；键位与 bar 里也一直写裸 `omakase` |
 | core 依赖已装 | `deps.txt` 的 core 分节，`doctor` 负责报告 |
 | `requires` 里的命令存在 | `plugin_run` 在 exec 前校验，缺了根本不启动 |
+| 开关的依赖存在 | `plugin toggle` 开启前问 `toggle requires`，缺了拒绝开启并列出来 |
 | 图形会话 | 全部入口都在 X 里 |
 | 配置已合并 | 系统 → 插件 → 用户，插件只读自己的键 |
 | 通知/指示条/剪贴板后端 | 三个 api 内部处理，插件不管后端 |

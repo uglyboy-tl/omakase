@@ -16,7 +16,8 @@
 ├── polybar.ini      可选：放它就等于声明 bar 模块
 ├── bindings.sxhkd   可选：非空就等于声明键位片段
 ├── render.conf      可选：本插件的渲染声明（格式同 themes/render.conf）
-└── *.tpl            可选：配合 render.conf 的模板
+├── *.tpl            可选：配合 render.conf 的模板
+└── toggle           可选：可执行即是开关（契约见 docs/extending.md）
 ```
 
 ## plugin.conf
@@ -25,14 +26,17 @@
 id=bluetooth            身份（字母数字开头，只含 . _ -）
 name=蓝牙                人类可读名
 description=…           一句话说明
-bin=bluetooth           目录内的实现文件
+bin=bluetooth           目录内的实现文件（可选）
 requires=bluetoothctl   外部命令，`a|b` 表示任一即可
 menu_label=蓝牙          写了就进 `omakase menu` 的「插件」页
 alias=bt               写了才提供 `omakase bt` 这个命令
 ```
 
 槽位不靠字段声明：有 `polybar.ini` 就是 bar 模块，`bindings.sxhkd` 非空就是键位，
-`menu_label` 非空就是菜单项。文件在就是声明，没有第二份配置。
+`menu_label` 非空就是菜单项，有可执行的 `toggle` 就是开关。文件在就是声明，没有第二份配置。
+
+`bin` 与 `toggle` 都不是必填：只放 `render.conf`（扩充主题产物）、只有 `toggle`（纯开关）
+的插件都合法。开关的依赖写在 `toggle requires` 里，不写进 `plugin.conf`。
 
 ## 命令
 
@@ -41,6 +45,8 @@ omakase plugin list                 发现的插件与状态
 omakase plugin info <id>            字段、槽位、缺失依赖
 omakase plugin enable|disable <id>  写入启用列表 → 重建生成物 → 重载
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖会明确报错）
+omakase plugin toggle [--list] [<id> [0|1]]  开关：列出 / 翻转 / 设值（缺依赖的开启会被拒）
+                                    --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列
 omakase plugin paths <文件名>       每个插件里该文件的 "id<TAB>路径"（安装器用）
 omakase <alias>                     alias 里声明的命令
 ```
@@ -83,6 +89,8 @@ omakase <alias>                     alias 里声明的命令
 ## 校验
 
 `enable` 之前会检查：`id` 合法且不撞保留前缀、必填字段齐全、`polybar.ini` 至少有一个
-`[module/...]`、`bin` 在插件目录内且可执行、目录里没有符号链接。
+`[module/...]`、`bin` 在插件目录内且可执行、`toggle` 可执行且 `toggle requires` 能跑通、
+目录里没有符号链接。
 
 缺 `requires` 不算非法，只是状态变 `blocked`：菜单/键位不出现，`plugin run` 会说明缺什么。
+开关同理：缺依赖的不出现在 `plugin toggle --list` 与菜单「开关」页，`doctor` 会列出缺哪几个。

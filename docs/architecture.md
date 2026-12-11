@@ -5,7 +5,7 @@
 ```
 bin/        可执行入口（omakase / omakase-setup）
 lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（功能）
-            sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log/picom）· py/（全部
+            sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log）· python/（全部
             snake_case；当命令跑的那几个靠执行位区分）
 menu/       界面层：ui.sh 底座 + menu 入口 + 各页面
 services/   systemd unit 与它们拉的常驻脚本
