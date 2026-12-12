@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui-keys.sh - 快捷键数据：把 sxhkd 实际加载的键位与说明导出成行
 
-import core/args sys-sxhkd plugin/scan plugin/state
+import core/args sys-sxhkd plugin/common
 
 SXHKD_CMD="$OMAKASE_HOME/lib/python/sxhkd_shortcuts.py"
 
@@ -25,53 +25,57 @@ declare -gA KEYS_DISPLAY=([super]="Super" [alt]="Alt" [ctrl]="Ctrl" [shift]="Shi
 
 KEYS_SHOW_ALL=0
 
+# 结果写 _KEYS_PRETTY（不 echo，避免每行 fork）
+_KEYS_PRETTY=""
 _keys_prettify() {
   local key="$1" word out=""
   for word in $key; do
     out+="${KEYS_DISPLAY[$word]:-$word} "
   done
-  printf '%s' "${out% }"
+  _KEYS_PRETTY="${out% }"
 }
 
-# 插件的键位片段 -> 插件名。conf.d 里是软链，先解析真实路径再比对。
-keys_plugin_label() {
-  local id target
-  target="$(readlink -f "$1" 2> /dev/null)" || return 0
-  while IFS= read -r id; do
-    [ "$(readlink -f "$(plugin_dir "$id")/bindings.sxhkd" 2> /dev/null)" = "$target" ] && {
-      plugin_field "$id" name
-      return 0
-    }
-  done < <(plugin_ids)
-  return 0 # 非插件片段：给空标签，别让调用方在 set -e 下被沙死
-}
-
-# 键位来源：sxhkd 实际加载的配置 + 第一方插件的静态键位片段（未安装也能列）
+# 键位来源：sxhkd 实际加载的配置（无标签）+ 第一方/已启用插件的静态键位片段（带插件名）
+# 输出 file<TAB>label
 _keys_files() {
-  sxhkd_conf_files
-  # 只列当前可用的插件：未启用的第三方插件挂了键位也会一按就报错
-  local id
-  while IFS= read -r id; do
-    if ! plugin_first_party "$id" && ! plugin_enabled "$id"; then continue; fi
-    [ -f "$(plugin_dir "$id")/bindings.sxhkd" ] && printf '%s\n' "$(plugin_dir "$id")/bindings.sxhkd"
-  done < <(plugin_ids)
+  local f
+  while IFS= read -r f; do printf '%s\t\n' "$f"; done < <(sxhkd_conf_files)
+  local dir line name
+  while IFS=$'\t' read -r _ dir; do
+    [ -f "$dir/bindings.sxhkd" ] || continue
+    name=""
+    while IFS= read -r line; do
+      case "$line" in
+        name=*)
+          name="${line#name=}"
+          break
+          ;;
+      esac
+    done < "$dir/plugin.conf"
+    printf '%s\t%s\n' "$dir/bindings.sxhkd" "$name"
+  done < <(plugin_active_dirs)
 }
 
 # 同一键位取首次出现（即 sxhkd 加载顺序）
 keys_rows() {
-  local file key cmd plugin_label label
-  local -A seen=()
-  while IFS= read -r file; do
-    plugin_label="$(keys_plugin_label "$file")"
-    while IFS=$'\t' read -r key cmd; do
-      [ -n "$key" ] || continue
-      [ -n "${seen[$key]:-}" ] && continue
-      seen["$key"]=1
-      label="${KEYS_LABEL[$key]:-${plugin_label:-}}"
-      [ -n "$label" ] || [ "$KEYS_SHOW_ALL" = 1 ] || continue
-      printf '%s\t%s\t%s\n' "$(_keys_prettify "$key")" "$label" "$cmd"
-    done < <("$SXHKD_CMD" "$file")
+  local file key cmd label
+  local -A seen=() file_label=()
+  local -a files=()
+  while IFS=$'\t' read -r file label; do
+    files+=("$file")
+    [ -n "$label" ] && file_label["$file"]="$label"
   done < <(_keys_files)
+  [ "${#files[@]}" -gt 0 ] || return 0
+
+  while IFS=$'\t' read -r file key cmd; do
+    [ -n "$key" ] || continue
+    [ -n "${seen[$key]:-}" ] && continue
+    seen["$key"]=1
+    label="${KEYS_LABEL[$key]:-${file_label[$file]:-}}"
+    [ -n "$label" ] || [ "$KEYS_SHOW_ALL" = 1 ] || continue
+    _keys_prettify "$key"
+    printf '%s\t%s\t%s\n' "$_KEYS_PRETTY" "$label" "$cmd"
+  done < <("$SXHKD_CMD" "${files[@]}")
 }
 
 keys_cli() {

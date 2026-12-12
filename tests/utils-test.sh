@@ -22,7 +22,7 @@ super + {1-3}
 EOF
 
 echo "sxhkd 花括号展开"
-out="$("$SXHKD_PY" "$fixture")"
+out="$("$SXHKD_PY" "$fixture" | cut -f2-)"
 eq "3 条键位展开成 7 行" "7" "$(printf '%s\n' "$out" | wc -l)"
 has "音量键按序展开" "$out" "XF86AudioRaiseVolume	omakase volume up"
 has "桌面范围展开" "$out" "super + 3	bspc desktop -f 3"
@@ -38,8 +38,9 @@ super + {1,2,3}
 alt + {4,5}
 	bar {x,y,z}
 EOF
-out="$("$SXHKD_PY" "$lopsided" 2>&1)"
+raw="$("$SXHKD_PY" "$lopsided" 2>&1)"
 eq "退出码为 0" "0" "$?"
+out="$(printf '%s\n' "$raw" | cut -f2-)"
 lacks "没有 traceback" "$out" "Traceback"
 eq "键组多于命令组时按序回绕" "3" "$(printf '%s\n' "$out" | grep -c '^super + ')"
 has "第三项复用命令组第一项" "$out" "super + 3	foo a"

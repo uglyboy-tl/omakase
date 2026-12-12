@@ -109,16 +109,18 @@ def expand(key, command):
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else "sxhkdrc"
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except OSError as exc:
-        sys.exit(f"sxhkd_shortcuts: {exc}")
+    for path in sys.argv[1:] or ["sxhkdrc"]:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except OSError as exc:
+            # 一个文件读不了不该拖垮整份列表：报到 stderr 继续下一个
+            print(f"sxhkd_shortcuts: {exc}", file=sys.stderr)
+            continue
 
-    for key, cmds in iter_entries(lines):
-        for expanded_key, expanded_cmd in expand(key, " ".join(cmds)):
-            print(f"{expanded_key}\t{expanded_cmd}")
+        for key, cmds in iter_entries(lines):
+            for expanded_key, expanded_cmd in expand(key, " ".join(cmds)):
+                print(f"{path}\t{expanded_key}\t{expanded_cmd}")
 
 
 if __name__ == "__main__":
