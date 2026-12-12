@@ -28,10 +28,10 @@ omakase doctor         体检
 
 ## 配置
 
-只写 `~/.config/omakase/local.conf`，一行一个 `key=value`：
+只写 `~/.config/omakase/local.conf`，一行一个 `key=value`；值会被 shell 执行，含空格要加引号：
 
 ```ini
-font_family=Maple Mono Normal CN
+font_family="Maple Mono Normal CN"
 screensaver_idle_seconds=600
 locker_command=@i3lock
 ```
