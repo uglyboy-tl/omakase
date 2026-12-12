@@ -10,7 +10,6 @@ configuration {
   hover-select: false; /* 鼠标移动不改变选中 */
   me-select-entry: "";
   me-accept-entry: "MousePrimary";
-  location: 3;
   font: "{{ font_icon }} {{ font_size }}";
 }
 
@@ -23,8 +22,6 @@ window {
   background-color: transparent;
   border-radius: {{ corner_radius }}px;
   width: 440px;
-  x-offset: -14px;
-  y-offset: 56px;
 }
 
 mainbox {

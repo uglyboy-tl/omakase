@@ -39,9 +39,9 @@ fzf                         # TUI 选择界面（无图形会话，或 `--tui` �
 imagemagick                 # 预览缩放、字体样张（IM7 的 magick 或 IM6 的 convert）[cmd: magick|convert]
 maim                        # 截图（omakase screenshot；缺了截图报错，其余不受影响）
 xclip                       # 剪贴板后端（omakase clipboard / screenshot 复制；缺了只能存文件）
-x11-xserver-utils           # xset：关 X 自带屏保、抑制期临时关 DPMS；xrdb 给 urxvt 载色 [cmd: xset]
+x11-xserver-utils           # xset：关 X 自带屏保、抑制期临时关 DPMS；xrdb 给 urxvt 载色；xrandr 给 ui-popup 列显示器 [cmd: xset]
 i3lock                      # 锁屏实现之一（也可 slock / xsecurelock / betterlockscreen），装上后在 locker_command 里指定 [cmd: i3lock|slock|xsecurelock|betterlockscreen]
-xdotool                     # 按 class 找 Polybar 窗口
+xdotool                     # 按 class 找 Polybar 窗口；ui-popup 读指针与窗口几何
 xprintidle                  # 空闲检测（屏保）
 bluez                       # 蓝牙菜单（bluetooth 插件的 requires）[cmd: bluetoothctl]
 ddcutil                     # 外接屏亮度 DDC/CI（omakase brightness；需 i2c 组权限，见文末）

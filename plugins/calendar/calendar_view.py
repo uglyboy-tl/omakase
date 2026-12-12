@@ -18,6 +18,7 @@ THEME = os.path.join(CONFIG_HOME, "rofi", "plugins", "calendar", "calendar.rasi"
 WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 OUT_MARK = "·"
 BLANK = " "
+WIDTH = 440  # 与 calendar.rasi 里 window 的宽度一致
 
 PREV_YEAR, PREV_MONTH, TODAY, NEXT_MONTH, NEXT_YEAR = "«", "‹", "󰃭", "›", "»"
 TOOLBAR = [PREV_YEAR, PREV_MONTH, BLANK, TODAY, BLANK, NEXT_MONTH, NEXT_YEAR]
@@ -46,6 +47,30 @@ def month_grid(year, month):
             if d.month == month and d.day == target:
                 selected_index = col * rows + 2 + w
     return entries, rows, selected_index
+
+
+def popup_args():
+    """弹窗位置：以点击的 date 模块为中心展开，太靠边由 ui-popup 夹回屏内。
+
+    见 lib/ui-popup.sh；取不到时返回空表，rofi 落回主题里的默认位置，不致于不弹。
+    """
+    try:
+        proc = subprocess.run(
+            [
+                "omakase",
+                "ui-popup",
+                "--width",
+                str(WIDTH),
+                "--side",
+                "right",
+                "--argv",
+            ],
+            text=True,
+            capture_output=True,
+        )
+    except OSError:
+        return []
+    return [line for line in proc.stdout.splitlines() if line.strip()]
 
 
 def run_rofi(prompt, entries, rows, selected_row):
@@ -132,6 +157,7 @@ def run_rofi(prompt, entries, rows, selected_row):
         "-kb-custom-5",
         "Control+t",
     ]
+    cmd += popup_args()
     proc = subprocess.run(cmd, input="\n".join(entries), text=True, capture_output=True)
     return proc.returncode, proc.stdout.strip()
 

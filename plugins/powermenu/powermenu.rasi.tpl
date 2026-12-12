@@ -12,7 +12,6 @@ configuration {
   hover-select: true;
   me-select-entry: "";
   me-accept-entry: "MousePrimary";
-  location:	3;
 }
 
 window {
@@ -21,8 +20,6 @@ window {
   text-color:			@foreground;
   border-radius:		{{ corner_radius }}px;
   width:			371px;
-  x-offset:			-10px;
-  y-offset:			48px;
 }
 
 mainbox {
