@@ -1,129 +1,164 @@
 #!/usr/bin/env bash
-# plugin/toggle.sh - 开关面：目录里有可执行的 toggle 就是一个开关
-# 契约: toggle requires（依赖，空格分隔，a|b 择一） | toggle <0|1> [settle]
+# plugin/toggle.sh - `omakase plugin toggle` 的独立实现
+#
+# 单 id（翻转/设置）、--list、--apply-all 都在这里；定位与依赖检查在 plugin/common.sh。
+# 不加载 config/path/run；--list 的 requires 并行执行并带 0.1s 超时。
 
-import plugin/scan
-import plugin/run
+import plugin/common
 
-# 状态：<id>.toggle 一行 0/1，没有文件就是关
-PLUGIN_TOGGLE_DIR="${PLUGIN_TOGGLE_DIR:-$(path.state_dir)/plugins}"
+_TOGGLE_OK_MARK="__OMAKASE_TOGGLE_OK__"
 
-plugin_toggle_file() { # <id>
-  local dir
-  dir="$(plugin_dir "$1")" || return 1
-  [ -x "$dir/toggle" ] || return 1
-  printf '%s/toggle\n' "$dir"
-}
+declare -g _TOGGLE_STATE="" _TOGGLE_MISSING=""
 
-plugin_toggle_deps() { # <id>：跑不通返回非 0，与「没有依赖」区分开
-  local f out
-  f="$(plugin_toggle_file "$1")" || return 1
-  out="$("$f" requires < /dev/null 2> /dev/null)" || return 1
-  printf '%s\n' "$out"
-}
-
-plugin_toggle_missing() { # <id>：一行一个，组内 a|b 任一即可
-  local deps dep ok
-  local -a deps_all=() alts=()
-  if ! deps="$(plugin_toggle_deps "$1")"; then
-    printf '%s\n' 'requires 跑不通'
-    return 0
-  fi
-  [ -n "$deps" ] || return 0
-  read -r -a deps_all <<< "$deps"
-  for dep in "${deps_all[@]}"; do
-    ok=""
-    IFS='|' read -r -a alts <<< "$dep"
-    for alt in "${alts[@]}"; do
-      command -v "$alt" > /dev/null 2>&1 && {
-        ok=1
-        break
-      }
-    done
-    [ -n "$ok" ] || printf '%s\n' "$dep"
-  done
-}
-
-plugin_toggle_state() { # <id>
-  local f st
-  plugin_id_valid "$1" || {
-    printf '0\n'
-    return 0
-  }
-  f="$PLUGIN_TOGGLE_DIR/$1.toggle"
-  if [ -f "$f" ] && read -r st < "$f" && [ "$st" = 1 ]; then
-    printf '1\n'
+# 读状态到 _TOGGLE_STATE（没有文件或非 1 都算 0）
+_toggle_read_state() {
+  local f="$_PLUGIN_STATE_DIR/$1.toggle"
+  _TOGGLE_STATE=0
+  if [ -f "$f" ] && read -r _TOGGLE_STATE < "$f" && [ "$_TOGGLE_STATE" = 1 ]; then
+    _TOGGLE_STATE=1
   else
-    printf '0\n'
+    _TOGGLE_STATE=0
   fi
 }
 
-# 关永远放行；开之前查启用与依赖，脚本返回 0 才落状态
-plugin_toggle_set() { # <id> <0|1> [settle]
-  local id="$1" state="$2" settle="${3:-}" f dir missing out
-  case "$state" in 0 | 1) ;;
+# 执行 toggle requires 并检查依赖；结果写 _TOGGLE_MISSING（空格分隔）
+# 调用方先 plugin_find（_PLUGIN_DIR 就绪）。机器环境会变（包被卸、服务没起），
+# 所以运行期仍查一次；requires 契约是快速返回，慢脚本按超时当作检查失败
+_toggle_check_deps() {
+  local rc=0
+  _TOGGLE_MISSING=""
+  if [ ! -x "$_PLUGIN_DIR/toggle" ]; then
+    _TOGGLE_MISSING="没有可执行的 toggle"
+    return 1
+  fi
+  plugin_toggle_requires "$_PLUGIN_DIR" || rc=$?
+  if [ "$rc" = 124 ]; then
+    _TOGGLE_MISSING="requires 超时（>${_PLUGIN_TOGGLE_TIMEOUT}s）"
+    return 1
+  fi
+  if [ "$rc" != 0 ]; then
+    _TOGGLE_MISSING="requires 跑不通"
+    return 1
+  fi
+  [ -n "$_PLUGIN_TOGGLE_REQUIRES_OUT" ] || return 0
+  plugin_deps_missing "$_PLUGIN_TOGGLE_REQUIRES_OUT" || {
+    _TOGGLE_MISSING="$_PLUGIN_MISSING"
+    return 1
+  }
+  return 0
+}
+
+# <id> <0|1> [settle]：校验 → 执行 toggle → 写状态
+_toggle_set() {
+  local id="$1" state="$2" settle="${3:-}" f out
+  case "$state" in
+    0 | 1) ;;
     *)
       printf '开关 %s 只能设 0 或 1\n' "$id" >&2
       return 1
       ;;
   esac
-  if ! f="$(plugin_toggle_file "$id")"; then
-    if ! dir="$(plugin_dir "$id")"; then
-      printf '未知插件：%s\n' "$id" >&2
-    else
-      printf '%s 不是开关（%s 里没有可执行的 toggle）\n' "$id" "$dir" >&2
-    fi
+  if ! plugin_find "$id"; then
+    printf '未知插件：%s\n' "$id" >&2
     return 1
   fi
+  f="$_PLUGIN_DIR/toggle"
+  if [ ! -x "$f" ]; then
+    printf '%s 不是开关（%s 里没有可执行的 toggle）\n' "$id" "$_PLUGIN_DIR" >&2
+    return 1
+  fi
+
   if [ "$state" = 1 ]; then
-    plugin_ready "$id" || return 1
-    missing="$(plugin_toggle_missing "$id")"
-    if [ -n "$missing" ]; then
-      printf '开关 %s 缺依赖：%s\n' "$id" "$(printf '%s' "$missing" | tr '\n' ' ')" >&2
+    plugin_require_enabled "$id" || return 1
+    if ! _toggle_check_deps; then
+      printf '开关 %s 缺依赖：%s\n' "$id" "$_TOGGLE_MISSING" >&2
       return 1
     fi
   fi
+
   if ! out="$("$f" "$state" ${settle:+"$settle"} 2>&1)"; then
     printf '开关 %s 应用失败：%s\n' "$id" "${out:-无输出}" >&2
     return 1
   fi
-  mkdir -p "$PLUGIN_TOGGLE_DIR"
-  printf '%s\n' "$state" > "$PLUGIN_TOGGLE_DIR/$id.toggle"
+  mkdir -p "$_PLUGIN_STATE_DIR"
+  printf '%s\n' "$state" > "$_PLUGIN_STATE_DIR/$id.toggle"
 }
 
-plugin_toggle_flip() { # <id>
-  if [ "$(plugin_toggle_state "$1")" = 1 ]; then
-    plugin_toggle_set "$1" 0
+_toggle_flip() {
+  _toggle_read_state "$1"
+  if [ "$_TOGGLE_STATE" = 1 ]; then
+    _toggle_set "$1" 0
   else
-    plugin_toggle_set "$1" 1
+    _toggle_set "$1" 1
   fi
 }
 
-plugin_toggle_ids() {
-  local id
-  while IFS= read -r id; do
-    plugin_toggle_file "$id" > /dev/null && printf '%s\n' "$id"
-  done < <(plugin_ids)
+# --list：glob 所有 toggle → 并行执行 requires 过滤 → 输出 id<TAB>name<TAB>0|1
+_toggle_list() {
+  local id dir
+  local -a ids=() names=() dirs=()
+  while IFS=$'\t' read -r id dir _; do
+    [ -x "$dir/toggle" ] || continue
+    mapfile -t _PLUGIN_LINES 2> /dev/null < "$dir/plugin.conf" || continue
+    plugin_field name
+    ids+=("$id")
+    names+=("${_PLUGIN_FIELD:-$id}")
+    dirs+=("$dir")
+  done < <(plugin_scan_dirs)
+  [ "${#ids[@]}" -gt 0 ] || return 0
+
+  # 并行执行 requires；子 shell 正常跑完才写完成标记，被 timeout 杀掉就没有标记
+  local i fd line ok
+  local -a fds=() raw=() deps=()
+  for i in "${!ids[@]}"; do
+    exec {fd}< <(
+      timeout "$_PLUGIN_TOGGLE_TIMEOUT" "${dirs[i]}/toggle" requires < /dev/null 2> /dev/null
+      [ "$?" = 0 ] && printf '%s\n' "$_TOGGLE_OK_MARK"
+    )
+    fds+=("$fd")
+    unset fd
+  done
+
+  for i in "${!ids[@]}"; do
+    fd="${fds[i]}"
+    mapfile -t raw <&"$fd"
+    exec {fd}<&-
+    ok=0
+    local joined=""
+    for line in "${raw[@]}"; do
+      if [ "$line" = "$_TOGGLE_OK_MARK" ]; then
+        ok=1
+      else
+        joined="${joined:+$joined }$line"
+      fi
+    done
+    [ "$ok" = 1 ] || continue
+    read -r -a deps <<< "$joined"
+    plugin_deps_ok "${deps[@]}" || continue
+    _toggle_read_state "${ids[i]}"
+    printf '%s\t%s\t%s\n' "${ids[i]}" "${names[i]}" "$_TOGGLE_STATE"
+  done
 }
 
-# 缺依赖的开关列出来也没法开，菜单与 --list 直接不给
-plugin_toggle_rows() { # id<TAB>名称<TAB>0|1
-  local id
-  while IFS= read -r id; do
-    [ -z "$(plugin_toggle_missing "$id")" ] || continue
-    printf '%s\t%s\t%s\n' "$id" "$(plugin_field "$id" name)" "$(plugin_toggle_state "$id")"
-  done < <(plugin_toggle_ids)
-}
-
-state_mark() { if [ "$1" = 1 ]; then printf '开'; else printf '关'; fi; }
-
-# 登录时把状态为 1 的开关重放一遍：那次会话里后端可能还没起来
+# --apply-all [settle]：读所有 <id>.toggle，内容为 1 的并行重放 toggle 1
+# 对外接口（sys-session 登录时调用），其余 _toggle_* 是内部实现
+# 不校验启用/依赖：缺什么最多让那一条失败，登录时不该被拖住
 plugin_toggle_apply_all() { # [settle]
-  local settle="${1:-}" id
-  while IFS= read -r id; do
-    [ "$(plugin_toggle_state "$id")" = 1 ] || continue
-    plugin_toggle_set "$id" 1 ${settle:+"$settle"} > /dev/null 2>&1 || true
-  done < <(plugin_toggle_ids)
+  local settle="${1:-}" f id v
+  local -a pids=()
+  for f in "$_PLUGIN_STATE_DIR"/*.toggle; do
+    [ -f "$f" ] || continue
+    read -r v < "$f" || continue
+    [ "$v" = 1 ] || continue
+    id="${f##*/}"
+    id="${id%.toggle}"
+    plugin_find "$id" || continue
+    [ -x "$_PLUGIN_DIR/toggle" ] || continue
+    ("$_PLUGIN_DIR/toggle" 1 ${settle:+"$settle"} > /dev/null 2>&1 || true) &
+    pids+=("$!")
+  done
+  [ "${#pids[@]}" -gt 0 ] && wait "${pids[@]}" 2> /dev/null
+  return 0
 }
 
 plugin_toggle_cli() {
@@ -134,17 +169,19 @@ plugin_toggle_cli() {
   args.process "$@"
   # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
   declare -n pos=$(args.args)
+
   if args.has "-l" "--list"; then
-    plugin_toggle_rows
+    _toggle_list
     return 0
   fi
   if args.has "--apply-all"; then
     plugin_toggle_apply_all "${pos[0]:-}"
     return 0
   fi
+
   case "${#pos[@]}" in
-    1) plugin_toggle_flip "${pos[0]}" ;;
-    2) plugin_toggle_set "${pos[0]}" "${pos[1]}" ;;
+    1) _toggle_flip "${pos[0]}" ;;
+    2) _toggle_set "${pos[0]}" "${pos[1]}" ;;
     *)
       printf '用法: omakase plugin toggle [--list|--apply-all [settle]] | <id> [0|1]\n' >&2
       return 1

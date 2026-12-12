@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# plugin/common.sh - 插件定位 / 字段 / 状态 / 依赖：各子命令共用的底层
+#
+# 路径走 core/path（尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR）；
+# 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
+
+# 路径不自己拼：用 path 的 config_dir/state_dir，否则 SCRIPT_* 覆盖会跟其它模块分家
+import core/path
+
+_PLUGIN_CONFIG_DIR="$(path.config_dir)"
+_PLUGIN_REPO_DIR="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
+_PLUGIN_USER_DIR="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$_PLUGIN_CONFIG_DIR/plugins}}"
+_PLUGIN_ENABLED_CONF="${PLUGINS_CONF:-$_PLUGIN_CONFIG_DIR/plugins.conf}"
+_PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$(path.state_dir)/plugins}"
+_PLUGIN_OUT_POLYBAR="${PLUGINS_POLYBAR_OUT:-$_PLUGIN_CONFIG_DIR/polybar/plugins.ini}"
+_PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}"
+# requires 只应快速返回依赖清单，不做探测/网络/设备查询；超时的当作实现不合规
+_PLUGIN_TOGGLE_TIMEOUT="${TOGGLE_REQUIRES_TIMEOUT:-0.1}"
+
+declare -g _PLUGIN_DIR="" _PLUGIN_CONF="" _PLUGIN_FIRST_PARTY=0 _PLUGIN_ID="" _PLUGIN_MISSING=""
+declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_TOGGLE_REQUIRES_OUT=""
+declare -ga _PLUGIN_ENABLED_CACHE=()
+declare -g _PLUGIN_ENABLED_CACHE_LOADED=0
+declare -ga _PLUGIN_LINES=()
+
+# <key>：从 _PLUGIN_LINES 取字段值写进 _PLUGIN_FIELD；没有则为空
+# 同名行后者覆盖（配置不该重复写，这里只是容错）
+plugin_field() {
+  local line
+  _PLUGIN_FIELD=""
+  for line in "${_PLUGIN_LINES[@]}"; do
+    case "$line" in
+      "$1"=*) _PLUGIN_FIELD="${line#"$1"=}" ;;
+    esac
+  done
+}
+
+# 从 _PLUGIN_LINES 取 id（设置 _PLUGIN_ID）；没有返回 1
+# 与 plugin_field 的区别：id 首次出现就定（后面再写也不改身份）
+_plugin_lines_id() {
+  local line
+  _PLUGIN_ID=""
+  for line in "${_PLUGIN_LINES[@]}"; do
+    case "$line" in
+      id=*)
+        _PLUGIN_ID="${line#id=}"
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+# <id>：设置 _PLUGIN_DIR / _PLUGIN_CONF / _PLUGIN_FIRST_PARTY / _PLUGIN_LINES
+# 用户目录先试 <id> 直拼，再回退遍历（用户可能改目录名）；仓库目录约定 id = 目录名，直接读。
+plugin_find() {
+  local id="$1" dir
+  case "$id" in
+    '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*) return 1 ;;
+  esac
+  _PLUGIN_DIR=""
+  _PLUGIN_CONF=""
+  _PLUGIN_FIRST_PARTY=0
+  _PLUGIN_LINES=()
+
+  if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_USER_DIR/$id/plugin.conf" &&
+    _plugin_lines_id && [ "$_PLUGIN_ID" = "$id" ]; then
+    _PLUGIN_DIR="$_PLUGIN_USER_DIR/$id"
+    _PLUGIN_CONF="$_PLUGIN_USER_DIR/$id/plugin.conf"
+    return 0
+  fi
+  for dir in "$_PLUGIN_USER_DIR"/*/; do
+    mapfile -t _PLUGIN_LINES 2> /dev/null < "${dir}plugin.conf" || continue
+    _plugin_lines_id || continue
+    [ "$_PLUGIN_ID" = "$id" ] || continue
+    _PLUGIN_DIR="${dir%/}"
+    _PLUGIN_CONF="${dir}plugin.conf"
+    return 0
+  done
+  if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_REPO_DIR/$id/plugin.conf" &&
+    _plugin_lines_id && [ "$_PLUGIN_ID" = "$id" ]; then
+    _PLUGIN_DIR="$_PLUGIN_REPO_DIR/$id"
+    _PLUGIN_CONF="$_PLUGIN_REPO_DIR/$id/plugin.conf"
+    _PLUGIN_FIRST_PARTY=1
+    return 0
+  fi
+  return 1
+}
+
+# 遍历用户 + 仓库插件目录，用户优先（同 id 覆盖）
+# 每行 id<TAB>dir<TAB>first_party<TAB>bad_reason，正常行第 4 列为空。
+# 坏目录（id 缺失/非法）默认跳过，给 --bad 时以 id="-" 输出，第 4 列写原因。
+plugin_scan_dirs() {
+  local show_bad=0
+  [ "${1:-}" = "--bad" ] && show_bad=1
+  local root dir rbad
+  local -A seen=()
+  for root in "$_PLUGIN_USER_DIR" "$_PLUGIN_REPO_DIR"; do
+    [ -d "$root" ] || continue
+    for dir in "$root"/*/; do
+      mapfile -t _PLUGIN_LINES 2> /dev/null < "${dir}plugin.conf" || continue
+      if ! _plugin_lines_id; then
+        [ "$show_bad" = 1 ] && printf -- '-\t%s\t0\t%s\n' "${dir%/}" 'plugin.conf 里没有有效 id'
+        continue
+      fi
+      case "$_PLUGIN_ID" in
+        '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
+          [ "$show_bad" = 1 ] && printf -- '-\t%s\t0\t%s\n' "${dir%/}" "id 只能用字母数字与 . _ -，且不以符号开头：$_PLUGIN_ID"
+          continue
+          ;;
+      esac
+      [ -n "${seen[$_PLUGIN_ID]:-}" ] && continue
+      seen[$_PLUGIN_ID]=1
+      rbad=0
+      [ "$root" = "$_PLUGIN_REPO_DIR" ] && rbad=1
+      printf '%s\t%s\t%s\t\n' "$_PLUGIN_ID" "${dir%/}" "$rbad"
+    done
+  done
+}
+
+# <id>：第三方是否在启用列表里
+# 进程内缓存：render/ui-keys/merged_ids 会按插件循环调用，不能每次重读 plugins.conf
+plugin_enabled() {
+  local want="$1" line id
+  if [ "$_PLUGIN_ENABLED_CACHE_LOADED" = 0 ]; then
+    _PLUGIN_ENABLED_CACHE_LOADED=1
+    _PLUGIN_ENABLED_CACHE=()
+    if [ -f "$_PLUGIN_ENABLED_CONF" ]; then
+      while IFS= read -r line; do
+        case "$line" in
+          enabled=*)
+            read -r -a _PLUGIN_ENABLED_CACHE <<< "${line#enabled=}"
+            break
+            ;;
+        esac
+      done < "$_PLUGIN_ENABLED_CONF"
+    fi
+  fi
+  for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
+    [ "$id" = "$want" ] && return 0
+  done
+  return 1
+}
+
+# <id>：仓库里有没有这个 id（用户目录的覆盖版也算第一方）
+plugin_bundled() {
+  [ -f "$_PLUGIN_REPO_DIR/$1/plugin.conf" ]
+}
+
+# <id> <first_party>：含用户目录覆盖版的第一方判定（菜单常驻、静态装配、状态显示共用这一份）
+plugin_is_first_party() {
+  [ "$2" = 1 ] || plugin_bundled "$1"
+}
+
+# <id> <first_party> [requires]：bundled / enabled / disabled / blocked（缺依赖）
+# 不给 requires 时从 _PLUGIN_LINES 取（调用方已 plugin_find 或 mapfile 过）
+plugin_state() {
+  local req="${3:-}"
+  if [ $# -lt 3 ]; then
+    plugin_field requires
+    req="$_PLUGIN_FIELD"
+  fi
+  if ! plugin_deps_missing "$req"; then
+    _PLUGIN_STATE="blocked"
+  elif plugin_is_first_party "$1" "$2"; then
+    _PLUGIN_STATE="bundled"
+  elif plugin_enabled "$1"; then
+    _PLUGIN_STATE="enabled"
+  else
+    _PLUGIN_STATE="disabled"
+  fi
+}
+
+# 输出 id<TAB>dir：第一方 + 已启用的第三方（装配产物与键位的作用范围）
+plugin_active_dirs() {
+  local id dir fp
+  while IFS=$'\t' read -r id dir fp _; do
+    plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
+    printf '%s\t%s\n' "$id" "$dir"
+  done < <(plugin_scan_dirs)
+}
+
+# 输出 id<TAB>dir：已启用的第三方（合并进 polybar/sxhkd 生成物的范围；第一方走静态装配）
+plugin_merged_dirs() {
+  local id dir fp
+  while IFS=$'\t' read -r id dir fp _; do
+    plugin_is_first_party "$id" "$fp" && continue
+    plugin_enabled "$id" || continue
+    printf '%s\t%s\n' "$id" "$dir"
+  done < <(plugin_scan_dirs)
+}
+
+# <id>：第三方必须已启用，否则报到 stderr 并返回 1（调用方先 plugin_find）
+plugin_require_enabled() {
+  plugin_is_first_party "$1" "$_PLUGIN_FIRST_PARTY" && return 0
+  plugin_enabled "$1" && return 0
+  printf '%s 插件未启用（omakase plugin enable %s）\n' "$1" "$1" >&2
+  return 1
+}
+
+# <requires字符串>（空格分隔的依赖组）：缺失的组写进 _PLUGIN_MISSING，返回 0=齐全
+plugin_deps_missing() {
+  local group
+  local -a groups=()
+  _PLUGIN_MISSING=""
+  read -r -a groups <<< "$1"
+  for group in "${groups[@]}"; do
+    plugin_deps_ok "$group" || _PLUGIN_MISSING="${_PLUGIN_MISSING:+$_PLUGIN_MISSING }$group"
+  done
+  [ -z "$_PLUGIN_MISSING" ]
+}
+
+# <依赖组...>：组内 `a|b` 任一存在即通过
+plugin_deps_ok() {
+  local dep alt ok
+  local -a alts=()
+  for dep in "$@"; do
+    ok=""
+    IFS='|' read -r -a alts <<< "$dep"
+    for alt in "${alts[@]}"; do
+      command -v "$alt" > /dev/null 2>&1 && {
+        ok=1
+        break
+      }
+    done
+    [ -n "$ok" ] || return 1
+  done
+  return 0
+}
+
+# <插件目录>：跑 toggle requires，输出写 _PLUGIN_TOGGLE_REQUIRES_OUT，返回它的退出码（124 = 超时）
+# 需要在进程替换里并行的调用方（toggle --list、plugin_validate）仍自己内联写
+plugin_toggle_requires() {
+  local rc=0
+  _PLUGIN_TOGGLE_REQUIRES_OUT="$(timeout "$_PLUGIN_TOGGLE_TIMEOUT" "$1/toggle" requires < /dev/null 2> /dev/null)" || rc=$?
+  return "$rc"
+}

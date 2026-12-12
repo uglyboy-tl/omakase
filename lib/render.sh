@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # render.sh - 渲染引擎：colors.toml → 模板，按 render.conf 声明批量落到目标文件
 
-import config plugin/scan plugin/state
+import config plugin/common
 
 # 颜色派生规则：colors.toml 只声明上游真实色值，UI 专用色（暗底、次要文字、accent）在此算。
 # 语法 "<键>=<表达式>"，表达式三选一：
@@ -260,17 +260,15 @@ render_targets() {
 
   # 插件自带的产物声明：模板列写相对插件目录的文件名，这里补成绝对路径。
   # 第一方常驻，第三方要已启用，否则拿掉插件后旧产物还会被重建
-  local dir id
-  while IFS= read -r id; do
-    if ! plugin_first_party "$id" && ! plugin_enabled "$id"; then continue; fi
-    dir="$(plugin_dir "$id")" || continue
+  local dir
+  while IFS=$'\t' read -r _ dir; do
     [ -f "$dir/render.conf" ] || continue
     while IFS='|' read -r app tmpl out reload flags; do
       case "$app" in '' | '#'*) continue ;; esac
       [ -n "$tmpl" ] || continue
       printf '%s|%s|%s|%s|%s\n' "$app" "$dir/$tmpl" "$out" "$reload" "$flags"
     done < "$dir/render.conf"
-  done < <(plugin_ids)
+  done < <(plugin_active_dirs)
 }
 
 # 渲染签名：版本号 + 渲染声明 + 模板与所用调色板的校验和，记在状态目录，用于判断
@@ -293,8 +291,9 @@ render_signature() { # [主题名]
   if [ -n "${OMAKASE_HOME:-}" ]; then
     tpls+=("$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf)
   fi
-  tpls+=("$(path.config_dir)"/plugins/*/*.tpl)
-  tpls+=("$(path.config_dir)"/plugins/*/render.conf)
+  local user_plugins
+  user_plugins="$(path.config_dir)/plugins"
+  tpls+=("$user_plugins"/*/*.tpl "$user_plugins"/*/render.conf)
   [ "$had_nullglob" = 1 ] || shopt -u nullglob
 
   # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
