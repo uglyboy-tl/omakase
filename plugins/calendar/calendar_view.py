@@ -50,20 +50,17 @@ def month_grid(year, month):
 
 
 def popup_args():
-    """弹窗位置：以点击的 date 模块为中心展开，太靠边由 ui-popup 夹回屏内。
+    """弹窗位置：以点击的 date 模块为中心展开，太靠边由 ui-polybar-popup 夹回屏内。
 
-    见 lib/ui-popup.sh；取不到时返回空表，rofi 落回主题里的默认位置，不致于不弹。
+    见 lib/ui-polybar-popup.sh；取不到时返回空表，rofi 落回主题里的默认位置，不致于不弹。
     """
     try:
         proc = subprocess.run(
             [
                 "omakase",
-                "ui-popup",
+                "ui-polybar-popup",
                 "--width",
                 str(WIDTH),
-                "--side",
-                "right",
-                "--argv",
             ],
             text=True,
             capture_output=True,

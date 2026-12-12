@@ -5,11 +5,11 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 source "$OMAKASE_HOME/lib/core/import.sh"
-source "$OMAKASE_HOME/lib/ui-popup.sh"
+source "$OMAKASE_HOME/lib/ui-polybar-popup.sh"
 
 # 基线：单屏 3440x1440，bar 在顶部 (10,5) 3420x36
 popup_setup() {
-  POPUP_W=400 POPUP_SIDE=right POPUP_MARGIN=10 POPUP_GAP=5
+  POPUP_W=400 POPUP_MARGIN=10 POPUP_GAP=5
   POPUP_BAR_X=10 POPUP_BAR_Y=5 POPUP_BAR_W=3420 POPUP_BAR_H=36
   POPUP_DISPLAY_NAME=DP-0
   POPUP_DISPLAY_X=0 POPUP_DISPLAY_Y=0 POPUP_DISPLAY_W=3440 POPUP_DISPLAY_H=1440
@@ -67,16 +67,9 @@ POPUP_BAR_X=0 POPUP_BAR_W=3440
 popup_compute
 eq "页边距与 bar 在哪无关，恒为 window_gap" "10" "$POPUP_OX"
 
-echo "指针不在 bar 上（键盘唤起）时以 bar 端部为中心"
+echo "指针不在 bar 上时以 bar 右边缘为中心"
 popup_setup
 POPUP_PTR_X=900 POPUP_PTR_Y=800
-POPUP_SIDE=left
-popup_compute
-eq "以 bar 左边缘为中心（-200 后夹到左边距）" "10" "$POPUP_OX"
-
-popup_setup
-POPUP_PTR_X=900 POPUP_PTR_Y=800
-POPUP_SIDE=right
 popup_compute
 eq "以 bar 右边缘为中心（3430-200，夹到右边距内）" "3030" "$POPUP_OX"
 

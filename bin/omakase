@@ -43,7 +43,7 @@ _register_commands() {
   args.add_subcommand_from ui-wallpaper ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
   args.add_subcommand_from ui-font ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
-  args.add_subcommand_from ui-popup ui-popup "弹窗定位 ui-popup --width <px>：按 polybar 的位置给 rofi 出 -theme-str（插件用）" ui_popup_cli
+  args.add_subcommand_from ui-polybar-popup ui-polybar-popup "弹窗定位 ui-polybar-popup --width <px>：按 polybar 的位置给 rofi 出参数（插件用）" ui_polybar_popup_cli
 
   args.add_subcommand_exec doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" "$OMAKASE_HOME/lib/doctor.sh"
 

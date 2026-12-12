@@ -63,7 +63,7 @@ omakase config <键>...            读配置（一行一个、与参数同序）
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
 omakase clipboard [-t <mime>] [文件]  写剪贴板
-omakase ui-popup --width <px>      弹窗定位：按 polybar 的位置给 rofi 出 -theme-str
+omakase ui-polybar-popup --width <px>  弹窗定位：按 polybar 的位置给 rofi 出 -theme-str
 omakase power <动作>              电源动作
 ```
 
