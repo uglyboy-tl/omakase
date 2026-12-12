@@ -3,16 +3,18 @@
 
 import core/args core/path
 
-OMAKASE_CONF_DEFAULTS="${OMAKASE_CONF_DEFAULTS:-${OMAKASE_HOME:-}/defaults/default.conf}"
-OMAKASE_CONF_LOCAL="${OMAKASE_CONF_LOCAL:-$(path.config_dir)/local.conf}"
+OMAKASE_CONF_DEFAULTS_FILE="${OMAKASE_CONF_DEFAULTS_FILE:-${OMAKASE_HOME:-}/defaults/default.conf}"
+OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$(path.config_dir)/local.conf}"
 
-declare -gA _OMAKASE_CONF=()
+# 合并结果（key -> value）与加载标记
+declare -gA _CONFIG_KV=()
+declare -g _CONFIG_LOADED=0
 
 # 插件目录的唯一定义处（plugin.sh 直接用这两个值）
 : "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
 : "${OMAKASE_PLUGIN_USER_DIR:=$(path.config_dir)/plugins}"
 
-# 插件的 defaults.conf：先仓库后用户，后者覆盖前者。用循环而不是 $(...)，路径含空格时不会断。
+# 用循环而不是 $(...)：路径含空格时不会断
 _plugin_defaults_files() {
   local d
   for d in "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf; do
@@ -20,41 +22,15 @@ _plugin_defaults_files() {
   done
 }
 
-# 系统 -> 仓库插件 -> 用户插件；不包含 local.conf，调用方自己追加。
-_defaults_files() {
+# 系统 -> 仓库插件 -> 用户插件；不含 local.conf
+_config_defaults_files() {
   local d
-  printf '%s\n' "$OMAKASE_CONF_DEFAULTS"
+  printf '%s\n' "$OMAKASE_CONF_DEFAULTS_FILE"
   while IFS= read -r d; do printf '%s\n' "$d"; done < <(_plugin_defaults_files)
 }
 
-_config_load() {
-  local file line key value
-  local -a files=()
-  mapfile -t files < <(_defaults_files)
-  files+=("$OMAKASE_CONF_LOCAL")
-  for file in "${files[@]}"; do
-    [ -f "$file" ] || continue
-    while IFS= read -r line; do
-      case "$line" in '' | '#'*) continue ;; esac
-      key="${line%%=*}"
-      value="${line#*=}"
-      key="${key//[[:space:]]/}"
-      value="${value#"${value%%[![:space:]]*}"}"
-      value="${value%"${value##*[![:space:]]}"}"
-      [ -n "$key" ] || continue
-      # 逗号分隔的值在加载时规整：每项去两端空白、丢空项、再拼回逗号
-      case "$value" in
-        *,*)
-          _normalize_list "$value"
-          value="$_NORM_RESULT"
-          ;;
-      esac
-      _OMAKASE_CONF["$key"]="$value"
-    done < "$file"
-  done
-}
-
-# 结果写进 _NORM_RESULT（不靠 echo，避免加载时为每个键 fork 一次）
+# 逗号列表规整；结果写进 _CONFIG_LIST_OUT（不 echo，避免每个键 fork 一次）
+_CONFIG_LIST_OUT=""
 _normalize_list() {
   local item out=""
   local -a parts=()
@@ -66,10 +42,10 @@ _normalize_list() {
     [ -n "$item" ] || continue
     out="${out:+$out,}$item"
   done
-  _NORM_RESULT="$out"
+  _CONFIG_LIST_OUT="$out"
 }
-_config_load
 
+# 展开 ~/ 与 $HOME/ 两种写法
 _expand_home() {
   # shellcheck disable=SC2088  # 这里要的就是字面量 `~/`
   local path="$1" tilde_prefix='~/'
@@ -80,8 +56,41 @@ _expand_home() {
   esac
 }
 
+_config_load() {
+  local file line key value
+  local -a files=()
+  mapfile -t files < <(_config_defaults_files)
+  files+=("$OMAKASE_CONF_LOCAL_FILE")
+  for file in "${files[@]}"; do
+    [ -f "$file" ] || continue
+    while IFS= read -r line; do
+      case "$line" in '' | '#'*) continue ;; esac
+      key="${line%%=*}"
+      value="${line#*=}"
+      key="${key//[[:space:]]/}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+      [ -n "$key" ] || continue
+      case "$value" in
+        *,*)
+          _normalize_list "$value"
+          value="$_CONFIG_LIST_OUT"
+          ;;
+      esac
+      _CONFIG_KV["$key"]="$value"
+    done < "$file"
+  done
+}
+
+_config_ensure() {
+  [ "$_CONFIG_LOADED" = 1 ] && return 0
+  _CONFIG_LOADED=1
+  _config_load
+}
+
 omakase_conf() { # <key> [默认值]
-  local value="${_OMAKASE_CONF[$1]-}"
+  _config_ensure
+  local value="${_CONFIG_KV[$1]-}"
   [ -n "$value" ] || value="${2:-}"
   _expand_home "$value"
 }
@@ -96,7 +105,7 @@ omakase_conf_list() { # <key>：逗号分隔 → 一行一项（值在加载时�
 omakase_conf_keys() {
   local f
   local -a files=()
-  mapfile -t files < <(_defaults_files)
+  mapfile -t files < <(_config_defaults_files)
   declare -A seen=()
   for f in "${files[@]}"; do
     [ -f "$f" ] || continue
@@ -120,11 +129,11 @@ omakase_conf_duplicate_keys() {
   done | sort -u
 }
 
-# 某个 key 的默认值（不看 local.conf），后面的文件覆盖前面的。
+# 某个 key 的默认值（只看 defaults，不看 local.conf），后面的文件覆盖前面的。
 omakase_conf_default() {
   local key="$1" f line k found=""
   local -a files=()
-  mapfile -t files < <(_defaults_files)
+  mapfile -t files < <(_config_defaults_files)
   for f in "${files[@]}"; do
     [ -f "$f" ] || continue
     while IFS= read -r line; do

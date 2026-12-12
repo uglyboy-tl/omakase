@@ -25,7 +25,7 @@ source "$OMAKASE_HOME/lib/config.sh"
 source "$OMAKASE_HOME/lib/api/notify.sh"
 source "$OMAKASE_HOME/lib/api/clipboard/api.sh"
 source "$OMAKASE_HOME/lib/ui-wallpaper.sh"
-mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
+mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"
 
 echo "notify：桌面后端 / 终端回落"
 stub notify-send
@@ -82,7 +82,7 @@ eq "osd 键的取值清单" "dunst notify-send none" "$(osd_backend_names | tr '
 
 # 配置在进程启动时加载一次，所以每个后端用例都开一个新进程
 osd_fresh() {
-  printf '%s\n' "$1" > "$OMAKASE_CONF_LOCAL"
+  printf '%s\n' "$1" > "$OMAKASE_CONF_LOCAL_FILE"
   PATH="$STUB:$PATH" bash -c '
     source "$OMAKASE_HOME/lib/core/import.sh"
     import config api/notify
@@ -105,7 +105,7 @@ rm -f "$TEST_BASE/calls.log"
 stub notify-send
 osd_fresh 'osd=notify-send' 40 "亮度"
 has "notify-send 后端带超时" "$(cat "$TEST_BASE/calls.log")" "-t 1500"
-rm -f "$TEST_BASE/calls.log" "$OMAKASE_CONF_LOCAL"
+rm -f "$TEST_BASE/calls.log" "$OMAKASE_CONF_LOCAL_FILE"
 
 echo "wallpaper：内置后端按小时取图"
 mkdir -p "$WALLPAPER_DIR/evening"

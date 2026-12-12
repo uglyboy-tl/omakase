@@ -66,13 +66,33 @@ args.add_subcommand() {
 	_ARGS_SUBCOMMANDS_DESC["$1"]="$2"
 }
 
+args.add_subcommand_from() { # <模块> <名字> <描述> <函数>
+	args.add_subcommand "$2" "$3" "@lazy:$1:$4"
+}
+
+args.add_subcommand_exec() { # <名字> <描述> <命令>
+	args.add_subcommand "$1" "$2" "@exec:$3"
+}
+
 args.dispatch() {
 	local cmd="${1:-}"
 	[[ -v "_ARGS_SUBCOMMANDS[$cmd]" ]] && {
-		local handler="${_ARGS_SUBCOMMANDS[$cmd]}"
+		local handler="${_ARGS_SUBCOMMANDS[$cmd]}" module fn
 		_ARGS_CURRENT_SUBCOMMAND="$cmd"
 		shift
-		"$handler" "$@"
+		case "$handler" in
+			@lazy:*)
+				handler="${handler#@lazy:}"
+				module="${handler%%:*}"
+				fn="${handler#*:}"
+				import "$module" || return 1
+				"$fn" "$@"
+				;;
+			@exec:*)
+				exec "${handler#@exec:}" "$@"
+				;;
+			*) "$handler" "$@" ;;
+		esac
 		exit $?
 	}
 	return 1

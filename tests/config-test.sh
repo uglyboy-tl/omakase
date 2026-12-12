@@ -23,9 +23,9 @@ printf 'trail_key=7   \n' > "$T/omakase/plugins/x/defaults.conf"
 eq "默认值去掉行尾空白" "7" "$(OMAKASE_PLUGIN_USER_DIR="$T/omakase/plugins" bash -c 'source "$1/lib/core/import.sh"; import config; omakase_conf_default trail_key' _ "$OMAKASE_HOME" 2> /dev/null)"
 
 echo "本地覆盖"
-mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
+mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"
 # shellcheck disable=SC2088  # 这里就是要测字面量 ~/ 的展开
-cat > "$OMAKASE_CONF_LOCAL" << 'EOF'
+cat > "$OMAKASE_CONF_LOCAL_FILE" << 'EOF'
 # 只覆盖想改的项
 volume_step=8
 screenshot_dir=~/shots
@@ -45,18 +45,18 @@ has "keys 含 screensaver_idle_seconds" "$keys" "screensaver_idle_seconds"
 has "keys 含 x_screensaver" "$keys" "x_screensaver"
 
 echo "列表解析不展开 glob、且去掉两端空白"
-printf 'font_fallback=*.conf, Maple*\n' > "$OMAKASE_CONF_LOCAL"
+printf 'font_fallback=*.conf, Maple*\n' > "$OMAKASE_CONF_LOCAL_FILE"
 _config_load
 list="$(omakase_conf_list font_fallback)"
 has "glob 字符原样保留" "$list" "*.conf"
 has "第二项去掉了前导空格" "$list" "Maple*"
 lacks "没有展开成文件名" "$list" "colors.toml"
-printf 'powermenu_advanced=lock, logout, back\n' > "$OMAKASE_CONF_LOCAL"
+printf 'powermenu_advanced=lock, logout, back\n' > "$OMAKASE_CONF_LOCAL_FILE"
 _config_load
 eq "空格分隔的三项都认" "3" "$(omakase_conf_list powermenu_advanced | wc -l)"
 
 echo "空值语义"
-printf 'wallpaper_dir=\n' > "$OMAKASE_CONF_LOCAL"
+printf 'wallpaper_dir=\n' > "$OMAKASE_CONF_LOCAL_FILE"
 _config_load
 eq "空值等于未设置（用默认）" "fallback" "$(omakase_conf wallpaper_dir fallback)"
 

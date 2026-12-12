@@ -51,6 +51,14 @@ eq "两列都按显示宽度补到同宽" "2" "$(printf '%s\n' "$aligned" | sed 
 has "第一行保留尾部列" "$(printf '%s\n' "$aligned" | head -n1)" "x"
 has "第二行保留尾部列" "$(printf '%s\n' "$aligned" | tail -n1)" "y"
 
+echo "入口脚本不依赖外部环境变量"
+# polybar 点击、systemd unit 起来时没有 OMAKASE_HOME，set -u 会把它当致命错误
+if env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin "$OMAKASE_HOME/bin/omakase" -v > /dev/null 2>&1; then
+  ok "空环境下 omakase -v 可用"
+else
+  bad "空环境下 omakase -v 应可用"
+fi
+
 echo "空输入不报错"
 if printf '' | python3 "$ALIGN_PY" > /dev/null 2>&1; then ok "空输入退出 0"; else bad "空输入退出 0"; fi
 

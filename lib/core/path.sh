@@ -26,26 +26,27 @@ path.script_name() {
 }
 
 path.config_dir() {
-	: "${SCRIPT_CONFIG_DIR:=$XDG_CONFIG_HOME/$(path.script_name)}"
+	: "${SCRIPT_CONFIG_DIR:=$XDG_CONFIG_HOME/${SCRIPT_NAME,,}}"
 	echo "$SCRIPT_CONFIG_DIR"
 }
 
 path.data_dir() {
-	: "${SCRIPT_DATA_DIR:=$XDG_DATA_HOME/$(path.script_name)}"
+	: "${SCRIPT_DATA_DIR:=$XDG_DATA_HOME/${SCRIPT_NAME,,}}"
 	echo "$SCRIPT_DATA_DIR"
 }
 
 path.state_dir() {
-	: "${SCRIPT_STATE_DIR:=$XDG_STATE_HOME/$(path.script_name)}"
+	: "${SCRIPT_STATE_DIR:=$XDG_STATE_HOME/${SCRIPT_NAME,,}}"
 	echo "$SCRIPT_STATE_DIR"
 }
 
 path.cache_dir() {
-	: "${SCRIPT_CACHE_DIR:=$XDG_CACHE_HOME/$(path.script_name)}"
+	: "${SCRIPT_CACHE_DIR:=$XDG_CACHE_HOME/${SCRIPT_NAME,,}}"
 	echo "$SCRIPT_CACHE_DIR"
 }
 
 path.log_dir() {
-	: "${SCRIPT_LOG_DIR:=$(path.state_dir)/logs}"
+	: "${SCRIPT_STATE_DIR:=$XDG_STATE_HOME/${SCRIPT_NAME,,}}"
+	: "${SCRIPT_LOG_DIR:=$SCRIPT_STATE_DIR/logs}"
 	echo "$SCRIPT_LOG_DIR"
 }

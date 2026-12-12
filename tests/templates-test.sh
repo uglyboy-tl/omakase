@@ -46,8 +46,8 @@ check "bash -n 通过" bash -n "$TEST_BASE/colors.sh"
 has "使用 bspc config" "$(cat "$TEST_BASE/colors.sh")" "bspc config focused_border_color"
 
 echo "字体与圆角来自配置"
-mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL")"
-printf 'font_family=TestFont\nfont_size=14\ncorner_radius=7\n' > "$OMAKASE_CONF_LOCAL"
+mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"
+printf 'font_family=TestFont\nfont_size=14\ncorner_radius=7\n' > "$OMAKASE_CONF_LOCAL_FILE"
 _config_load
 render "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/settings.rasi.tpl" "$TEST_BASE/s.rasi" > /dev/null 2>&1
 rasi="$(cat "$TEST_BASE/s.rasi")"

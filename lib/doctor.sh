@@ -5,7 +5,9 @@
 # 内容会拉进 render / 开关 / 壁纸 / OSD 一整串，所以不挂在 omakase 每次启动的路径上。
 
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/core/import.sh"
+_self="$(readlink -f "${BASH_SOURCE[0]}")"
+source "${_self%/*}/core/import.sh"
+unset _self
 
 import core/args render ui-theme sys-sxhkd plugin/run plugin/toggle ui-wallpaper api/notify api/power/screensaver
 
@@ -490,11 +492,11 @@ doctor_paths() {
 # 本地配置：能解析、不写没声明的 key
 doctor_config_file() {
   printf '\n配置（生效值；`*` = 被本地配置覆盖）\n'
-  if [ ! -f "$OMAKASE_CONF_LOCAL" ]; then
-    printf '  本地配置 未创建（%s）\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+  if [ ! -f "$OMAKASE_CONF_LOCAL_FILE" ]; then
+    printf '  本地配置 未创建（%s）\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")"
     return 0
   fi
-  printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL")"
+  printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")"
   local -A known=()
   local line key
   while IFS= read -r key; do known["$key"]=1; done < <(omakase_conf_keys)
@@ -510,7 +512,7 @@ doctor_config_file() {
     key="${line%%=*}"
     key="${key//[[:space:]]/}"
     [ -n "${known[$key]:-}" ] || printf '  ✗ 本地配置里未知 key：%s（不会生效）\n' "$key"
-  done < "$OMAKASE_CONF_LOCAL"
+  done < "$OMAKASE_CONF_LOCAL_FILE"
 }
 
 # 数字与枚举：可选值来自 api/notify 的 osd_backend_names，加后端不用改这里
@@ -563,7 +565,7 @@ doctor_config_dump() {
   while IFS= read -r key; do
     [ -n "$key" ] || continue
     value="$(omakase_conf "$key")"
-    if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL" 2> /dev/null; then mark=" *"; else mark=""; fi
+    if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL_FILE" 2> /dev/null; then mark=" *"; else mark=""; fi
     printf '  %-24s %s%s\n' "$key" "${value:-（空）}" "$mark"
   done < <(omakase_conf_keys)
 }

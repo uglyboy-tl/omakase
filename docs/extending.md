@@ -46,8 +46,9 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 | 人手动操作 | `lib/ui-<名字>.sh` | `ui-<名字>` |
 | 只由 unit 或安装器 | `lib/sys-<名字>.sh` | `sys-<名字>` |
 
-参数走 `lib/core/args.sh`，再在 `bin/omakase` 的表里加一行并 `import`。多后端把探测与回落写在
-实现里，调用方只看到一个函数；读配置用 `omakase_conf`。常驻进程用独立入口：`cmd_<名字>() { exec …; }`。
+参数走 `lib/core/args.sh`；在 `bin/omakase` 的注册表里加一行：本进程函数用 `args.add_subcommand`，
+实现来自别的模块用 `args.add_subcommand_from`，独立命令用 `args.add_subcommand_exec`。
+多后端把探测与回落写在实现里，调用方只看到一个函数；读配置用 `omakase_conf`。
 
 ## 加常驻服务
 

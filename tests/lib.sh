@@ -57,7 +57,7 @@ isolate() {
   export XDG_DATA_HOME="$TEST_BASE/data"
   export XDG_STATE_HOME="$TEST_BASE/state"
   export XDG_CACHE_HOME="$TEST_BASE/cache"
-  export OMAKASE_CONF_LOCAL="$XDG_CONFIG_HOME/omakase/local.conf"
+  export OMAKASE_CONF_LOCAL_FILE="$XDG_CONFIG_HOME/omakase/local.conf"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
   # 测试永远不许重载真实桌面（bspc wm -r / fcitx5 -r / pkill -USR2 ghostty）
   export OMAKASE_DRY_RUN=1

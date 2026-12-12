@@ -6,7 +6,7 @@ import core/args config api/notify
 BRIGHTNESS_VCP=10 # MCCS 亮度代码
 BRIGHTNESS_ICON="󰃠"
 BRIGHTNESS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/brightness/current"
-BRIGHTNESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$(id -u).lock"
+BRIGHTNESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$UID.lock"
 
 # 配置在真正调亮度时才读（模块级 fork 会拖慢每次 omakase 启动）
 BRIGHTNESS_STEP=""

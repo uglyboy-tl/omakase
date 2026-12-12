@@ -3,28 +3,17 @@
 
 set -euo pipefail
 
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/core/import.sh"
+_self="$(readlink -f "${BASH_SOURCE[0]}")"
+OMAKASE_HOME="${_self%/*/*}"
+unset _self
+export OMAKASE_HOME
+source "$OMAKASE_HOME/lib/core/import.sh"
 
+# 启动路径只加载 args：各子命令的实现模块由 args.add_subcommand_from 在首次调用时加载
 import core/args
-import sys-sxhkd sys-session log config ui-theme \
-  ui-wallpaper ui-font ui-keys plugin/alias \
-  api/notify api/clipboard/api api/screenshot/api api/volume \
-  api/brightness/api
-VERSION="$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev\n')"
 
-menu_cli() { exec "$OMAKASE_HOME/menu/menu" "$@"; }
-
-# 电源是独立进程：动作本身就是它的子命令（omakase power <动作> --help）
-cmd_power() { exec "$OMAKASE_HOME/lib/api/power/api.sh" "$@"; }
-
-# 插件管理与体检都是独立进程：直接执行时自己跑入口，args 状态天然干净
-cmd_plugin() { exec "$OMAKASE_HOME/lib/plugin.sh" "$@"; }
-
-# 体检的重依赖不进 omakase 的启动路径，所以单独一个进程
-cmd_doctor() { exec "$OMAKASE_HOME/lib/doctor.sh" "$@"; }
-
-# 屏保服务是常驻进程：python 自己实现 org.freedesktop.ScreenSaver
-cmd_sys_screensaver() { exec "$OMAKASE_HOME/lib/sys-screensaver/service.py" "$@"; }
+VERSION=dev
+[ -r "$OMAKASE_HOME/VERSION" ] && VERSION="$(< "$OMAKASE_HOME/VERSION")"
 
 _version() { printf 'omakase %s\n' "$VERSION"; }
 
@@ -32,7 +21,7 @@ _version() { printf 'omakase %s\n' "$VERSION"; }
 _register_commands() {
   args.name "omakase"
   args.init "Omakase 风格的 X11 桌面层：默认 bspwm + polybar + rofi + dunst"
-  args.add_options "NOTICE" "插件的 alias 就是命令，可覆盖同名子命令（${PLUGIN_ALIAS_RESERVED[*]} 除外）"
+  args.add_options "NOTICE" "插件的 alias 就是命令，可覆盖同名子命令（menu/plugin/config/ui-*/sys-* 除外）"
   args.add_options "NOTICE" "环境变量：OMAKASE_HOME 仓库根；XDG_CONFIG_HOME 渲染产物；XDG_STATE_HOME 状态与日志"
   args.add_options "NOTICE" "环境变量：OMAKASE_DRY_RUN=1 渲染但不重载；SELECTOR_UI=gui|tui|auto 选择界面"
   args.add_options "EXAMPLE" "menu" "打开设置菜单"
@@ -40,38 +29,37 @@ _register_commands() {
   args.add_options "EXAMPLE" "notify -e 磁盘快满了" "以错误级别发通知"
   args.add_options "version" "v" "显示版本"
 
-  args.add_subcommand menu "设置菜单 menu [页] [--tui|--gui]（实现：menu/menu）" menu_cli
-  args.add_subcommand plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run|toggle}" cmd_plugin
-  args.add_subcommand config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
-  args.add_subcommand notify "发一条通知 notify [-e|--error] <文本>" notify_cli
-  args.add_subcommand clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
-  args.add_subcommand screenshot "截图 screenshot [region|full|copy|copy-full]" screenshot_cli
-  args.add_subcommand volume "音量 volume {up|down|mute}（后端自适应）" volume_cli
-  args.add_subcommand brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
-  args.add_subcommand power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" cmd_power
+  args.add_subcommand_exec menu "设置菜单 menu [页] [--tui|--gui]（实现：menu/menu）" "$OMAKASE_HOME/menu/menu"
+  args.add_subcommand_exec plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run|toggle}" "$OMAKASE_HOME/lib/plugin.sh"
+  args.add_subcommand_from config config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
+  args.add_subcommand_from api/notify notify "发一条通知 notify [-e|--error] <文本>" notify_cli
+  args.add_subcommand_from api/clipboard/api clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
+  args.add_subcommand_from api/screenshot/api screenshot "截图 screenshot [region|full|copy|copy-full]" screenshot_cli
+  args.add_subcommand_from api/volume volume "音量 volume {up|down|mute}（后端自适应）" volume_cli
+  args.add_subcommand_from api/brightness/api brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
+  args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
-  args.add_subcommand ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" theme_cli
-  args.add_subcommand ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
-  args.add_subcommand ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
-  args.add_subcommand ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
+  args.add_subcommand_from ui-theme ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" theme_cli
+  args.add_subcommand_from ui-wallpaper ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
+  args.add_subcommand_from ui-font ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
+  args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
+  args.add_subcommand_from ui-popup ui-popup "弹窗定位 ui-popup --width <px>：按 polybar 的位置给 rofi 出 -theme-str（插件用）" ui_popup_cli
 
-  args.add_subcommand doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" cmd_doctor
+  args.add_subcommand_exec doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" "$OMAKASE_HOME/lib/doctor.sh"
 
-  args.add_subcommand sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
-  args.add_subcommand sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
-  args.add_subcommand sys-screensaver "屏保服务：实现 org.freedesktop.ScreenSaver（unit 用）" cmd_sys_screensaver
-
-  plugin_register_commands
+  args.add_subcommand_from sys-session sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
+  args.add_subcommand_from sys-sxhkd sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
+  args.add_subcommand_exec sys-screensaver "屏保服务：实现 org.freedesktop.ScreenSaver（unit 用）" "$OMAKASE_HOME/lib/sys-screensaver/service.py"
 }
 
 main() {
   _register_commands
 
-  # args 的解析管不到「一个参数都没有」，这里自己兜
-  [ $# -gt 0 ] || {
-    args.show_help
-    return 0
-  }
+  # 第一个参数不是选项、也不是内置子命令时，当作插件 alias 去扫目录（约 18ms）
+  if [[ ${1-} && ${1-} != -* && ! -v "_ARGS_SUBCOMMANDS[${1-}]" ]]; then
+    import plugin/alias
+    plugin_register_commands
+  fi
 
   args.process "$@"
   args.has "-v" "--version" && {
@@ -79,7 +67,6 @@ main() {
     return 0
   }
   args.show_help
-  return 1
 }
 
 main "$@"

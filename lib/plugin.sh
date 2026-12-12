@@ -2,7 +2,9 @@
 # plugin.sh - 插件引擎：目录 / 扫描 / 状态 / 装配 / 别名 / 命令行（子模块在 lib/plugin/）
 
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/core/import.sh"
+_self="$(readlink -f "${BASH_SOURCE[0]}")"
+source "${_self%/*}/core/import.sh"
+unset _self
 
 import core/args
 import core/console

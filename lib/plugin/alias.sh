@@ -41,7 +41,7 @@ plugin_register_commands() {
       plugin_alias_reserved "$alias" && continue
       [ -n "${taken[$alias]:-}" ] && continue
       taken["$alias"]=1
-      args.add_subcommand "$alias" "${label:-插件}（$id）" plugin_dispatch
+      args.add_subcommand_from plugin/run "$alias" "${label:-插件}（$id）" plugin_dispatch
     done
   done
 }
