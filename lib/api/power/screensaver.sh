@@ -27,7 +27,7 @@ _ss_owned() { # <bus>
 }
 
 # 谁在提供服务：结果写进 SS_PROVIDER（xscreensaver|dbus），DBus 再带 SS_BUS / SS_PATH / SS_START / SS_STOP
-_ss_resolve() {
+ss_resolve() {
   if pgrep -x xscreensaver > /dev/null 2>&1; then
     SS_PROVIDER=xscreensaver
     return 0
@@ -81,7 +81,7 @@ power_screensaver() {
 
   # 「轮到我们了吗」的唯一判据：unit 的 ExecCondition 与服务启动都问这里
   if args.has "--needed"; then
-    ! _ss_resolve
+    ! ss_resolve
     return
   fi
 
@@ -95,7 +95,7 @@ power_screensaver() {
     return 1
   }
 
-  _ss_resolve || {
+  ss_resolve || {
     printf '没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）\n' >&2
     return 1
   }

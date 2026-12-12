@@ -9,7 +9,7 @@ _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 unset _self
 
-import core/args render ui-theme sys-sxhkd plugin/run plugin/toggle ui-wallpaper api/notify api/power/screensaver
+import core/args config doctor/config doctor/plugin render ui-theme sys-sxhkd ui-wallpaper api/notify api/power/screensaver
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -309,7 +309,7 @@ doctor_wallpaper() {
 doctor_screensaver() {
   local dir count
   printf '\n屏保\n'
-  if ! _ss_resolve; then
+  if ! ss_resolve; then
     _bad "没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）"
     return 0
   fi
@@ -377,13 +377,12 @@ doctor_plugin_includes() { # <清单文件>
 # 插件读的配置键必须在它自己（或系统）的 defaults 里声明过：
 # 运行时 `omakase config` 没有第二份默认值，拼错或漏声明只会静默拿到空。
 doctor_plugin_conf_keys() {
-  local id bin file key declared
+  local id dir fp name bin requires file key declared
   local -a bad=()
-  declared=" $(omakase_conf_keys | tr '\n' ' ') "
-  while IFS= read -r id; do
-    bin="$(plugin_field "$id" bin)"
+  declared=" $(doctor_conf_keys | tr '\n' ' ') "
+  while IFS=$'\t' read -r id dir fp name bin requires; do
     [ -n "$bin" ] || continue
-    file="$(plugin_dir "$id")/$bin"
+    file="$dir/$bin"
     [ -f "$file" ] || continue
     while IFS= read -r key; do
       case "$declared" in *" $key "*) continue ;; esac
@@ -391,7 +390,7 @@ doctor_plugin_conf_keys() {
     done < <(grep -oE 'omakase[ _]conf(_list)?[[:space:]]+[^;)#|]*' "$file" 2> /dev/null |
       sed -E 's/^omakase[ _]conf(_list)?[[:space:]]+//' |
       tr ' ' '\n' | grep -E '^[a-z][a-z0-9_]*$' | sort -u)
-  done < <(plugin_ids)
+  done < <(doctor_plugin_scan)
   if [ "${#bad[@]}" -gt 0 ]; then
     printf '  ✗ 读了未声明的配置键：%s\n' "${bad[*]}"
     printf '    → 键要写进插件自己的 defaults.conf（默认值只有这一个来源）\n'
@@ -399,17 +398,16 @@ doctor_plugin_conf_keys() {
 }
 
 _plugins_list() {
-  local id state deps any=0
-  while IFS= read -r id; do
+  local id dir fp name bin requires state any=0
+  while IFS=$'\t' read -r id dir fp name bin requires; do
     any=1
-    state="$(plugin_state "$id")"
-    deps="$(plugin_missing_deps "$id")"
+    state="$(doctor_plugin_state "$id" "$fp" "$requires")"
     case "$state" in
-      enabled | bundled) printf '  ✓ %-12s %s\n' "$id" "$(plugin_field "$id" name)" ;;
-      disabled) printf '  - %-12s %s（未启用）\n' "$id" "$(plugin_field "$id" name)" ;;
-      blocked) printf '  ✗ %-12s %s（缺 %s）\n' "$id" "$(plugin_field "$id" name)" "$deps" ;;
+      enabled | bundled) printf '  ✓ %-12s %s\n' "$id" "$name" ;;
+      disabled) printf '  - %-12s %s（未启用）\n' "$id" "$name" ;;
+      blocked) printf '  ✗ %-12s %s（缺 %s）\n' "$id" "$name" "$_PLUGIN_MISSING" ;;
     esac
-  done < <(plugin_ids)
+  done < <(doctor_plugin_scan)
   [ "$any" = 1 ] || printf '  （没有发现插件）\n'
 }
 
@@ -418,26 +416,26 @@ _plugins_bad() {
   local bad kind alias who
   while IFS= read -r bad; do
     [ -n "$bad" ] && printf '  ✗ %s\n' "$bad"
-  done < <(plugin_bad_dirs)
+  done < <(doctor_plugin_bad_dirs)
   while IFS=$'\t' read -r kind alias who; do
     [ -n "$kind" ] || continue
     case "$kind" in
       reserved) printf '  ✗ 插件 %s 的 alias「%s」是保留字（%s），不会生效\n' "$who" "$alias" "${PLUGIN_ALIAS_RESERVED[*]}" ;;
       duplicate) printf '  ✗ 两个插件抢同一个 alias「%s」：%s（只有第一个生效）\n' "$alias" "$who" ;;
     esac
-  done < <(plugin_alias_conflicts)
+  done < <(doctor_plugin_alias_conflicts)
 }
 
 _plugins_outputs() {
   local f id wired=0 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar" cfg
   local -a stale=() all=()
-  mapfile -t all < <(plugin_ids)
-  for f in "$PLUGINS_POLYBAR_OUT" "$PLUGINS_SXHKD_OUT"; do
+  mapfile -t all < <(doctor_plugin_scan | cut -f1)
+  for f in "$_PLUGIN_OUT_POLYBAR" "$_PLUGIN_OUT_SXHKD"; do
     [ -f "$f" ] || printf '  ✗ %s 不存在（跑一次 omakase-setup 或 omakase plugin render）\n' "$(_shrink_path "$f")"
   done
   while IFS= read -r id; do
-    plugin_wired "$id" || stale+=("$id")
-  done < <(plugin_merged_ids)
+    doctor_plugin_wired "$id" || stale+=("$id")
+  done < <(doctor_plugin_merged_ids)
   if [ "${#stale[@]}" -gt 0 ]; then
     printf '  ✗ 生成物少了这些插件的段落：%s（跑一次 omakase plugin render）\n' "${stale[*]}"
   elif [ "${#all[@]}" -gt 0 ]; then
@@ -499,7 +497,7 @@ doctor_config_file() {
   printf '  本地配置 %s\n' "$(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")"
   local -A known=()
   local line key
-  while IFS= read -r key; do known["$key"]=1; done < <(omakase_conf_keys)
+  while IFS= read -r key; do known["$key"]=1; done < <(doctor_conf_keys)
   while IFS= read -r line; do
     case "$line" in '' | '#'*) continue ;; esac
     case "$line" in
@@ -512,6 +510,11 @@ doctor_config_file() {
     key="${line%%=*}"
     key="${key//[[:space:]]/}"
     [ -n "${known[$key]:-}" ] || printf '  ✗ 本地配置里未知 key：%s（不会生效）\n' "$key"
+    # 值含空格却没加引号：source 时会被当成「赋值 + 命令」，整行静默失效
+    case "${line#*=}" in
+      '' | \"*\" | \'*\') ;;
+      *[[:space:]]*) printf '  ✗ 本地配置的值含空格但没加引号（整行不会生效）：%s\n' "$line" ;;
+    esac
   done < "$OMAKASE_CONF_LOCAL_FILE"
 }
 
@@ -519,16 +522,16 @@ doctor_config_file() {
 doctor_config_values() {
   local key value osd_backends w h bad
   while IFS= read -r key; do
-    case "$(omakase_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
+    case "$(doctor_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
     value="$(omakase_conf "$key" "")"
     [ -n "$value" ] || continue
     case "$value" in *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$key" "$value" ;; esac
-  done < <(omakase_conf_keys)
+  done < <(doctor_conf_keys)
 
   local dup
   while IFS= read -r dup; do
     [ -n "$dup" ] && printf '  ✗ %s 被多个 defaults 文件重复声明（后者覆盖前者）\n' "$dup"
-  done < <(omakase_conf_duplicate_keys)
+  done < <(doctor_conf_duplicate_keys)
 
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
   for key in osd x_screensaver; do
@@ -567,7 +570,7 @@ doctor_config_dump() {
     value="$(omakase_conf "$key")"
     if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL_FILE" 2> /dev/null; then mark=" *"; else mark=""; fi
     printf '  %-24s %s%s\n' "$key" "${value:-（空）}" "$mark"
-  done < <(omakase_conf_keys)
+  done < <(doctor_conf_keys)
 }
 
 doctor_config() {
@@ -714,17 +717,31 @@ doctor_themes() {
 }
 
 doctor_toggles() {
-  local id missing any=0
+  local id dir fp name bin requires any=0 rc
   printf '\n开关\n'
-  while IFS= read -r id; do
-    missing="$(plugin_toggle_missing "$id")"
-    if [ -n "$missing" ]; then
-      printf '  %-20s %s：缺 %s\n' "$id" "$(plugin_field "$id" name)" "$(printf '%s' "$missing" | tr '\n' ' ')"
-    else
-      printf '  %-20s %s：%s\n' "$id" "$(plugin_field "$id" name)" "$(state_mark "$(plugin_toggle_state "$id")")"
-    fi
+  while IFS=$'\t' read -r id dir fp name bin requires; do
+    [ -x "$dir/toggle" ] || continue
     any=1
-  done < <(plugin_toggle_ids)
+    # requires 是插件脚本，卡死的插件不能把体检一起拖住
+    rc=0
+    plugin_toggle_requires "$dir" || rc=$?
+    case "$rc" in
+      124)
+        printf '  %-20s %s：requires 超时（>%ss）\n' "$id" "$name" "$_PLUGIN_TOGGLE_TIMEOUT"
+        continue
+        ;;
+      0) ;;
+      *)
+        printf '  %-20s %s：requires 跑不通\n' "$id" "$name"
+        continue
+        ;;
+    esac
+    if plugin_deps_missing "$_PLUGIN_TOGGLE_REQUIRES_OUT"; then
+      printf '  %-20s %s：%s\n' "$id" "$name" "$(doctor_mark "$(doctor_plugin_toggle_state "$id")")"
+    else
+      printf '  %-20s %s：缺 %s\n' "$id" "$name" "$_PLUGIN_MISSING"
+    fi
+  done < <(doctor_plugin_scan)
   [ "$any" = 1 ] || printf '  （无）\n'
 }
 
