@@ -71,3 +71,13 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
 产物与状态的位置只有三个根：`~/.config/omakase/`（配置、插件、用户主题与模板、装配产物）、
 `$XDG_STATE_HOME/omakase/`（当前值、开关、日志、安装清单）、`$XDG_CACHE_HOME/omakase/`（预览缓存）。
 仓库目录永远只读 —— 所有脚本自定位根目录的前提。
+
+## 会话初始化 `sys-session`
+
+登录时由 `omakase-session.service` 跑一次（oneshot）：
+
+1. 壁纸：按当前风格与时段重设；还没选过风格时跳过（返回 2）
+2. 屏保：`x_screensaver != leave` 时关掉 X 自带屏保（`xset s off`）
+3. 开关：全部插件开关按 settle 重放 —— 等后端就绪再设，不是简单翻转
+
+X 重建后由 `omakase-session-watch.service` 盯 X socket inode 重跑。
