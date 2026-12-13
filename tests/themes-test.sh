@@ -44,14 +44,14 @@ eq "不存在的主题没有预览" "" "$(theme_preview nosuch)"
 
 echo "用户模板优先"
 mkdir -p "$THEMES_USER_DIR/templates/rofi"
-printf 'user-template {{ background }}\n' > "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl"
-eq "同名模板取用户的" "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl" "$(render_template_path rofi/colors.rasi.tpl)"
+printf 'user-template {{ background }}\n' > "$THEMES_USER_DIR/templates/rofi/base.rasi.tpl"
+eq "同名模板取用户的" "$THEMES_USER_DIR/templates/rofi/base.rasi.tpl" "$(render_template_path rofi/base.rasi.tpl)"
 eq "没覆盖的模板仍取仓库的" "$OMAKASE_THEMES_DIR/templates/rofi/viewer.rasi.tpl" \
   "$(render_template_path rofi/viewer.rasi.tpl)"
 
 echo "渲染用用户主题的色值"
 out="$TEST_BASE/out.txt"
-render_file "$(theme_dir nord)/colors.toml" "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl" "$out" > /dev/null 2>&1 ||
+render_file "$(theme_dir nord)/colors.toml" "$THEMES_USER_DIR/templates/rofi/base.rasi.tpl" "$out" > /dev/null 2>&1 ||
   bad "渲染失败"
 has "渲染产物来自用户模板" "$(cat "$out" 2> /dev/null)" "user-template"
 has "色值取自被覆盖的用户调色板" "$(cat "$out" 2> /dev/null)" "#101010"
@@ -59,7 +59,7 @@ has "色值取自被覆盖的用户调色板" "$(cat "$out" 2> /dev/null)" "#101
 echo "缺键的调色板渲染时必须失败"
 mkdir -p "$TEST_BASE/broken"
 grep -v '^cyan' "$OMAKASE_THEMES_DIR/colors/nord/colors.toml" > "$TEST_BASE/broken/colors.toml"
-if render_file "$TEST_BASE/broken/colors.toml" "$OMAKASE_THEMES_DIR/templates/rofi/colors.rasi.tpl" "$TEST_BASE/broken.out" > /dev/null 2>&1; then
+if render_file "$TEST_BASE/broken/colors.toml" "$OMAKASE_THEMES_DIR/templates/rofi/base.rasi.tpl" "$TEST_BASE/broken.out" > /dev/null 2>&1; then
   bad "缺键时应渲染失败"
 else
   ok "缺键时渲染失败"
@@ -85,7 +85,7 @@ sig_before="$(sig)"
 printf '\n# tweak\n' >> "$THEMES_USER_DIR/colors/mine/colors.toml"
 [ "$sig_before" != "$(sig)" ] && ok "改用户主题后签名变化" || bad "改用户主题后签名没变"
 sig_before="$(sig)"
-printf 'v2\n' > "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl"
+printf 'v2\n' > "$THEMES_USER_DIR/templates/rofi/base.rasi.tpl"
 [ "$sig_before" != "$(sig)" ] && ok "改用户模板后签名变化" || bad "改用户模板后签名没变"
 sig_before="$(sig)"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"

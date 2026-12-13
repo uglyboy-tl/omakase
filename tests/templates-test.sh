@@ -24,6 +24,22 @@ else
 fi
 check "btop 主题模板存在" test -f "$TEMPLATES_DIR/btop.theme.tpl"
 
+echo "rofi 主题约定"
+base_tpl="$(cat "$TEMPLATES_DIR/rofi/base.rasi.tpl")"
+has "base 提供 ← 取消" "$base_tpl" 'kb-cancel: "Escape,Control+g,Control+bracketleft,Left"'
+has "base 提供 → 接受" "$base_tpl" 'kb-accept-entry: "Control+j,Control+m,Return,KP_Enter,Right"'
+total=0 imports=0
+for f in "$TEMPLATES_DIR"/rofi/*.rasi.tpl; do
+  [ "$(basename "$f")" = base.rasi.tpl ] && continue
+  total=$((total + 1))
+  grep -q '@import "base"' "$f" && imports=$((imports + 1))
+done
+eq "其余 rofi 模板都 @import base" "$total" "$imports"
+for f in "$OMAKASE_HOME"/plugins/*/*.rasi.tpl; do
+  [ -f "$f" ] || continue
+  has "插件模板 $(basename "$f") 也 @import base" "$(cat "$f")" '@import "base"'
+done
+
 echo "全部主题 x 全部模板都能渲染"
 broken=0
 for theme_dir in "$COLORS_DIR"/*/; do
@@ -48,7 +64,7 @@ echo "字体与圆角来自配置"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"
 printf 'font_family=TestFont\nfont_size=14\ncorner_radius=7\n' > "$OMAKASE_CONF_LOCAL_FILE"
 _config_load
-render_file "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/settings.rasi.tpl" "$TEST_BASE/s.rasi" > /dev/null 2>&1
+render_file "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/menu.rasi.tpl" "$TEST_BASE/s.rasi" > /dev/null 2>&1
 rasi="$(cat "$TEST_BASE/s.rasi")"
 has "字体按配置渲染" "$rasi" "font: \"TestFont 12\""
 has "圆角按配置渲染" "$rasi" "border-radius: 7px"
