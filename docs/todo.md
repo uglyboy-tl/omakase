@@ -1,6 +1,10 @@
 # 待办
 
-- [ ] 弹窗宽度有两处来源：插件传给 `omakase ui-polybar-popup --width` 的值，和 rasi 模板里的 `window { width }`。改一处忘另一处，正常路径和 fallback 的宽度就会不一致。倾向删掉模板里的 `width`。
+- [ ] 弹窗宽度在代码与模板里各写一份（两处来源，改一处忘另一处会让「贴 bar 弹出」和「定位失败回落主题默认位置」宽度不一致）：
+  - [ ] `launcher`：`ui-polybar-popup --width 400` + `launcher.rasi.tpl` 的 `width: 400px`
+  - [ ] `powermenu`：`--width 371`（主菜单按项数另算）+ `powermenu.rasi.tpl` 的 `width: 371px`
+  - [ ] `calendar`：`calendar_view.py` 的 `WIDTH = 440` + `calendar.rasi.tpl` 的 `width: 440px`
+  - [ ] 倾向：删掉模板里的 `width`，宽度只由 `ui-polybar-popup` 经 `-theme-str` 带进去
 
 - [ ] menu 链路优化（**优先级低**：端到端 64-79ms，在 100ms 感知阈值内，用户目前感觉不到）
   - 基线（30 次平均）：页面自身 13.7ms（bash 1.2 + `source menu/ui.sh` 3.0 + args 2.1 + `ui_boot` 7.5）、每次 `omakase` 子进程 ≈ 18.6ms、rofi 启动 29ms
@@ -15,6 +19,13 @@
   - [ ] `ui_boot` 的 7.5ms：`SELECTOR_UI` 已定成 gui/tui 时不该再走 `selector_available_ui` 探测
 
 - [ ] `doctor` 现在 `source themes/palette.sh` 取 `theme_names` 与渲染声明函数，是新增的依赖方向（诊断工具读内部，可接受）。要彻底断开可给 themes/cli 加 `--names` 子命令，或让 doctor 调 `omakase ui-theme --list`（多一次进程）。
+
+- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 95 行，塞了 4 件互不相关的事）：
+  - [ ] `show_terminal` / `show_gui` 两套预览窗是唯一用到 `show_content` 的页面，`_show_parse_args` / `_show_colors_file` 也跟着住在这个文件里，边界不清
+  - [ ] `ABOUT_FALLBACK` 是一整行内联 bash（`printf` + `os-release` + `uptime` + 终端探测），改起来要拆字符串
+  - [ ] 依赖 `fastfetch` 时直接跑它，缺失时回落；要不要统一成「总是用 omakase 自己的输出」待定
+  - [ ] `_show_colors_file` 直接拼 `$OMAKASE_HOME/themes/colors/<名>/colors.toml`，绕过了 `omakase ui-theme`（全项目唯一一处）
+  - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」
 
 - [ ] `lib/core/cache.sh` 已写好但零调用方：三条路径（rm / 改 / cat）已把 fork 压到最低，暂时保留，待真有 `brightness_cache_seconds` 这类场景再决定接入还是删；接入前不要删。
 
