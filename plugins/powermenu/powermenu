@@ -173,15 +173,16 @@ advanced_menu() {
   fi
 
   local idx action
-  idx="$(_pick "高级选项" "${rows[@]}")" || exit 0
-  _valid_index "$idx" "${#ids[@]}" || exit 0
+  # Esc / 点到窗口外 / 下标异常都只回上一层，不退出整个菜单
+  idx="$(_pick "高级选项" "${rows[@]}")" || return 1
+  _valid_index "$idx" "${#ids[@]}" || return 1
   action="${ids[$idx]}"
 
   if [ "$action" = back ]; then
     return 1 # 1 = 回主菜单
   fi
   if [ "$CONFIRM" = 1 ] && [ "$action" = logout ]; then
-    _confirm "确认注销？" || exit 0
+    _confirm "确认注销？" || return 1
   fi
   _run_or_notify "$action" || true
   exit 0
