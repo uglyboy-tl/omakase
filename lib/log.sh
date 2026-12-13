@@ -4,12 +4,21 @@
 
 import core/path core/console
 
-OMAKASE_LOG_DIR="${OMAKASE_LOG_DIR:-$(path.log_dir)}"
+# 延迟到第一次落文件：模块级 $(path.log_dir) 会让只读命令也白 fork 一次
+OMAKASE_LOG_DIR="${OMAKASE_LOG_DIR:-}"
 
-log.path() { printf '%s/%s.log\n' "$OMAKASE_LOG_DIR" "$1"; }
+_log_dir() {
+  [ -n "$OMAKASE_LOG_DIR" ] || OMAKASE_LOG_DIR="$(path.log_dir)"
+}
+
+log.path() {
+  _log_dir
+  printf '%s/%s.log\n' "$OMAKASE_LOG_DIR" "$1"
+}
 
 # 脚本被键位或 polybar 拉起时 stdout 往往是一个已关闭的管道，直接写会 EPIPE（`set -e` 下直接中断）。
 log.redirect() {
+  _log_dir
   local name="${1:-$(basename "${0:-script}" .sh)}" file
   file="$(log.path "$name")"
   log.trim "$file"
@@ -38,6 +47,7 @@ log.trim() { # <路径> [上限 262144] [保留 131072]
 }
 
 log.write() {
+  _log_dir
   local name="$1" file stamp
   shift
   file="$(log.path "$name")"
