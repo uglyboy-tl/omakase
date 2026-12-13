@@ -8,15 +8,12 @@ source "${BASH_SOURCE[0]%/*}/ui.sh"
 args.init "快捷键页：列出键位，选中即执行"
 args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
 args.add_options "tui" "" "用 fzf"
-args.add_options "all" "" "列出 sxhkd 加载到的全部键位（含用户自己的）"
 args.process "$@"
 ui_boot
 
 ALIGN_CMD="$OMAKASE_HOME/lib/python/column_align.py"
 
-KEYS_ARGS=()
-args.has "--all" && KEYS_ARGS=(--all)
-rows="$(omakase ui-keys ${KEYS_ARGS[@]+"${KEYS_ARGS[@]}"})"
+rows="$(omakase ui-keys)"
 [ -n "$rows" ] || {
   omakase notify -e "没找到可显示的键位（sxhkd 配置为空）"
   exit 1
