@@ -67,6 +67,79 @@ import plugin/query.sh plugin/validate doctor/plugin
 import plugin/run.sh plugin/manage.sh plugin/toggle.sh
 export OMAKASE_DRY_RUN=1
 
+# 新接口下的取值辅助：plugin_find 写全局，函数内读出来
+field_of() {
+  plugin_find "$1" > /dev/null || return 1
+  plugin_field "${2:-name}"
+  printf '%s' "$_PLUGIN_FIELD"
+}
+state_of() {
+  plugin_find "$1" > /dev/null || {
+    printf 'unknown'
+    return 0
+  }
+  plugin_state "$_PLUGIN_ID" "$_PLUGIN_FIRST_PARTY"
+  printf '%s' "$_PLUGIN_STATE"
+}
+kinds_of() {
+  plugin_find "$1" > /dev/null || return 1
+  local k=""
+  [ -f "$_PLUGIN_DIR/polybar.ini" ] && k+="bar-widget "
+  [ -s "$_PLUGIN_DIR/bindings.sxhkd" ] && k+="bindings "
+  [ -x "$_PLUGIN_DIR/toggle" ] && k+="toggle "
+  plugin_field menu_label
+  [ -n "$_PLUGIN_FIELD" ] && k+="menu "
+  printf '%s' "${k% }"
+}
+
+echo "发现：用户目录优先，id 与目录名无关"
+scan="$(plugin_scan_dirs)"
+eq "发现全部插件" "alpha anydep barp beta delta fieldy gamma menup oddname shared" \
+  "$(printf '%s\n' "$scan" | cut -f1 | sort | tr '\n' ' ' | sed 's/ $//')"
+col() { printf '%s\n' "$scan" | awk -F'\t' -v id="$1" -v n="$2" '$1 == id { print $n }'; }
+eq "同名时用户目录优先" "$USER/shared" "$(col shared 2)"
+eq "被覆盖的算第三方" "0" "$(col shared 3)"
+eq "目录名与 id 不同也按 id 发现" "$USER/renamed-dir" "$(col oddname 2)"
+eq "目录改名后仍能按 id 覆盖第一方" "$USER/other-dir" "$(col barp 2)"
+eq "字段跟 id 走" "目录名无关" "$(field_of oddname)"
+
+echo "第一方判定：仓库里有这个 id 就算，用户覆盖版也算"
+plugin_find alpha > /dev/null
+plugin_is_first_party alpha "$_PLUGIN_FIRST_PARTY" || bad "alpha 应是第一方"
+plugin_find gamma > /dev/null
+if plugin_is_first_party gamma "$_PLUGIN_FIRST_PARTY"; then bad "第三方不该算第一方"; else ok "第三方判定"; fi
+plugin_find shared > /dev/null
+plugin_is_first_party shared "$_PLUGIN_FIRST_PARTY" || bad "shared 覆盖了仓库版，应算第一方"
+eq "读取字段（保留内部空格）" "字段  测试" "$(field_of fieldy)"
+
+echo "状态四态"
+eq "第一方且依赖齐 = bundled" "bundled" "$(state_of alpha)"
+eq "第一方缺依赖 = blocked" "blocked" "$(state_of beta)"
+eq "被覆盖后仍是第一方 = bundled" "bundled" "$(state_of barp)"
+eq "任一依赖满足即可用" "bundled" "$(state_of anydep)"
+eq "第三方未启用 = disabled" "disabled" "$(state_of gamma)"
+eq "未知插件" "unknown" "$(state_of nope)"
+plugin_find beta > /dev/null
+plugin_field requires
+plugin_deps_missing "$_PLUGIN_FIELD"
+eq "缺依赖时报出整组" "definitely_not_a_command" "$_PLUGIN_MISSING"
+
+echo "槽位由目录内容推断"
+mk_plugin "$REPO" kbar
+printf '[module/kbar]\ntype = custom/text\n' > "$REPO/kbar/polybar.ini"
+mk_plugin "$REPO" nobind
+: > "$REPO/nobind/bindings.sxhkd"
+eq "有 polybar.ini 就是 bar-widget" "bar-widget" "$(kinds_of kbar)"
+eq "三个槽位可同时存在" "bar-widget bindings menu" "$(kinds_of delta)"
+eq "什么都没有就没有槽位" "" "$(kinds_of alpha)"
+eq "空的键位片段不算 bindings" "" "$(kinds_of nobind)"
+
+echo "覆盖第一方有记录"
+plugin_find shared > /dev/null
+plugin_bundled shared || bad "shared 盖住了仓库同名，plugin_bundled 应认出来"
+plugin_find gamma > /dev/null
+plugin_bundled gamma && bad "第三方不该算仓库里有" || ok "第三方不在仓库"
+
 mk_plugin "$REPO" noid
 printf 'name=没有 id\nbin=impl\n' > "$REPO/noid/plugin.conf"
 out="$(doctor_plugin_bad_dirs)"
