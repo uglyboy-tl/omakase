@@ -34,6 +34,13 @@ doctor_plugin_merged_ids() {
   done < <(plugin_merged_dirs)
 }
 
+# 启用列表里的 id（一行一个）：先触发 common 的缓存，再原样输出
+doctor_plugin_enabled_ids() {
+  plugin_enabled "" || true
+  [ "${#_PLUGIN_ENABLED_CACHE[@]}" -gt 0 ] && printf '%s\n' "${_PLUGIN_ENABLED_CACHE[@]}"
+  return 0
+}
+
 # 坏目录（id 缺失/非法）：一行一个「目录（原因）」
 doctor_plugin_bad_dirs() {
   local id dir reason

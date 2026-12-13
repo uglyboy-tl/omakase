@@ -9,7 +9,7 @@ _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 unset _self
 
-import core/args config doctor/config doctor/plugin render ui-theme sys-sxhkd ui-wallpaper api/notify api/power/screensaver
+import core/args config doctor/config doctor/plugin render ui-theme ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -210,6 +210,26 @@ doctor_wiring() {
       [ "${#missing[@]}" -eq 0 ] ||
         printf '  ✗ polybar 配置缺字体槽：%s（模块的 format-font/label-font 指向它们，缺了图标会空白）\n' "${missing[*]}"
     fi
+
+    # include-file 目标不存在时 polybar 直接起不来，比图标空白更严重
+    # 相对路径相对写它的那个 ini，所以 grep 要带文件名（-H）
+    local src inc target tilde='~'
+    while IFS= read -r item; do
+      src="${item%%:*}"
+      inc="${item#*:}"
+      inc="${inc#*:}"
+      [ -n "$inc" ] || continue
+      case "$inc" in
+        '$HOME/'*) target="$HOME/${inc#\$HOME/}" ;;
+        "$tilde"/*) target="$HOME/${inc#"$tilde"/}" ;;
+        /*) target="$inc" ;;
+        *) target="${src%/*}/$inc" ;;
+      esac
+      [ -f "$target" ] || printf '  ✗ polybar include 目标缺失：%s（%s）\n' "$inc" "$(_shrink_path "$target")"
+    done < <(
+      grep -HnE '^[[:space:]]*include-file[[:space:]]*=' "${pbfiles[@]}" 2> /dev/null |
+        sed 's/^\([^:]*:[0-9]*:\)[^=]*=[[:space:]]*/\1/; s/[[:space:]]*;.*$//; s/[[:space:]]*$//'
+    )
   fi
 
   for f in "$cfg/gtk-3.0/gtk.css" "$cfg/gtk-4.0/gtk.css"; do
@@ -231,6 +251,26 @@ doctor_wiring() {
   else
     printf '  ✓ sxhkd：加载 %s 个配置\n' "${#confs[@]}"
     for f in "${confs[@]}"; do printf '      %s\n' "$(_shrink_path "$f")"; done
+    # 框架标签指向的键位已经不在任何 sxhkd 配置里：菜单会列出按了没反应的快捷键
+    # sxhkd 支持花括号展开（XF86Audio{RaiseVolume,LowerVolume}），必须用展开后的键位比
+    local parsed="" key
+    parsed="$("$SXHKD_CMD" "${confs[@]}" 2> /dev/null)" || parsed=""
+    if [ -z "$parsed" ]; then
+      printf '  - 解析不出 sxhkd 键位（缺 python3 或脚本报错），跳过标签检查\n'
+    else
+      local -A seen=()
+      while IFS=$'\t' read -r _ key _; do
+        [ -n "$key" ] && seen["$key"]=1
+      done <<< "$parsed"
+      local -a stale=()
+      for key in "${!KEYS_LABEL[@]}"; do
+        [ -n "${seen[$key]:-}" ] || stale+=("$key")
+      done
+      # 只是菜单里会多出按了没反应的条目，不影响功能，所以给提示级
+      [ "${#stale[@]}" -eq 0 ] ||
+        printf '  - KEYS_LABEL 里这些键位已不在 sxhkd 配置中（菜单会多出无效项）：%s\n' \
+          "$(printf '%s\n' "${stale[@]}" | sort | tr '\n' ' ' | sed 's/ $//')"
+    fi
   fi
 }
 
@@ -455,9 +495,6 @@ doctor_plugins() {
   _plugins_outputs
   doctor_plugin_includes "$OMAKASE_HOME/plugins/polybar.ini"
   doctor_plugin_conf_keys
-  if command -v polybar > /dev/null 2>&1 && ! pgrep -x polybar > /dev/null 2>&1; then
-    printf '  - polybar 没在运行：插件里的 bar 模块看不到（插件本身不受影响）\n'
-  fi
 }
 
 _dir_mark() {
@@ -468,6 +505,54 @@ _dir_mark() {
   else
     printf '✗ 不可写'
   fi
+}
+
+# 启用列表与开关状态指向的插件还在不在：删了插件后留下的记录会让产物悄悄少一段
+# 会话里的常驻进程：不在时相关功能会静默降级
+doctor_runtime() {
+  printf '\n运行期\n'
+  if pgrep -x polybar > /dev/null 2>&1; then
+    _ok "polybar 在跑"
+  else
+    _note "polybar 没在跑（ui-polybar-popup 会退回默认定位）"
+  fi
+  if [ "$(omakase_conf osd)" = dunst ] && command -v dunst > /dev/null 2>&1; then
+    if pgrep -x dunst > /dev/null 2>&1; then
+      _ok "dunst 在跑"
+    else
+      _note "dunst 没在跑（notify / OSD 只会落 stdout）"
+    fi
+  fi
+}
+
+doctor_state() {
+  printf '\n状态残留\n'
+  local -A known=()
+  local id f any=0
+  while IFS=$'\t' read -r id _; do known["$id"]=1; done < <(plugin_scan_dirs)
+
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    if [ -z "${known[$id]:-}" ]; then
+      _bad "启用列表里的 $id 找不到插件目录（omakase plugin disable $id 清掉）"
+      any=1
+    elif plugin_bundled "$id"; then
+      _note "第一方 $id 写进了启用列表（冗余，不影响功能）"
+      any=1
+    fi
+  done < <(doctor_plugin_enabled_ids)
+
+  for f in "$_PLUGIN_STATE_DIR"/*.toggle; do
+    [ -f "$f" ] || continue
+    id="${f##*/}"
+    id="${id%.toggle}"
+    [ -n "${known[$id]:-}" ] || {
+      _note "开关状态 $id.toggle 对应的插件已删除（可删除该文件）"
+      any=1
+    }
+  done
+
+  [ "$any" = 1 ] || _ok "启用列表与开关状态都指向现存插件"
 }
 
 doctor_paths() {
@@ -481,7 +566,13 @@ doctor_paths() {
   printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home")" "$state_home"
   printf '  %s 缓存目录      %s\n' "$(_dir_mark "$cache_dir")" "$cache_dir"
   if [ -f "$state_home/theme/current" ]; then
-    printf '  ✓ 当前主题      %s\n' "$(cat "$state_home/theme/current")"
+    local theme
+    theme="$(cat "$state_home/theme/current" 2> /dev/null)"
+    if theme_dir "$theme" > /dev/null 2>&1; then
+      printf '  ✓ 当前主题      %s\n' "$theme"
+    else
+      printf '  ✗ 当前主题      %s（主题已不存在，跑一次 `omakase ui-theme <主题>`）\n' "$theme"
+    fi
   else
     printf '  - 当前主题      未设置（跑一次 `omakase ui-theme`）\n'
   fi
@@ -561,6 +652,55 @@ doctor_config_values() {
     case "$h" in '' | *[!0-9]* | 0*) bad=1 ;; esac
     [ "$bad" = 0 ] || printf '  ✗ %s 应形如 2560x1440：%s\n' "$key" "$value"
   done
+
+  # 路径类：留空用内置默认，写了就必须可读
+  local dir
+  for key in wallpaper_dir screensaver_dir screenshot_dir; do
+    dir="$(omakase_conf "$key" "")"
+    [ -n "$dir" ] || continue
+    if [ ! -d "$dir" ] || [ ! -r "$dir" ]; then
+      printf '  ✗ %s 指向的目录不存在或不可读：%s\n' "$key" "$dir"
+    fi
+  done
+
+  # 锁屏预设写错时 service.py 只记一行日志、静默不锁屏
+  value="$(omakase_conf locker_command "")"
+  case "$value" in
+    @*)
+      local want="${value#@}" have
+      have="$(doctor_conf_locker_presets | tr '\n' ' ')"
+      if [ -z "$have" ]; then
+        printf '  - 读不到锁屏预设表（%s），跳过\n' "$(_shrink_path "$OMAKASE_HOME/lib/sys-screensaver/service.py")"
+      else
+        case " $have " in
+          *" $want "*) ;;
+          *) printf '  ✗ locker_command 的预设 @%s 不存在（可选：%s）\n' "$want" "${have% }" ;;
+        esac
+      fi
+      ;;
+  esac
+
+  # 字体一个都没装时界面会回退到系统默认，用户不会收到任何提示
+  local -a fonts=()
+  mapfile -t fonts < <(
+    printf '%s\n' "$(omakase_conf font_family "")"
+    omakase_conf_list font_fallback
+  )
+  if ! command -v fc-list > /dev/null 2>&1; then
+    printf '  - 缺 fc-list（fontconfig），跳过字体检查\n'
+    return 0
+  fi
+  local font found=0
+  for font in "${fonts[@]}"; do
+    [ -n "$font" ] || continue
+    # generic family 是别名，fc-list 里不会出现，不能当成「没装」
+    case "$font" in monospace | sans-serif | serif | system-ui) found=1 && break ;; esac
+    if fc-list -f '%{family[0]}\n' 2> /dev/null | grep -Fxq -- "$font"; then
+      found=1
+      break
+    fi
+  done
+  [ "$found" = 1 ] || printf '  ✗ font_family / font_fallback 里的字体一个都没装\n'
 }
 
 doctor_config_dump() {
@@ -645,6 +785,9 @@ doctor_artifacts() {
   printf '\n生成物\n'
   local rendered_theme=""
   rendered_theme="$(cat "$state_home/render.theme" 2> /dev/null || true)"
+  if [ -n "$rendered_theme" ] && ! theme_dir "$rendered_theme" > /dev/null 2>&1; then
+    _bad "上次渲染用的主题 $rendered_theme 已不存在（跑一次 omakase ui-theme <主题> 重渲染）"
+  fi
   current="$(render_signature "$rendered_theme" || true)"
   if [ -z "$current" ]; then
     _bad "算不出渲染签名（模板目录缺失？检查 $OMAKASE_THEMES_DIR/templates）"
@@ -727,7 +870,7 @@ doctor_toggles() {
     plugin_toggle_requires "$dir" || rc=$?
     case "$rc" in
       124)
-        printf '  %-20s %s：requires 超时（>%ss）\n' "$id" "$name" "$_PLUGIN_TOGGLE_TIMEOUT"
+        printf '  %-20s %s：requires 超时（>%ss；应只返回依赖清单，不做探测）\n' "$id" "$name" "$_PLUGIN_TOGGLE_TIMEOUT"
         continue
         ;;
       0) ;;
@@ -753,6 +896,8 @@ doctor() {
   doctor_session
   doctor_render_conf
   doctor_plugins
+  doctor_state
+  doctor_runtime
   doctor_wiring
   doctor_wallpaper
   doctor_screensaver
