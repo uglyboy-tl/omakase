@@ -6,7 +6,7 @@
 # 注意：这套调色板是「近单色 + 琥珀」，upstream 的 green 本身就是橙色（#ff9f0a），
 # 不是笔误；改它会与上游不同步。
 # UI 派生色（dark_background / dark_foreground / light_foreground / muted /
-# accent / orange / selection）由 settings/lib/render.sh 计算，不要手填。
+# accent / orange / selection）由 themes/render.sh 计算，不要手填。
 mode = "dark"
 
 background           = "#1c1c1e"

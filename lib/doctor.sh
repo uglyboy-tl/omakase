@@ -7,9 +7,12 @@
 # import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
-unset _self
 
-import core/args config doctor/config doctor/plugin plugin/alias render ui-theme ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
+import core/args config doctor/config doctor/plugin plugin/alias ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
+# themes/ 是独立层：诊断要读它的内部（细粒度函数），只能 source；
+# 配置值用 render_config_load 走 `omakase config`，和入口保持同一条路径。
+source "${_self%/*}/../themes/palette.sh"
+unset _self
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
@@ -922,6 +925,7 @@ main() {
 
   # 没给子命令：跑体检。边跑边打（依赖探测、systemctl 不缓冲），退出码从落盘输出里判
   local rc=0
+  render_config_load
   _doctor_log="$(mktemp)"
   trap 'rm -f "$_doctor_log"' EXIT
   doctor 2>&1 | tee "$_doctor_log"

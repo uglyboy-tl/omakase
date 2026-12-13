@@ -12,8 +12,7 @@ export RENDER_CONF_FILE="$TEST_BASE/render.conf"
 cp -r "$OMAKASE_HOME/themes" "$OMAKASE_THEMES_DIR"
 cp "$OMAKASE_HOME/themes/render.conf" "$RENDER_CONF_FILE"
 source "$OMAKASE_HOME/lib/core/import.sh"
-source "$OMAKASE_HOME/lib/render.sh"
-source "$OMAKASE_HOME/lib/ui-theme.sh"
+source "$OMAKASE_HOME/themes/render.sh"
 
 echo "渲染一套主题"
 if render_theme nord; then ok "render_theme nord"; else bad "render_theme nord"; fi

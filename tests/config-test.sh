@@ -59,6 +59,6 @@ echo "沙盒覆盖（XDG_CONFIG_HOME 指向临时目录）"
 eq "path.config_dir 跟随沙盒" "$TEST_BASE/ovr/omakase" \
   "$(XDG_CONFIG_HOME="$TEST_BASE/ovr" bash -c 'source "$1/lib/core/import.sh"; import core/path; path.config_dir' _ "$OMAKASE_HOME")"
 eq "render 目标落在沙盒里" "$TEST_BASE/ovr/rofi/colors.rasi" \
-  "$(XDG_CONFIG_HOME="$TEST_BASE/ovr" bash -c 'source "$1/lib/core/import.sh"; import core/path render; render_dest rofi/colors.rasi' _ "$OMAKASE_HOME")"
+  "$(XDG_CONFIG_HOME="$TEST_BASE/ovr" bash -c 'source "$1/lib/core/import.sh"; import core/path; source "$1/themes/palette.sh"; render_dest rofi/colors.rasi' _ "$OMAKASE_HOME")"
 
 finish

@@ -2,7 +2,7 @@
 # 全部取自上游官方配置：
 #   nyoom-engineering/oxocarbon-alacritty/oxocarbon-dark.toml
 # UI 派生色（dark_background / dark_foreground / light_foreground / muted /
-# accent / orange / selection）由 settings/lib/render.sh 计算，不要手填。
+# accent / orange / selection）由 themes/render.sh 计算，不要手填。
 mode = "dark"
 
 background           = "#161616"

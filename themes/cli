@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# ui-theme.sh - 主题命令：当前主题 / 列表 / 预览 / 套用（渲染引擎在 lib/render.sh）
+# cli - 主题命令入口：当前主题 / 列表 / 预览 / 套用
+#
+# 命令名仍是 `omakase ui-theme`：themes/ 已在目录名里，入口只管分派。
+# 用户目录优先：同名主题整只覆盖仓库那份，不合并键。
+#
+# 分层：cli（入口）→ render.sh（执行）→ palette.sh（声明与路径，doctor 也读这个）
 
+source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/args core/path
+source "${BASH_SOURCE[0]%/*}/render.sh"
 
 # 状态文件按需解析：模块级 $(path.state_dir) 会让 --list/--preview 也白 fork 一次
 THEME_STATE_FILE="${THEME_STATE_FILE:-}"
@@ -11,14 +18,6 @@ _theme_state_file() {
 }
 
 # 仓库与用户两层合并；同名只列一次（谁的生效由 theme_dir 决定）
-theme_names() {
-  import render
-  local dir
-  for dir in "$COLORS_DIR" "$THEMES_USER_DIR/colors"; do
-    [ -d "$dir" ] || continue
-    find "$dir" -mindepth 2 -maxdepth 2 -name colors.toml -printf '%h\n' | xargs -r -n1 basename
-  done | sort -u
-}
 
 theme_list() { theme_names; }
 
@@ -29,17 +28,17 @@ theme_current() {
 }
 
 theme_validate() {
-  import render
   theme_dir "${1:-}" > /dev/null
 }
 
 theme_apply() {
-  import render api/notify
+  import api/notify
   local theme="$1"
   if ! theme_validate "$theme"; then
     notify_error "主题 '$theme' 不存在，已忽略"
     return 1
   fi
+  render_config_load || return 1
   render_theme "$theme" || return 1
   _theme_state_file
   # THEME_STATE_FILE 可被外部覆盖成相对名，没有目录部分时不 mkdir（dirname 会返回 .）
@@ -51,20 +50,8 @@ theme_apply() {
   notify "已切换到主题: $theme"
 }
 
-theme_preview() {
-  import render
-  local dir file
-  dir="$(theme_dir "${1:-}")" || return 0
-  for file in "$dir/preview.jpg" "$COLORS_DIR/${1:-}/preview.jpg"; do
-    [ -f "$file" ] && {
-      printf '%s\n' "$file"
-      return 0
-    }
-  done
-  return 0
-}
-
 theme_cli() {
+  args.name "omakase ui-theme"
   args.init "换主题：--list 列主题、--current 看当前、给主题名直接换"
   args.add_options "list" "l" "列出主题，一行一个"
   args.add_options "current" "c" "打印当前主题"
@@ -92,3 +79,7 @@ theme_cli() {
   args.show_help >&2
   return 1
 }
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  theme_cli "$@"
+fi

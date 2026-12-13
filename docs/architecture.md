@@ -9,7 +9,9 @@ lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（�
             snake_case；当命令跑的那几个靠执行位区分）
 menu/       界面层：ui.sh 底座 + menu 入口 + 各页面
 services/   systemd unit 与它们拉的常驻脚本
-plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
+plugins/    可拔插单元
+themes/     主题层：palette.sh 渲染引擎 + cli 入口 + 数据（colors/templates/render.conf）
+defaults/   配置默认值与默认键位片段    vendor/   第三方代码    tests/   用例
 ```
 
 依赖单向，这是硬约束：
@@ -20,6 +22,7 @@ plugins/    可拔插单元         defaults/ themes/ vendor/ tests/
 | `menu/*` | `source menu/ui.sh`；功能调 `omakase ui-*` | import 功能实现 |
 | `plugins/*` | 调 `omakase` 任意子命令 | source `lib/` 任何文件 |
 | `services/*` | `import log` `import config` | 依赖 menu |
+| `themes/*` | `source lib/core/import.sh`；配置与插件目录调 `omakase` | import `lib/` 的业务模块 |
 | `lib/*` | import 其他 lib 模块 | 依赖 `menu/` 或 `plugins/` |
 
 ## 命令

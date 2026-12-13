@@ -21,9 +21,7 @@ mkdir -p "$THEMES_USER_DIR/colors/nord"
 sed 's/#2e3440/#101010/' "$OMAKASE_THEMES_DIR/colors/nord/colors.toml" > "$THEMES_USER_DIR/colors/nord/colors.toml"
 
 source "$OMAKASE_HOME/lib/core/import.sh"
-source "$OMAKASE_HOME/lib/ui-theme.sh"
-# ui-theme 的渲染引擎按需加载，这里直接调 theme_dir 需要显式带进来
-import render
+source "$OMAKASE_HOME/themes/render.sh"
 
 echo "发现：两层合并"
 names="$(theme_names)"
@@ -53,8 +51,7 @@ eq "没覆盖的模板仍取仓库的" "$OMAKASE_THEMES_DIR/templates/rofi/viewe
 
 echo "渲染用用户主题的色值"
 out="$TEST_BASE/out.txt"
-import render
-render "$(theme_dir nord)/colors.toml" "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl" "$out" > /dev/null 2>&1 ||
+render_file "$(theme_dir nord)/colors.toml" "$THEMES_USER_DIR/templates/rofi/colors.rasi.tpl" "$out" > /dev/null 2>&1 ||
   bad "渲染失败"
 has "渲染产物来自用户模板" "$(cat "$out" 2> /dev/null)" "user-template"
 has "色值取自被覆盖的用户调色板" "$(cat "$out" 2> /dev/null)" "#101010"
@@ -62,7 +59,7 @@ has "色值取自被覆盖的用户调色板" "$(cat "$out" 2> /dev/null)" "#101
 echo "缺键的调色板渲染时必须失败"
 mkdir -p "$TEST_BASE/broken"
 grep -v '^cyan' "$OMAKASE_THEMES_DIR/colors/nord/colors.toml" > "$TEST_BASE/broken/colors.toml"
-if render "$TEST_BASE/broken/colors.toml" "$OMAKASE_THEMES_DIR/templates/rofi/colors.rasi.tpl" "$TEST_BASE/broken.out" > /dev/null 2>&1; then
+if render_file "$TEST_BASE/broken/colors.toml" "$OMAKASE_THEMES_DIR/templates/rofi/colors.rasi.tpl" "$TEST_BASE/broken.out" > /dev/null 2>&1; then
   bad "缺键时应渲染失败"
 else
   ok "缺键时渲染失败"
@@ -83,7 +80,7 @@ rm -rf "$THEMES_USER_DIR/colors/broken"
 
 echo "签名把用户主题与模板算进去"
 # 配置在 import 时就缓存了，签名得在新进程里算才是「改完配置再算」
-sig() { bash -c 'source "$1/lib/core/import.sh"; import render; render_signature "${2:-}"' _ "$OMAKASE_HOME" "${1:-}"; }
+sig() { bash -c 'source "$1/lib/core/import.sh"; source "$1/themes/palette.sh"; render_signature "${2:-}"' _ "$OMAKASE_HOME" "${1:-}"; }
 sig_before="$(sig)"
 printf '\n# tweak\n' >> "$THEMES_USER_DIR/colors/mine/colors.toml"
 [ "$sig_before" != "$(sig)" ] && ok "改用户主题后签名变化" || bad "改用户主题后签名没变"

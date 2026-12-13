@@ -39,7 +39,7 @@ _register_commands() {
   args.add_subcommand_from api/brightness/api brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
-  args.add_subcommand_from ui-theme ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" theme_cli
+  args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" "$OMAKASE_HOME/themes/cli"
   args.add_subcommand_from ui-wallpaper ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
   args.add_subcommand_from ui-font ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli

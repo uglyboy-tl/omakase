@@ -11,7 +11,7 @@ fail=0
 shebang_scripts() {
   local f
   # 走 git 列表：与上面的 pathspec 同一套忽略规则，产物不会被喂进来
-  git ls-files --cached --others --exclude-standard 'plugins/**' 'services/**' |
+  git ls-files --cached --others --exclude-standard 'plugins/**' 'services/**' 'themes/**' |
     while IFS= read -r f; do
       [ -f "$f" ] || continue
       head -n 1 "$f" 2> /dev/null | grep -qE '^#!.*(bash|/sh)$' && printf '%s\n' "$f"
@@ -21,7 +21,7 @@ shebang_scripts() {
 mapfile -t scripts < <(
   {
     git ls-files --cached --others --exclude-standard \
-      '*.sh' 'bin/*' 'menu/*' 'tests/*' 'themes/capture.sh'
+      '*.sh' 'bin/*' 'menu/*' 'tests/*'
     shebang_scripts
   } | grep -v '\.py$' | sort -u |
     # 已从索引删除但还没提交的文件仍在 ls-files 里，跳过实际不存在的
