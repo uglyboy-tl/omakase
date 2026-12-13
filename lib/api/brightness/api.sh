@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # api/brightness/api.sh - 亮度：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
 
-import core/args config api/notify
+import core/args config api/notify plugin/alias
 
 BRIGHTNESS_VCP=10 # MCCS 亮度代码
 BRIGHTNESS_ICON="󰃠"
@@ -154,6 +154,7 @@ brightness_run() {
 }
 
 brightness_cli() {
+  plugin_alias_exec brightness "$@" && return 0
   args.init "亮度：up | down | get"
   args.add_options "ARG" "动作" "up | down | get"
   args.process "$@"

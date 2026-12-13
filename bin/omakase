@@ -21,7 +21,7 @@ _version() { printf 'omakase %s\n' "$VERSION"; }
 _register_commands() {
   args.name "omakase"
   args.init "Omakase 风格的 X11 桌面层：默认 bspwm + polybar + rofi + dunst"
-  args.add_options "NOTICE" "插件的 alias 就是命令，可覆盖同名子命令（menu/plugin/config/ui-*/sys-* 除外）"
+  args.add_options "NOTICE" "插件的 alias 就是命令，也可接管 notify / clipboard / screenshot / volume / brightness / power"
   args.add_options "NOTICE" "环境变量：OMAKASE_HOME 仓库根；XDG_CONFIG_HOME 渲染产物；XDG_STATE_HOME 状态与日志"
   args.add_options "NOTICE" "环境变量：OMAKASE_DRY_RUN=1 渲染但不重载；SELECTOR_UI=gui|tui|auto 选择界面"
   args.add_options "EXAMPLE" "menu" "打开设置菜单"
@@ -55,10 +55,11 @@ _register_commands() {
 main() {
   _register_commands
 
-  # 第一个参数不是选项、也不是内置子命令时，当作插件 alias 去扫目录（约 18ms）
+  # 第一个参数不是选项、也不是内置子命令时当作插件 alias：直接查 + 执行，不注册成子命令
   if [[ ${1-} && ${1-} != -* && ! -v "_ARGS_SUBCOMMANDS[${1-}]" ]]; then
     import plugin/alias
-    plugin_register_commands
+    # 没命中时返回 1：这里吞掉，否则 set -e 会让「未知子命令」连提示都没有
+    plugin_alias_exec "$@" || true
   fi
 
   args.process "$@"

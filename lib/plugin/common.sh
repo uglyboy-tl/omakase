@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # plugin/common.sh - 插件定位 / 字段 / 状态 / 依赖：各子命令共用的底层
 #
-# 路径走 core/path（尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR）；
 # 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
 
-# 路径不自己拼：用 path 的 config_dir/state_dir，否则 SCRIPT_* 覆盖会跟其它模块分家
+# 路径走 core/path，调用时求值，尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR
 import core/path
 
 _PLUGIN_CONFIG_DIR="$(path.config_dir)"

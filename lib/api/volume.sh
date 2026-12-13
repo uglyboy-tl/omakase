@@ -3,7 +3,7 @@
 #
 # 原作者：Patrick Wicki <patrick.wicki96 at gmail dot com>
 
-import core/args config api/notify
+import core/args config api/notify plugin/alias
 
 VOLUME_ICON="󰕾"
 VOLUME_ICON_MUTE="󰝟"
@@ -97,6 +97,7 @@ volume_run() { # <up|down|mute>
 }
 
 volume_cli() {
+  plugin_alias_exec volume "$@" && return 0
   args.init "音量：up | down | mute"
   args.add_options "ARG" "动作" "up | down | mute"
   args.process "$@"

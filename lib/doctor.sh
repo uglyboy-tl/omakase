@@ -9,7 +9,7 @@ _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 unset _self
 
-import core/args config doctor/config doctor/plugin render ui-theme ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
+import core/args config doctor/config doctor/plugin plugin/alias render ui-theme ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 

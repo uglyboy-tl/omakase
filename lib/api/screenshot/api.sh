@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # api/screenshot/api.sh - 截图：区域 / 全屏，保存到截图目录并复制到剪贴板
 
-import core/args config api/notify api/clipboard/api
+import core/args config api/notify api/clipboard/api plugin/alias
 
 screenshot_require_maim() {
   command -v maim > /dev/null 2>&1 && return 0
@@ -48,6 +48,7 @@ screenshot_run() { # <region|full> <save|copy>
 }
 
 screenshot_cli() {
+  plugin_alias_exec screenshot "$@" && return 0
   args.init "截图：region（默认）区域保存+复制 | full 全屏保存+复制 | copy 区域仅复制 | copy-full 全屏仅复制"
   args.add_options "ARG" "模式" "region（默认）| full | copy | copy-full"
   args.process "$@"

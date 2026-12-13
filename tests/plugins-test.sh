@@ -64,7 +64,7 @@ source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/plugin.sh"
 import plugin/query.sh plugin/validate doctor/plugin
 # 壳不再无条件加载子模块，测试要全套函数就显式 import
-import plugin/run.sh plugin/manage.sh plugin/toggle.sh
+import plugin/run.sh plugin/manage.sh plugin/toggle.sh plugin/alias
 export OMAKASE_DRY_RUN=1
 
 # 新接口下的取值辅助：plugin_find 写全局，函数内读出来
@@ -205,9 +205,32 @@ eq "第一方无依赖时随时可执行" "ok" "$(plugin_run_cli alpha ok 2>&1)"
 _manage_write_enabled "" > /dev/null
 mk_plugin "$REPO" aliasplug 'alias=ap'
 printf 'super + w\n\tomakase plugin run aliasplug\n' > "$REPO/aliasplug/bindings.sxhkd"
-eq "alias 能反查到插件 id" "aliasplug" "$(plugin_for_alias ap)"
-if plugin_for_alias no_such_alias > /dev/null 2>&1; then bad "未知别名不该命中"; else ok "未知别名不命中"; fi
+eq "alias 能反查到插件 id" "aliasplug" "$(plugin_alias_owner ap)"
+if plugin_alias_owner no_such_alias > /dev/null 2>&1; then bad "未知别名不该命中"; else ok "未知别名不命中"; fi
 eq "plugin paths 输出 id 与路径" "aliasplug" "$(plugin_paths_cli bindings.sxhkd | grep aliasplug | cut -f1)"
+
+echo "alias 接管与独立命令"
+mk_plugin "$USER" notifyplug 'alias=notify volume'
+eq "plugin_alias_owner 找到声明者" "notifyplug" "$(plugin_alias_owner notify)"
+eq "同一插件可声明多个 alias" "notifyplug" "$(plugin_alias_owner volume)"
+if plugin_alias_owner menu > /dev/null 2>&1; then bad "没声明 menu 的插件不该被找到"; else ok "未声明的命令不被接管"; fi
+if plugin_alias_owner brightness > /dev/null 2>&1; then bad "brightness 没声明"; else ok "另一个 api 命令不被接管"; fi
+_manage_write_enabled notifyplug > /dev/null
+eq "接管后交给插件执行" "hello" "$(plugin_alias_exec notify hello 2>&1)"
+_manage_write_enabled "" > /dev/null
+# 插件失败时 plugin_alias_exec 会 exit（不回退内置），所以放进子 shell 验返回值
+(plugin_alias_exec notify hello > /dev/null 2>&1) && bad "未启用不该接管" || ok "未启用的插件不接管"
+if (plugin_alias_exec notify hello > /dev/null 2>&1); then
+  bad "未启用时应返回非 0，不该回退内置"
+else
+  ok "未启用时返回非 0（不回退内置）"
+fi
+
+echo "alias 解析不依赖字段顺序"
+mk_plugin "$USER" orderplug
+printf 'alias=order cmd\nid=orderplug\nbin=impl\n' > "$USER/orderplug/plugin.conf"
+eq "alias 在 id 之前也能找到" "orderplug" "$(plugin_alias_owner order)"
+eq "同一文件里的第二个 alias 也认" "orderplug" "$(plugin_alias_owner cmd)"
 
 _manage_write_enabled gamma > /dev/null
 eq "第一方 menu 项常驻，第三方要启用" "fieldy menup" "$(plugin_menu_cli | cut -f1 | tr '\n' ' ' | sed 's/ $//')"

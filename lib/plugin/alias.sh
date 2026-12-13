@@ -1,30 +1,16 @@
 #!/usr/bin/env bash
-# plugin/alias.sh - 子命令注册：插件 alias → omakase 子命令
-# 依赖 common 与 args —— omakase 启动时只需要这一小块，不必拉进校验与装配。
+# plugin/alias.sh - 插件 alias 的唯一执行入口，不注册子命令
+#
+# 两条路都走这里：
+#   1. api 接管：notify / clipboard / screenshot / volume / brightness / power 的 cli 头部调
+#   2. 独立命令：omakase <词> 在 args 里找不到内置子命令时调
+# 用户目录优先，再找仓库；没有插件时循环体不执行。
 
-import core/args
-import plugin/common
+import core/path
 
-# 插件 alias 不许覆盖的名字：注册、alias 冲突检查、doctor 提示都用这份渲染。
-# 元素可以带通配（ui-* / sys-*），匹配用 [[ == ]]，所以不要加引号。
+# 插件 alias 不许碰的名字：ui-*/sys-* 是框架命名空间，其余是内置子命令。
+# 元素可以带通配（ui-* / sys-*），匹配用 [[ == ]]。
 declare -ga PLUGIN_ALIAS_RESERVED=(menu plugin config 'ui-*' 'sys-*')
-
-# 插件清单：一行一个「id<TAB>名称<TAB>别名列表」。全部在本进程内拼好：
-# 每个字段一次 $( ) 的话，每次 fork 几百微秒，插件多了就明显。
-plugin_registry_rows() {
-  local id dir line name alias
-  while IFS=$'\t' read -r id dir _; do
-    name=""
-    alias=""
-    while IFS= read -r line; do
-      case "$line" in
-        name=*) name="${line#name=}" ;;
-        alias=*) alias="${line#alias=}" ;;
-      esac
-    done < "$dir/plugin.conf"
-    printf '%s\t%s\t%s\n' "$id" "$name" "$alias"
-  done < <(plugin_scan_dirs)
-}
 
 plugin_alias_reserved() {
   local pattern
@@ -35,45 +21,45 @@ plugin_alias_reserved() {
   return 1
 }
 
-# alias 反查插件 id（用户目录优先由 plugin_scan_dirs 的扫描顺序保证）
-plugin_for_alias() {
-  local id name aliases a
-  while IFS=$'\t' read -r id name aliases; do
-    for a in $aliases; do
-      [ "$a" = "$1" ] && {
-        printf '%s' "$id"
-        return 0
-      }
-    done
-  done < <(plugin_registry_rows)
-  return 1
-}
-
-# 别名子命令的 handler：反查 id 后交给 plugin_run_cli（与 `plugin run <id>` 同一份实现）
-plugin_alias_dispatch() {
+# <命令名> [参数...]：有插件声明这个 alias 就交给它执行，否则返回 1。
+# 命中后不论插件成败都用 exit 收尾——「插件没跑起来」不该悄悄回退到内置实现。
+plugin_alias_exec() {
+  local want="$1" owner
+  plugin_alias_reserved "$want" && return 1
+  owner="$(plugin_alias_owner "$want")" || return 1
   import plugin/run
-  local name="${_ARGS_CURRENT_SUBCOMMAND:-}" id
-  id="$(plugin_for_alias "$name")" || {
-    printf 'omakase: 未知插件别名 %s\n' "$name" >&2
-    return 1
-  }
-  plugin_run_cli "$id" "$@"
+  shift
+  plugin_run_cli "$owner" "$@"
+  exit $?
 }
 
-plugin_register_commands() {
-  local -A taken=()
-  local id label aliases alias row
-  local -a rows=()
-  mapfile -t rows < <(plugin_registry_rows)
-
-  for row in "${rows[@]}"; do
-    IFS=$'\t' read -r id label aliases <<< "$row"
-    [ -n "$aliases" ] || continue
-    for alias in $aliases; do
-      plugin_alias_reserved "$alias" && continue
-      [ -n "${taken[$alias]:-}" ] && continue
-      taken["$alias"]=1
-      args.add_subcommand_from plugin/run "$alias" "${label:-插件}（$id）" plugin_alias_dispatch
+# <命令名>：声明了该 alias 的插件 id（用户目录优先，再找仓库）
+plugin_alias_owner() {
+  local want="$1" user_dir repo_dir root dir file line id aliases a
+  user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$(path.config_dir)/plugins}}"
+  repo_dir="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
+  for root in "$user_dir" "$repo_dir"; do
+    [ -d "$root" ] || continue
+    for dir in "$root"/*/; do
+      file="${dir}plugin.conf"
+      [ -f "$file" ] || continue
+      # 先把 id 与 alias 都收完再判：plugin.conf 里两行的先后不能影响结果
+      id=""
+      aliases=""
+      while IFS= read -r line; do
+        case "$line" in
+          id=*) id="${line#id=}" ;;
+          alias=*) aliases+="${line#alias=} " ;;
+        esac
+      done < "$file"
+      [ -n "$id" ] || continue
+      for a in $aliases; do
+        [ "$a" = "$want" ] && {
+          printf '%s' "$id"
+          return 0
+        }
+      done
     done
   done
+  return 1
 }

@@ -2,7 +2,7 @@
 # api/clipboard/api.sh - 写剪贴板。后端目前只有 xclip；换后端只改 clipboard_put 一处。
 
 import core/args
-import core/console
+import core/console plugin/alias
 
 clipboard_put() {
   local mime="$1" src="${2-}"
@@ -17,6 +17,7 @@ clipboard_put() {
 }
 
 clipboard_cli() {
+  plugin_alias_exec clipboard "$@" && return 0
   local mime src
   args.init "把文件内容写进剪贴板"
   args.add_options "type" "t" "内容类型（MIME），默认 text/plain" "VALUE"

@@ -3,7 +3,7 @@
 
 import core/args
 import core/console
-import config
+import config plugin/alias
 
 # notify-send 客户端：有图形会话且有命令才发，成功返回 0（SELECTOR_UI 只描述选择界面，不代表会话）
 _notify_send() {
@@ -40,6 +40,7 @@ notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
 }
 
 notify_cli() {
+  plugin_alias_exec notify "$@" && return 0
   args.init "发一条通知"
   args.add_options "error" "e" "以错误级别发送（critical）"
   args.add_options "osd" "" "带数值的指示条：值 0-100" "VALUE"

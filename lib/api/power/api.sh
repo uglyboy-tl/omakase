@@ -5,7 +5,7 @@
 
 # import.sh 自带重入保护：同进程里已加载就直接返回，子进程里重新装
 source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
-import core/args api/power/logout api/power/screensaver
+import core/args api/power/logout api/power/screensaver plugin/alias
 
 # 重启进固件设置：systemd 251+ 支持 --firmware-setup（需要 UEFI）；
 # legacy BIOS 或老 systemd 上退回到 reboot2bios（装了才用）
@@ -55,6 +55,7 @@ _register() {
 }
 
 main() {
+  plugin_alias_exec power "$@" && return 0
   _register
   args.process "$@" # 命中子命令即 exit
   args.show_help >&2
