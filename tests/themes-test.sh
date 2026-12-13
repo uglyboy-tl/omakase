@@ -22,6 +22,8 @@ sed 's/#2e3440/#101010/' "$OMAKASE_THEMES_DIR/colors/nord/colors.toml" > "$THEME
 
 source "$OMAKASE_HOME/lib/core/import.sh"
 source "$OMAKASE_HOME/lib/ui-theme.sh"
+# ui-theme 的渲染引擎按需加载，这里直接调 theme_dir 需要显式带进来
+import render
 
 echo "发现：两层合并"
 names="$(theme_names)"
