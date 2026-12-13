@@ -3,7 +3,7 @@
  * ROFI theme - 月历弹出（由 plugins/calendar/calendar_view.py 调用）
  */
 
-@import "colors"
+@import "base"
 
 configuration {
   show-icons: false;

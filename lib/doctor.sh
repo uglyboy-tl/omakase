@@ -173,13 +173,13 @@ _wire() {
 }
 
 doctor_wiring() {
-  local cfg="$XDG_CONFIG_HOME" f app needle hint files
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}" f app needle hint files
   printf '\n生成物接线\n'
 
-  if [ -f "$cfg/rofi/colors.rasi" ]; then
-    printf '  ✓ rofi colors.rasi 已生成\n'
+  if [ -f "$cfg/rofi/base.rasi" ]; then
+    printf '  ✓ rofi base.rasi 已生成\n'
   else
-    printf '  ✗ rofi colors.rasi 缺失：先跑一次 `omakase ui-theme <主题>`，否则 ui-menu/ui-keys 起不来\n'
+    printf '  ✗ rofi base.rasi 缺失：先跑一次 `omakase ui-theme <主题>`，否则 ui-menu/ui-keys 起不来\n'
   fi
 
   # 应用|产物里的关键字符串|没引用时的提示|要查的文件（空格分隔，可含 glob）

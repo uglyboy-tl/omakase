@@ -11,6 +11,12 @@
 - `bin/dwall` 删除；`wallpaper_command` 不再是二进制路径，改成 `@feh` 这类预设或完整命令
   （`{img}` 占位）。旧值请改掉，否则每小时刷新会失败。
 - `omakase sys-wall-refresh` → `omakase ui-wallpaper --refresh`。
+- rofi 生成物改名：`rofi/colors.rasi` → `rofi/base.rasi`（现在也带 ←/→ 键位）、
+  `rofi/omakase-settings.rasi` → `rofi/omakase-menu.rasi`。重跑 `omakase-setup` 会重新
+  渲染新文件，两个旧文件要手动删；你自己的 rasi 主题里若写了 `@import "colors"`，改成
+  `@import "base"` —— 找不到时 rofi 不报错，只是不加载颜色。
+- `omakase menu` 的快捷键页不再接受 `--all`（菜单入口本来就传不到它）；
+  要看全部键位用 `omakase ui-keys --all`。
 - 重跑一次 `omakase-setup`：它会清掉旧的 `~/.local/bin/dwall` 链、按当前桌面写入
   `wallpaper_command`，并更新 systemd unit。
 

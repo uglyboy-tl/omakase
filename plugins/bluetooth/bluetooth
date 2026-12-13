@@ -58,8 +58,8 @@ action_trust() {
 pick() {
   local prompt="$1"
   shift
-  # 不传 -theme：使用者自己的 rofi 配置里已经 @import 了本项目渲染的 colors
-  printf '%s\n' "$@" | rofi -dmenu -p "$prompt" -theme-str 'window { width: 420px; }'
+  # 不传 -theme：使用者自己的 rofi 配置里已经 @import 了本项目渲染的 base
+  printf '%s\n' "$@" | rofi -dmenu -p "$prompt"
 }
 
 index_of() {

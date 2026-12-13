@@ -7,10 +7,12 @@ source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/args core/path log
 
 IMG_PREVIEW="$OMAKASE_HOME/lib/python/image_preview.py"
-# rasi 是渲染产物，与 colors.rasi 同目录，@import "colors" 才找得到
+# rasi 是渲染产物，与 base.rasi 同目录，@import "base" 才找得到
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
-ROFI_SETTINGS_THEME="$ROFI_THEME_DIR/omakase-settings.rasi"
+# 左右方向键与取消键由 rofi/base.rasi 的 configuration 段提供（所有主题都 @import 它），
+# 这里不再传 -kb-*；显式传的调用以命令行为准
+ROFI_MENU_THEME="$ROFI_THEME_DIR/omakase-menu.rasi"
 
 # 默认为 auto：让 ui_boot 按「有图形会话就用 rofi，否则 fzf」自动选。
 # 写死 tui 会让从 sxhkd 启动的命令（stdin 是 /dev/null）落到 fzf 上并立即退出，界面根本不出来。
@@ -158,13 +160,6 @@ rofi_selector() {
   local prompt="$SELECTOR_PROMPT" data="$SELECTOR_DATA" selected="$SELECTOR_SELECTED"
   local image_cmd="$SELECTOR_IMAGE_CMD"
 
-  # 左右方向键：→ 等于回车(接受)，← 等于 Esc(取消)。
-  # rofi 默认把 Left/Right 绑给 kb-move-char-back/forward，需先腾出这两个键。
-  local kb_move_back="Control+b"
-  local kb_move_forward="Control+f"
-  local accept_keys="Control+j,Control+m,Return,KP_Enter,Right"
-  local cancel_keys="Escape,Control+g,Control+bracketleft,Left"
-
   local selected_row=0
   if [[ -n "$selected" && -n "$data" ]]; then
     _list_index_of selected_row "$data" "$selected"
@@ -196,19 +191,15 @@ rofi_selector() {
           if [ -s "$tmpdir/out.$i" ]; then cat "$tmpdir/out.$i"; else cat "$tmpdir/in.$i"; fi
           printf '\n'
         done
-      } | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" \
-        -kb-move-char-back "$kb_move_back" -kb-move-char-forward "$kb_move_forward" \
-        -kb-accept-entry "$accept_keys" -kb-cancel "$cancel_keys"
+      } | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row"
     ) || {
       rm -rf "$tmpdir"; return 1
     }
     rm -rf "$tmpdir"
   else
     local -a theme_arg=()
-    [ -f "$ROFI_SETTINGS_THEME" ] && theme_arg=(-theme "$ROFI_SETTINGS_THEME")
-    result=$(echo "$data" | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" \
-      -kb-move-char-back "$kb_move_back" -kb-move-char-forward "$kb_move_forward" \
-      -kb-accept-entry "$accept_keys" -kb-cancel "$cancel_keys") || return 1
+    [ -f "$ROFI_MENU_THEME" ] && theme_arg=(-theme "$ROFI_MENU_THEME")
+    result=$(echo "$data" | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row") || return 1
   fi
   echo "$result"
 }
