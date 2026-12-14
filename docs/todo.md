@@ -37,7 +37,19 @@
 
 - [ ] `volume up` / `brightness up` 的后端降级链在「后端存在但输出为空」时会把 4 个后端都试一遍；
       真实环境少见，暂不动。
-- [ ] `ui-keys`（32ms）与 `menu keys`（72ms）是交互最慢的两处：python 过滤 + sxhkd 各一次，暂无可省。
+- [ ] `ui-keys`（32ms）与 `menu keys`（75ms）不是同级实现：后者 = 起一个 `omakase ui-keys` 子进程
+      （32ms）+ `python3 column_align`（12ms）+ 选择器（~8ms，真机 ~30ms）+ 菜单壳（8ms）。
+      `ui-keys` 本身 32ms 里 18.7ms 是 `sxhkd_shortcuts.py`（解释器启动 11ms + 解析 8ms）。
+  - [ ] 单进程对齐不可行：mawk 是字节序（`length` 数字节），本机无 `column`/`gawk`，bash 只数字符不数宽度，
+        CJK 列会错位；`python3 -S` 能省 3.5ms 但会让 column_align 逃出子进程覆盖率记录，不做。
+        可行途径只剩缓存对齐结果（按行哈希，warm ≈2ms），且得由 `ui-keys` 自己提供（menu 不能读
+        cache 目录），大约 10ms。
+  - [ ] 真正的大头是搬走 `sxhkd_shortcuts.py` 的解释器成本（两者都付）：需重写 `{a,b}` 展开，
+        有属性测试兜底，但风险与收益要单独评估。
+- [x] `menu terminal-font` 的样张改批量：`ui-terminal-font --preview all` 一次给出「字体<TAB>路径」
+      （索引文件记路径，不靠目录反查——反查要先算哈希，每家一次 fork），缺的当场并行补一次。
+      `menu terminal-font` warm 133 → 59ms。没有 mtime 校验：样张只在首次生成，重装字体后要删
+      `cache/font-preview` 或递增 `cache_ver` 才会更新——命中一次 `stat` 就会吃掉批量收益。
 
 ## 测试体系
 
