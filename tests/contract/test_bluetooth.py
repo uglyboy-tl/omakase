@@ -29,6 +29,13 @@ def bluetoothctl_stub(
     )
     listing = box.home / "bt-devices"
     listing.write_text("".join(f"Device {mac} {alias}\n" for mac, alias, _ in devices))
+    # `bluetoothctl devices <属性>` 的过滤结果（bluez 自带）：MAC→属性，按行给 stub 用
+    props = box.home / "bt-props"
+    # 属性过滤结果：菜单用 Paired/Connected，status 只用 Connected
+    props.write_text(
+        "".join(f"Paired {mac} {alias}\n" for mac, alias, _ in devices)
+        + "".join(f"Connected {mac} {alias}\n" for mac, alias, connected in devices if connected)
+    )
     for mac, alias, connected in devices:
         (box.home / f"bt-{mac.replace(':', '')}").write_text(
             f"Device {mac}\n\tName: {alias}\n\tAlias: {alias}\n"
@@ -38,7 +45,13 @@ def bluetoothctl_stub(
         "bluetoothctl",
         f"""case "$1" in
   show) cat {show} ;;
-  devices) cat {listing} ;;
+  devices)
+    if [ -n "${{2:-}}" ]; then
+      awk -v p="$2" '$1 == p {{ printf "Device %s %s\\n", $2, $3 }}' {props}
+    else
+      cat {listing}
+    fi
+    ;;
   info)
     f={box.home}/bt-$(printf '%s' "$2" | tr -d ':')
     [ -f "$f" ] && cat "$f" || exit 1
@@ -74,6 +87,19 @@ def test_status_lists_connected_devices(script, run, box: Sandbox):
     )
     r = run("plugin", "run", "bluetooth", "--status").assert_rc(0)
     assert r.out.strip() == f"{ON_IDLE} 耳机,鼠标", r
+
+
+def test_status_spawns_independent_of_device_count(script, run, box: Sandbox):
+    """每 10 秒的轮询路径：bluetoothctl 调用数必须与设备数无关（用 bluez 的属性过滤）。"""
+    devices = [(f"AA:BB:CC:DD:EE:0{i}", f"设备{i}", i % 2 == 0) for i in range(1, 6)]
+    bluetoothctl_stub(script, box, powered=True, devices=devices)
+    run("plugin", "run", "bluetooth", "--status").assert_rc(0)
+    calls = [call for call in box.called() if call.startswith("bluetoothctl")]
+    assert calls == [
+        "bluetoothctl show",
+        "bluetoothctl devices Connected",
+        "bluetoothctl devices",
+    ], calls
 
 
 def test_status_does_not_read_config(script, run, box: Sandbox):

@@ -15,18 +15,19 @@ discoverable() { bt show | grep -q 'Discoverable: yes'; }
 
 device_flag() { bt info "$1" | grep -q "^[[:space:]]*$2: yes"; }
 
-device_alias() { bt info "$1" | sed -n 's/^[[:space:]]*Alias: //p' | head -n1; }
-
-# 每行 "<MAC>\t<名称>"
-paired_devices() {
-  local mac name
-  while IFS=$'\t' read -r mac name; do
-    device_flag "$mac" Paired && printf '%s\t%s\n' "$mac" "$name"
-  done < <(all_devices)
-}
+# 一次 `info` 读进 _BT_INFO，之后用纯 bash 判断属性：每多一个属性就少一次 bluetoothctl
+_BT_INFO=""
+device_info_load() { _BT_INFO="$(bt info "${1:-}")"; }
+device_info_has() { [[ $_BT_INFO == *"${1}: yes"* ]]; }
 
 all_devices() {
   bt devices | sed -n 's/^Device \([0-9A-Fa-f:]*\) /\1\t/p'
+}
+
+# bluez 自带的属性过滤：一次列出一类设备的 MAC，避免「每台设备一次 info」
+# 依赖 bluez 的 `devices <属性>` 过滤（bluetoothctl 5.x 起支持）；不支持时只会列出空集合
+devices_with() { # <Paired|Connected|Trusted…>
+  bt devices "$1" | sed -n 's/^Device \([0-9A-Fa-f:]*\).*/\1/p'
 }
 
 action_power() { if power_on; then bt power off; else bt power on; fi; }
@@ -80,23 +81,24 @@ index_of() {
 
 device_menu() {
   local mac="$1" name items=() actions=() choice idx act
-  name="$(device_alias "$mac")"
+  device_info_load "$mac"
+  name="$(sed -n 's/^[[:space:]]*Alias: //p' <<< "$_BT_INFO" | head -n1)"
 
-  if device_flag "$mac" Connected; then
+  if device_info_has Connected; then
     items+=("断开")
     actions+=("connect")
   else
     items+=("连接")
     actions+=("connect")
   fi
-  if device_flag "$mac" Paired; then
+  if device_info_has Paired; then
     items+=("移除配对")
     actions+=("pair")
   else
     items+=("配对")
     actions+=("pair")
   fi
-  if device_flag "$mac" Trusted; then
+  if device_info_has Trusted; then
     items+=("取消信任")
     actions+=("trust")
   else
@@ -123,14 +125,21 @@ device_menu() {
 
 main_menu() {
   local items=() actions=() choice idx act mac name mark
+  local -A connected=() paired=()
 
   while true; do
     items=()
     actions=()
+    # 属性集合各查一次（bluez 自带过滤），与设备数无关
+    connected=()
+    paired=()
+    while read -r mac; do [ -n "$mac" ] && connected[$mac]=1; done < <(devices_with Connected)
+    while read -r mac; do [ -n "$mac" ] && paired[$mac]=1; done < <(devices_with Paired)
 
     while IFS=$'\t' read -r mac name; do
+      [ -n "${paired[$mac]:-}" ] || continue
       mark="  "
-      device_flag "$mac" Connected && mark="✓ "
+      [ -n "${connected[$mac]:-}" ] && mark="✓ "
       items+=("$mark$name  ($mac)")
       actions+=("device:$mac")
     done < <(all_devices)
@@ -186,15 +195,20 @@ main_menu() {
 
 status() {
   local mac name out=() connected=0
+  local -A linked=()
   if ! power_on; then
     printf '\uf294\n'
     return 0
   fi
+  # 三次 bluetoothctl 与设备数无关；按每设备 info 会随设备数线性变慢
+  while read -r mac; do
+    [ -n "$mac" ] && linked[$mac]=1
+  done < <(devices_with Connected)
   while IFS=$'\t' read -r mac name; do
-    device_flag "$mac" Connected || continue
+    [ -n "${linked[$mac]:-}" ] || continue
     out+=("$name")
     connected=$((connected + 1))
-  done < <(paired_devices)
+  done < <(all_devices)
   if [ "$connected" -eq 0 ]; then
     printf '\uf293\n'
   else
