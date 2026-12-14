@@ -3,7 +3,10 @@
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)：破坏兼容的配置键/生成物路径变更会升主版本，
 新增能力升次版本，修 bug 升修订号。迁移方式见各条目下的「升级」提示。
 
-## 未发布
+## 0.3.0 - 2026-12-14
+
+配置与外观分层收尾：默认配置只留用户真正该调的项，界面外观由模板统一渲染；
+菜单定为两级，链路开销降到只剩固定启动成本。
 
 壁纸后端从 `bin/dwall`（GPL-3.0 fork）改为内置实现 + 可配置命令。
 
@@ -38,6 +41,47 @@
   想让整个桌面统一，把 picom 的 `corner-radius` 与这个常量设成同一个值。
 - 重跑一次 `omakase-setup`：它会清掉旧的 `~/.local/bin/dwall` 链、按当前桌面写入
   `wallpaper_command`，并更新 systemd unit。
+- `omakase ui-popup` → `omakase ui-polybar-popup`，且不再接受 `--side` / `--argv`：
+  插件只传 `--width`，位置由它自己按 polybar 的实际位置算。自己写过调用方的要改。
+- `omakase toggle <名字>` 下线，改用 `omakase plugin toggle <名字>`（开关现在就是插件槽位）。
+  `~/.config/sxhkd/sxhkdrc` 里绑过旧命令的要改。
+- 预览截图参数（`capture_output` / `capture_mode` / `capture_rate` / `capture_*_native` /
+  `capture_desktop`）从 `defaults/default.conf` 迁到 `themes/capture.conf`。写在 `local.conf`
+  里的旧值不再生效，要改写到 `~/.config/omakase/capture.conf`。
+
+**配置**
+- 默认键从 20 个收敛到 15 个：`osd_timeout_ms`、`brightness_cache_seconds`、`x_screensaver`、
+  `session_watch_grace_minutes` 这四项是实现细节（观感常数、性能调优、必然行为、守护启发式），
+  改成代码里的常量；`terminal` 全仓库查证过无功能用途（终端是 sxhkdrc 自己管的事），删除。
+- 配置读取改为直接 source（去掉自建 KV 解析），`omakase config` 一次可读多个键。
+- 默认配置按「界面与显示 → 通知 → 音量/亮度/截图 → 屏保与熄屏」重排，同类选项归堆。
+
+**界面**
+- 界面外观（颜色/字体/圆角）统一由 `themes/templates/` 渲染，各模板不再各写一份。
+- 默认字体收进 `base.rasi`，`menu`/`preview` 继承、`viewer` 单独用 `monospace 8`（看文件内容要对齐）。
+- `ui_font_size` 真正生效（以前菜单与预览写死 12）。
+- 主题可从用户目录加载：`~/.config/omakase/themes/<名字>/` 覆盖仓库同名主题。
+
+**菜单**
+- 两级结构：第一页「主题 / 壁纸 / 系统 / 关于」，「系统」下挂「快捷键 / 终端字体 / 插件 / 开关」。
+- 空列表统一在 `menu_loop` 里挡住（不再弹空窗口）。
+- 选择页进页面时只查一次当前值，切换后直接用选中项更新（每轮省一次子进程）。
+
+**插件**
+- 开关成为插件槽位，`dunst-pause` / `polybar-float` 从系统迁成插件。
+- 插件 `alias` 改为直接执行，可接管 `notify` / `clipboard` / `screenshot` / `volume` / `brightness` / `power`。
+- `omakase plugin paths --all`：列出已启用第三方插件的某文件路径。
+- 插件引擎拆成按需加载的子模块，只装不改的路径不再连带扫描所有 `plugin.conf`。
+
+**性能**
+- 子命令实现惰性加载：入口只解析参数，真正要用才 source 实现模块。
+- 编辑器与主题状态文件按需加载；日志目录延迟到首次落文件才解析。
+- `ui-keys` 的 sxhkd 片段批量解析，键位来源一次拿全。
+- 第一页不再无条件查插件清单（省 16.7ms）；三个选择页的当前值查询提到循环外（省 14-20ms/轮）。
+
+**修复**
+- `powermenu` 高级菜单取消或下标异常时回到上一层，不再直接退出。
+- `omakase` 产物只给本用户写：入口设 `umask 022`，不再继承调用者的宽松设置。
 
 ## 0.2.0 - 2026-12-09
 
