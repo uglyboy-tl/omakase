@@ -255,6 +255,39 @@ ui_boot() {
   fi
 }
 
+# 页面开头：解析本页参数（--gui/--tui 由 ui_boot 读）再开界面。所有 menu-*.sh 的第一句
+page_boot() { # <描述> [本页参数...]
+  args.init "${1:-}"
+  shift || true
+  args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
+  args.add_options "tui" "" "用 fzf"
+  args.process "$@"
+  ui_boot
+}
+
+# 单选项页：显示当前值，选中就执行 <命令> <选中项>，Esc 退出。
+# <命令> 要能响应 --current / --list / --preview <项>，切换命令是 <命令> <选中项>。
+page_pick() { # <名词> <命令...>
+  local what="$1"
+  shift
+  local -a cmd=("$@")
+  local current choice preview
+  # current 只在切换后变，缓存住：每轮少一次 omakase 子进程（约 14ms）
+  current="$("${cmd[@]}" --current)"
+  # %q 保住命令里的空格与引号（preview 是交给 shell 求值的字符串）
+  printf -v preview '%q ' "${cmd[@]}"
+  while true; do
+    choice="$(select_ui \
+      -p "当前$what：${current:-无}" \
+      -d "$("${cmd[@]}" --list)" \
+      -s "$current" \
+      -i "${preview}--preview {}")" || exit 0
+    [ -n "$choice" ] || exit 0
+    "${cmd[@]}" "$choice" || continue
+    current="$choice"
+  done
+}
+
 # 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root)捕获后以 0 退出。
 MENU_EXIT_ALL=10
 
@@ -272,7 +305,7 @@ menu_loop() {
     # 空列表不弹窗：插件页可能一个 menu_label 都没有，主题/壁纸页也可能没装图集
     [ -n "$items" ] || {
       printf 'omakase menu: %s页没有任何可选项\n' "$prompt" >&2
-      return 1
+      return 2
     }
 
     [ "$last_idx" -ge 0 ] && _list_line_at sel "$items" "$last_idx"

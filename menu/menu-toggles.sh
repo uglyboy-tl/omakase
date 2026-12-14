@@ -4,11 +4,7 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-args.init "开关页：列出开关，选中即翻转"
-args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
-args.add_options "tui" "" "用 fzf"
-args.process "$@"
-ui_boot
+page_boot "开关页：列出开关，选中即翻转" "$@"
 
 # 菜单项与 rows 同序：用行号回查 id，名称重名也不会取错
 toggle_items() {
@@ -19,7 +15,7 @@ toggle_items() {
   done < <(omakase plugin toggle --list)
 }
 
-toggle_flip_item() {
+toggle_run() {
   local index="${2:--1}" key
   [ "$index" -ge 0 ] || return 0
   # 行号与 items 同序：取第 index+1 行的第一列（不建整张表，与 menu-plugins.sh 同一写法）
@@ -28,4 +24,4 @@ toggle_flip_item() {
   omakase plugin toggle "$key" > /dev/null || return 0
 }
 
-menu_loop "开关" toggle_items toggle_flip_item
+menu_loop "开关" toggle_items toggle_run

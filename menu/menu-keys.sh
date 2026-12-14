@@ -5,11 +5,7 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-args.init "快捷键页：列出键位，选中即执行"
-args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
-args.add_options "tui" "" "用 fzf"
-args.process "$@"
-ui_boot
+page_boot "快捷键页：列出键位，选中即执行" "$@"
 
 ALIGN_CMD="$OMAKASE_HOME/lib/python/column_align.py"
 

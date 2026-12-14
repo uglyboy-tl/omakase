@@ -5,11 +5,7 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-args.init "关于页：系统信息与主题色"
-args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
-args.add_options "tui" "" "用 fzf"
-args.process "$@"
-ui_boot
+page_boot "关于页：系统信息与主题色" "$@"
 
 _show_colors_file() {
   local theme_name
@@ -20,48 +16,27 @@ _show_colors_file() {
   printf '%s\n' "$OMAKASE_HOME/themes/colors/$theme_name/colors.toml"
 }
 
-_show_parse_args() {
-  _SHOW_CMD="$1"; shift
-  _SHOW_PROMPT="预览"
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --prompt)
-        _SHOW_PROMPT="$2"; shift 2
-        ;;
-      *) shift ;;
-    esac
-  done
-}
-
-show_terminal() {
-  _show_parse_args "$@"
-  [ -n "$_SHOW_CMD" ] || {
-    echo "show_terminal: 缺少命令" >&2; return 1
-  }
-
+show_terminal() { # <命令> <提示>
+  local cmd="$1" prompt="$2"
   local converter="$OMAKASE_HOME/lib/python/ansi_to_ansi.py"
   local colors_file
   colors_file="$(_show_colors_file)"
   local placeholder="(预览) - 按 Esc/← 返回"
 
   echo "$placeholder" | fzf \
-    --prompt "$_SHOW_PROMPT " \
+    --prompt "$prompt " \
     --height 100% \
     --border \
     --no-sort \
     --no-input \
-    --preview "eval $_SHOW_CMD 2>/dev/null | python3 $converter --colors $colors_file 2>/dev/null" \
+    --preview "eval $cmd 2>/dev/null | python3 $converter --colors $colors_file 2>/dev/null" \
     --preview-window "up:92%:wrap" \
     --bind "left:abort,right:accept,esc:abort" \
     > /dev/null 2>&1 || true
 }
 
-show_gui() {
-  _show_parse_args "$@"
-  [ -n "$_SHOW_CMD" ] || {
-    echo "show_gui: 缺少命令" >&2; return 1
-  }
-
+show_gui() { # <命令> <提示>
+  local cmd="$1" prompt="$2"
   local converter="$OMAKASE_HOME/lib/python/ansi_to_pango.py"
   local rasi="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-viewer.rasi"
   local colors_file
@@ -70,17 +45,35 @@ show_gui() {
   local -a theme_arg=()
   [ -f "$rasi" ] && theme_arg=(-theme "$rasi")
   # fastfetch 的 logo 靠字符宽度对齐，主题里的 monospace 不一定是真等宽；这里写死一个
-  eval "$_SHOW_CMD" 2> /dev/null |
+  eval "$cmd" 2> /dev/null |
     python3 "$converter" --colors "$colors_file" 2> /dev/null |
     rofi -dmenu -markup-rows -no-custom "${theme_arg[@]}" \
       -theme-str '* { font: "Maple Mono Normal CN 8"; }' \
-      -p "$_SHOW_PROMPT" > /dev/null 2>&1 || true
+      -p "$prompt" > /dev/null 2>&1 || true
 }
 
 show_content() {
+  local cmd="${1:-}" prompt="预览"
+  shift || true
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --prompt)
+        [ "$#" -ge 2 ] || {
+          printf 'show_content: --prompt 缺少值\n' >&2; return 1
+        }
+        prompt="$2"
+        shift 2
+        ;;
+      *) shift ;;
+    esac
+  done
+  [ -n "$cmd" ] || {
+    printf 'show_content: 缺少命令\n' >&2
+    return 1
+  }
   case "${SELECTOR_UI:-tui}" in
-    gui) show_gui "$@" ;;
-    *) show_terminal "$@" ;;
+    gui) show_gui "$cmd" "$prompt" ;;
+    *) show_terminal "$cmd" "$prompt" ;;
   esac
 }
 

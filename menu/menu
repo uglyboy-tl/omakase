@@ -1,25 +1,14 @@
 #!/usr/bin/env bash
-# menu - 设置菜单第一页：纯路由，把页名翻成 menu/menu-<页>.sh 再执行
-# 页面内容、空列表提示都不在这里：第一页固定四项，其余页由 menu_loop 统一处理。
+# menu - 设置菜单的入口：纯路由，把页名翻成 menu/menu-<页>.sh 再执行
+# 第一页固定四项；页面内容与空页提示都不在这里（menu_loop 统一处理）。
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
 
-declare -A MENU_TARGET=(
-  [主题]=menu-theme.sh
-  [壁纸]=menu-wallpaper.sh
-  [系统]=menu-system.sh
-  [关于]=menu-about.sh
-  # 二级页给命令行直达用，不在第一页列出
-  [快捷键]=menu-keys.sh
-  [终端字体]=menu-terminal-font.sh
-  [插件]=menu-plugins.sh
-  [开关]=menu-toggles.sh
-)
-
-# 命令行跳页用 ASCII 页名，菜单项用中文标签
-declare -A MENU_PAGE=(
+# 页名（= menu-<页名>.sh 里的页名）→ 菜单标签
+# 键是命令行子命令，值是第一页里显示的那一行
+declare -A PAGE_LABEL=(
   [theme]=主题
   [wallpaper]=壁纸
   [system]=系统
@@ -34,40 +23,63 @@ menu_items() {
   printf '%s\n' 主题 壁纸 系统 关于
 }
 
-# <页名 或 标签>：ASCII 页名先翻成标签，菜单里传进来的已经是标签
-run_page() {
-  local name="${1:-}" label page opts
-  label="${MENU_PAGE[$name]:-$name}"
-  page="${MENU_TARGET[$label]:-}"
-  if [ -z "$page" ]; then
-    opts="$(printf '%s\n' "${!MENU_PAGE[@]}" | sort | paste -sd' ' | sed 's/ / \/ /g')"
-    printf 'omakase menu: 未知页 %s（可选：%s）\n' "$name" "$opts" >&2
-    return 1
-  fi
-  "$OMAKASE_HOME/menu/$page"
+# <页名 theme 或标签 主题> → 页名；未知返回 1
+page_name() {
+  local key
+  for key in "${!PAGE_LABEL[@]}"; do
+    if [ "$key" = "${1:-}" ] || [ "${PAGE_LABEL[$key]}" = "${1:-}" ]; then
+      printf '%s' "$key"
+      return 0
+    fi
+  done
+  return 1
 }
 
+# <页名或标签> [选项...] → 执行 menu/menu-<页>.sh
+# 选项要透传：页脚本自己 args.process + ui_boot，--gui / --tui 在那里生效
+run_page() {
+  local name
+  name="$(page_name "${1:-}")" || return 1
+  shift || true
+  "$OMAKASE_HOME/menu/menu-$name.sh" "$@"
+}
+
+# 菜单项回调：menu_loop 会多传一个「上次选中位置」，页脚本不认这个参数
 handle_item() {
   run_page "$1"
 }
 
-main() {
-  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
+# 子命令入口：dispatch 把命中的页名放在这个全局变量里，页名本身不进 $@
+# （同 lib/api/power/api.sh，那边也是按 _ARGS_CURRENT_SUBCOMMAND 分发）
+page_dispatch() {
+  local rc=0
+  run_page "${_ARGS_CURRENT_SUBCOMMAND:-}" "$@" || rc=$?
+  # 页脚本以 MENU_EXIT_ALL 表示「退出整个菜单栈」：从命令行直接进页时没有栈要退
+  [ "$rc" -eq "$MENU_EXIT_ALL" ] && return 0
+  return "$rc"
+}
+
+_register() {
   args.name "omakase menu"
-  args.init "设置菜单：给页名直接跳页"
+  args.init "设置菜单：页名可直达"
   args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
   args.add_options "tui" "" "用 fzf"
-  args.add_options "ARG" "页" "theme / wallpaper / system / about（二级页也可直达：keys / terminal-font / plugins / toggles）"
+  # 页名就是子命令；不收位置参数，未知页由 args 在 ui_boot 之前挡掉
+  args.add_subcommand theme "主题" page_dispatch
+  args.add_subcommand wallpaper "壁纸" page_dispatch
+  args.add_subcommand system "系统" page_dispatch
+  args.add_subcommand about "关于" page_dispatch
+  args.add_subcommand keys "快捷键" page_dispatch
+  args.add_subcommand terminal-font "终端字体" page_dispatch
+  args.add_subcommand plugins "插件" page_dispatch
+  args.add_subcommand toggles "开关" page_dispatch
+}
+
+main() {
+  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
+  _register
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
-  declare -n pos=$(args.args)
-
   ui_boot
-
-  if [ -n "${pos[0]:-}" ]; then
-    run_page "${pos[0]}"
-    return
-  fi
   menu_loop "设置" menu_items handle_item --root
 }
 
