@@ -7,11 +7,8 @@ source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/args core/path log
 
 IMG_PREVIEW="$OMAKASE_HOME/lib/python/image_preview.py"
-# rasi 是渲染产物，与 base.rasi 同目录，@import "base" 才找得到
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
-# 左右方向键与取消键由 rofi/base.rasi 的 configuration 段提供（所有主题都 @import 它），
-# 这里不再传 -kb-*；显式传的调用以命令行为准
 ROFI_MENU_THEME="$ROFI_THEME_DIR/omakase-menu.rasi"
 
 # 默认为 auto：让 ui_boot 按「有图形会话就用 rofi，否则 fzf」自动选。
@@ -272,6 +269,11 @@ menu_loop() {
   while true; do
     local items choice sel="" rc=0
     items="$("$items_cmd")"
+    # 空列表不弹窗：插件页可能一个 menu_label 都没有，主题/壁纸页也可能没装图集
+    [ -n "$items" ] || {
+      printf 'omakase menu: %s页没有任何可选项\n' "$prompt" >&2
+      return 1
+    }
 
     [ "$last_idx" -ge 0 ] && _list_line_at sel "$items" "$last_idx"
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# menu - 设置菜单第一页：列出内置页与插件页，选中就转到 menu/menu-<页>.sh
+# menu - 设置菜单第一页：纯路由，把页名翻成 menu/menu-<页>.sh 再执行
+# 页面内容、空列表提示都不在这里：第一页固定四项，其余页由 menu_loop 统一处理。
 
 set -euo pipefail
 
@@ -8,29 +9,29 @@ source "${BASH_SOURCE[0]%/*}/ui.sh"
 declare -A MENU_TARGET=(
   [主题]=menu-theme.sh
   [壁纸]=menu-wallpaper.sh
-  [字体]=menu-font.sh
-  [快捷键]=menu-keys.sh
+  [系统]=menu-system.sh
   [关于]=menu-about.sh
+  # 二级页给命令行直达用，不在第一页列出
+  [快捷键]=menu-keys.sh
+  [终端字体]=menu-terminal-font.sh
   [插件]=menu-plugins.sh
+  [开关]=menu-toggles.sh
 )
 
 # 命令行跳页用 ASCII 页名，菜单项用中文标签
 declare -A MENU_PAGE=(
   [theme]=主题
   [wallpaper]=壁纸
-  [font]=字体
-  [keys]=快捷键
+  [system]=系统
   [about]=关于
+  [keys]=快捷键
+  ["terminal-font"]=终端字体
   [plugins]=插件
+  [toggles]=开关
 )
 
-MENU_HAS_PLUGINS=0
-
 menu_items() {
-  printf '%s\n' 主题 壁纸 字体
-  # 插件项排在快捷键上面：功能类聚在一起，关于放最后
-  [ "$MENU_HAS_PLUGINS" = 0 ] || printf '%s\n' 插件
-  printf '%s\n' 快捷键 关于
+  printf '%s\n' 主题 壁纸 系统 关于
 }
 
 # <页名 或 标签>：ASCII 页名先翻成标签，菜单里传进来的已经是标签
@@ -41,11 +42,6 @@ run_page() {
   if [ -z "$page" ]; then
     opts="$(printf '%s\n' "${!MENU_PAGE[@]}" | sort | paste -sd' ' | sed 's/ / \/ /g')"
     printf 'omakase menu: 未知页 %s（可选：%s）\n' "$name" "$opts" >&2
-    return 1
-  fi
-  # 菜单项只在有插件才出现，这里再挡一次直接跳页的情况
-  if [ "$label" = 插件 ] && [ "$MENU_HAS_PLUGINS" = 0 ]; then
-    printf 'omakase menu: 没有插件声明 menu_label，插件页是空的\n' >&2
     return 1
   fi
   "$OMAKASE_HOME/menu/$page"
@@ -61,14 +57,12 @@ main() {
   args.init "设置菜单：给页名直接跳页"
   args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
   args.add_options "tui" "" "用 fzf"
-  args.add_options "ARG" "页" "theme / wallpaper / font / keys / about / plugins"
+  args.add_options "ARG" "页" "theme / wallpaper / system / about（二级页也可直达：keys / terminal-font / plugins / toggles）"
   args.process "$@"
   # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
   declare -n pos=$(args.args)
 
   ui_boot
-
-  [ -z "$(omakase plugin menu)" ] || MENU_HAS_PLUGINS=1
 
   if [ -n "${pos[0]:-}" ]; then
     run_page "${pos[0]}"

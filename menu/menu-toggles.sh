@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# menu-plugins-toggles.sh - 插件页里的开关子页：列出「标签：开/关」，选中即翻转
+# menu-toggles.sh - 开关页：列出「标签：开/关」，选中即翻转
 
 set -euo pipefail
 
@@ -20,10 +20,10 @@ toggle_items() {
 }
 
 toggle_flip_item() {
-  local index="${2:--1}" keys key
+  local index="${2:--1}" key
   [ "$index" -ge 0 ] || return 0
-  mapfile -t keys < <(omakase plugin toggle --list | cut -f1)
-  key="${keys[$index]:-}"
+  # 行号与 items 同序：取第 index+1 行的第一列（不建整张表，与 menu-plugins.sh 同一写法）
+  key="$(omakase plugin toggle --list | sed -n "$((index + 1))p" | cut -f1)"
   [ -n "$key" ] || return 0
   omakase plugin toggle "$key" > /dev/null || return 0
 }

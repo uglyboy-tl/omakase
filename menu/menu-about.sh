@@ -69,9 +69,11 @@ show_gui() {
 
   local -a theme_arg=()
   [ -f "$rasi" ] && theme_arg=(-theme "$rasi")
+  # fastfetch 的 logo 靠字符宽度对齐，主题里的 monospace 不一定是真等宽；这里写死一个
   eval "$_SHOW_CMD" 2> /dev/null |
     python3 "$converter" --colors "$colors_file" 2> /dev/null |
     rofi -dmenu -markup-rows -no-custom "${theme_arg[@]}" \
+      -theme-str '* { font: "Maple Mono Normal CN 8"; }' \
       -p "$_SHOW_PROMPT" > /dev/null 2>&1 || true
 }
 
