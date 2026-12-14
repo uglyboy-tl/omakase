@@ -340,7 +340,6 @@ render_outputs_current() { # <主题>
   list="$(render_targets)" || return 1
   [ -n "$list" ] || return 1
   # 产物都在就不用管应用装没装；只有「该有却没有」时才去问 command -v（每次 fork）
-  local line
   while IFS='|' read -r app _ out _ flags; do
     [ -n "$out" ] || continue
     [ -f "$(render_dest "$out")" ] && continue

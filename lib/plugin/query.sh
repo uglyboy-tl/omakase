@@ -30,7 +30,7 @@ plugin_paths_cli() {
   args.add_options "all" "" "含已启用的第三方插件"
   args.add_options "ARG" "文件名" "如 bindings.sxhkd"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   local name="${pos[0]:-}" all=0
   args.has "--all" && all=1

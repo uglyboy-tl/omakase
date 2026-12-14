@@ -89,7 +89,7 @@ config_cli() {
   args.add_options "ARG" "键" "配置键名，可给多个"
   args.add_options "EXAMPLE" "ui_font_family volume_step" "一次读多个键"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   if [ "${#pos[@]}" -eq 0 ]; then
     args.show_help >&2

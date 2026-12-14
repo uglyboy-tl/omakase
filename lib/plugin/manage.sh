@@ -146,7 +146,7 @@ plugin_enable_cli() {
   args.init "启用插件：校验 → 写入启用列表 → 重建生成物 → 重载"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   local id="${pos[0]:-}"
   [ -n "$id" ] || {
@@ -161,7 +161,7 @@ plugin_disable_cli() {
   args.init "停用插件：从启用列表移除 → 重建生成物 → 重载"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   local id="${pos[0]:-}"
   [ -n "$id" ] || {

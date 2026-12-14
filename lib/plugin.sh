@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # plugin.sh - 插件引擎入口：子命令注册 + 别名扫描（实现都在 lib/plugin/ 下）
 
-# import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 unset _self

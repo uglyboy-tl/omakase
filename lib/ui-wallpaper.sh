@@ -206,7 +206,7 @@ wallpaper_cli() {
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
   args.add_options "ARG" "风格名" "要切换到的壁纸风格"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   local preview_arg
   if args.has "-l" "--list"; then

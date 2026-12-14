@@ -38,7 +38,7 @@ plugin_info_cli() {
   args.init "展开一个插件的字段"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   local id="${pos[0]:-}"
   if ! plugin_find "$id"; then

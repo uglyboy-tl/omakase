@@ -51,7 +51,7 @@ notify_cli() {
   args.add_options "EXAMPLE" "-e 磁盘快满了" "以错误级别发通知"
   args.add_options "EXAMPLE" "--osd 30 音量" "带进度条的指示条"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   if [ "${#pos[@]}" -eq 0 ]; then
     console.stderr "omakase notify: 缺少要发送的文本（帮助见 omakase help）"

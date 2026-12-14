@@ -27,7 +27,7 @@ clipboard_cli() {
   args.process "$@"
   mime="$(args.get "-t" "--type")" || mime=text/plain
   [ -n "$mime" ] || mime=text/plain
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   src="${pos[0]:-}"
   if [ -n "$src" ] && [ ! -r "$src" ]; then

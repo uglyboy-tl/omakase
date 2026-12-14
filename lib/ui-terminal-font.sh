@@ -164,7 +164,7 @@ terminal_font_cli() {
   args.add_options "preview" "p" "打印某个字体样张的图片路径" "VALUE"
   args.add_options "ARG" "字体名" "要切换到的字体"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   font_require_fontconfig || return 1
   if args.has "-l" "--list"; then

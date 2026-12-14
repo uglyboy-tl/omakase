@@ -52,7 +52,7 @@ screenshot_cli() {
   args.init "截图：region（默认）区域保存+复制 | full 全屏保存+复制 | copy 区域仅复制 | copy-full 全屏仅复制"
   args.add_options "ARG" "模式" "region（默认）| full | copy | copy-full"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   case "${pos[0]:-region}" in
     region) screenshot_run region save ;;

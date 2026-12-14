@@ -167,7 +167,7 @@ plugin_toggle_cli() {
   args.add_options "apply-all" "" "把所有状态为 1 的开关重放一遍（登录时用）"
   args.add_options "ARG" "<id> [0|1]" "开关 id；第二个参数不给则翻转"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
 
   if args.has "-l" "--list"; then

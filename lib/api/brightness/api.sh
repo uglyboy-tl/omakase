@@ -158,7 +158,7 @@ brightness_cli() {
   args.init "亮度：up | down | get"
   args.add_options "ARG" "动作" "up | down | get"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   case "${pos[0]:-}" in
     up | down) brightness_run "${pos[0]}" ;;

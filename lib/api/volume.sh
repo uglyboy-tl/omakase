@@ -101,7 +101,7 @@ volume_cli() {
   args.init "音量：up | down | mute"
   args.add_options "ARG" "动作" "up | down | mute"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  # shellcheck disable=SC2155
   declare -n pos=$(args.args)
   case "${pos[0]:-}" in
     up | down | mute) volume_run "${pos[0]}" ;;
