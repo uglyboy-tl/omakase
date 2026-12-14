@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 
 import pytest
@@ -65,7 +66,9 @@ def test_help_leaves_no_artifacts(run, box: Sandbox, name: str):
 
 @pytest.mark.parametrize("flag", ["-v", "--version"])
 def test_version(run, repo, flag: str):
-    expected = f"omakase {(repo / 'VERSION').read_text().strip()}"
+    version = re.search(r'^version = "([^"]+)"', (repo / "pyproject.toml").read_text(), re.M)
+    assert version, "pyproject.toml 里找不到 version"
+    expected = f"omakase {version.group(1)}"
     r = run(flag).assert_rc(0)
     assert r.out.strip() == expected, r
 

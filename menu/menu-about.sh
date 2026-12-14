@@ -77,7 +77,7 @@ show_content() {
   esac
 }
 
-ABOUT_FALLBACK='printf "\033[1momakase\033[0m %s\n\n" "$(cat "$OMAKASE_HOME/VERSION" 2>/dev/null)"; printf "%-8s %s\n" 系统 "$(. /etc/os-release && printf %s "$PRETTY_NAME")" 内核 "$(uname -r)" 主机 "$(hostname)" 运行 "$(uptime -p)" 会话 "${XDG_SESSION_TYPE:-x11}" 桌面 "${XDG_CURRENT_DESKTOP:-?}" 终端 "$(command -v ghostty || command -v alacritty || command -v x-terminal-emulator || command -v xterm || echo 无)"'
+ABOUT_FALLBACK='printf "\033[1m%s\033[0m\n\n" "$(omakase -v)"; printf "%-8s %s\n" 系统 "$(. /etc/os-release && printf %s "$PRETTY_NAME")" 内核 "$(uname -r)" 主机 "$(hostname)" 运行 "$(uptime -p)" 会话 "${XDG_SESSION_TYPE:-x11}" 桌面 "${XDG_CURRENT_DESKTOP:-?}" 终端 "$(command -v ghostty || command -v alacritty || command -v x-terminal-emulator || command -v xterm || echo 无)"'
 
 about_command() {
   if command -v fastfetch > /dev/null 2>&1; then

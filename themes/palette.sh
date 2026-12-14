@@ -2,8 +2,8 @@
 # palette.sh - 主题声明与路径：主题在哪、用哪些模板、产物落哪、这批产物的指纹
 #
 # 只读查询，doctor 与 render.sh 共用；渲染执行在 render.sh。
-# 显式 source import.sh：它定义 import 并建好去重表，否则 `import core/path`
-# 会落到 PATH 里的同名程序上（Debian 的 ImageMagick 就有）。
+# 显式 source import.sh：它建好去重表，否则 `import` 会落到 PATH 里的同名程序上
+# （Debian 的 ImageMagick 就有一个叫 `import`，细节见 lib/core/import.sh 的警告）。
 
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/path
@@ -212,7 +212,6 @@ render_signature() { # [主题名]
   [ "${#tpls[@]}" -gt 0 ] || return 1
 
   {
-    cat "$OMAKASE_HOME/VERSION" 2> /dev/null
     cat "$RENDER_CONF_FILE" 2> /dev/null
     # 注入型输入：模板里出现的字体/圆角不来自 colors.toml，改了它们产物就变
     printf '%s\n' "$_RENDER_FONT_FAMILY" "$_RENDER_FONT_SIZE" "$_RENDER_CORNER_RADIUS" "$_RENDER_FONT_ICON"

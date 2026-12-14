@@ -4,11 +4,10 @@
 #
 # 内容会拉进 render / 开关 / 壁纸 / OSD 一整串，所以不挂在 omakase 每次启动的路径上。
 
-# import.sh 自己有重入保护：同进程里已加载就直接返回，子进程里重新装
 _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 
-import core/args config doctor/config doctor/plugin plugin/alias ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver
+import core/args config doctor/config doctor/plugin plugin/alias ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver version
 # themes/ 是独立层：诊断要读它的内部（细粒度函数），只能 source；
 # 配置值用 render_config_load 走 `omakase config`，和入口保持同一条路径。
 source "${_self%/*}/../themes/palette.sh"
@@ -562,7 +561,7 @@ doctor_paths() {
   state_home="$(path.state_dir)"
   config_dir="$(path.config_dir)"
   cache_dir="$(path.cache_dir)"
-  printf 'omakase %s\n\n路径\n' "$(cat "$OMAKASE_HOME/VERSION" 2> /dev/null || printf 'dev')"
+  printf 'omakase %s\n\n路径\n' "$(version_read)"
   printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
   printf '  %s 产物目录      %s\n' "$(_dir_mark "$config_dir")" "$config_dir"
   printf '  %s 状态目录      %s\n' "$(_dir_mark "$state_home")" "$state_home"

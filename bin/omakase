@@ -15,10 +15,10 @@ source "$OMAKASE_HOME/lib/core/import.sh"
 # 启动路径只加载 args：各子命令的实现模块由 args.add_subcommand_from 在首次调用时加载
 import core/args
 
-VERSION=dev
-[ -r "$OMAKASE_HOME/VERSION" ] && VERSION="$(< "$OMAKASE_HOME/VERSION")"
-
-_version() { printf 'omakase %s\n' "$VERSION"; }
+_version() {
+  import version
+  printf 'omakase %s\n' "$(version_read)"
+}
 
 # 子命令表：名字 → 要执行的命令或函数。命名即分组：ui-* 手敲入口、sys-* 由 systemd 与安装器调。
 _register_commands() {
