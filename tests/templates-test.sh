@@ -32,12 +32,12 @@ total=0 imports=0
 for f in "$TEMPLATES_DIR"/rofi/*.rasi.tpl; do
   [ "$(basename "$f")" = base.rasi.tpl ] && continue
   total=$((total + 1))
-  grep -q '@import "base"' "$f" && imports=$((imports + 1))
+  grep -q '@import "omakase-base"' "$f" && imports=$((imports + 1))
 done
-eq "其余 rofi 模板都 @import base" "$total" "$imports"
+eq "其余 rofi 模板都 @import omakase-base" "$total" "$imports"
 for f in "$OMAKASE_HOME"/plugins/*/*.rasi.tpl; do
   [ -f "$f" ] || continue
-  has "插件模板 $(basename "$f") 也 @import base" "$(cat "$f")" '@import "base"'
+  has "插件模板 $(basename "$f") 也 @import omakase-base" "$(cat "$f")" '@import "omakase-base"'
 done
 
 echo "全部主题 x 全部模板都能渲染"
@@ -60,14 +60,17 @@ render_file "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/bspwm.sh.tpl" "$TEST_
 check "bash -n 通过" bash -n "$TEST_BASE/colors.sh"
 has "使用 bspc config" "$(cat "$TEST_BASE/colors.sh")" "bspc config focused_border_color"
 
-echo "字体与圆角来自配置"
+echo "字体来自配置，圆角是常量"
 mkdir -p "$(dirname "$OMAKASE_CONF_LOCAL_FILE")"
-printf 'font_family=TestFont\nfont_size=14\ncorner_radius=7\n' > "$OMAKASE_CONF_LOCAL_FILE"
-_config_load
+printf 'ui_font_family=TestFont\nui_font_size=14\n' > "$OMAKASE_CONF_LOCAL_FILE"
+_RENDER_CFG_LOADED=0
+render_file "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/base.rasi.tpl" "$TEST_BASE/base.rasi" > /dev/null 2>&1
+has "字体由 base 统一提供" "$(cat "$TEST_BASE/base.rasi")" 'font: "TestFont 14"'
 render_file "$COLORS_DIR/nord/colors.toml" "$TEMPLATES_DIR/rofi/menu.rasi.tpl" "$TEST_BASE/s.rasi" > /dev/null 2>&1
 rasi="$(cat "$TEST_BASE/s.rasi")"
-has "字体按配置渲染" "$rasi" "font: \"TestFont 12\""
-has "圆角按配置渲染" "$rasi" "border-radius: 7px"
+has "圆角用常量而非配置" "$rasi" "border-radius: 10px"
+lacks "配置里的 corner_radius 不再生效" "$rasi" "border-radius: 7px"
+lacks "模板不再重复写 font（继承 base）" "$rasi" 'font: "'
 
 echo "插件的渲染声明从各自目录合并进来"
 targets="$(render_targets)"

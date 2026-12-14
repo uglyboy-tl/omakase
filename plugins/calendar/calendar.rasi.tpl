@@ -3,14 +3,14 @@
  * ROFI theme - 月历弹出（由 plugins/calendar/calendar_view.py 调用）
  */
 
-@import "base"
+@import "omakase-base"
 
 configuration {
   show-icons: false;
   hover-select: false; /* 鼠标移动不改变选中 */
   me-select-entry: "";
   me-accept-entry: "MousePrimary";
-  font: "{{ font_icon }} {{ font_size }}";
+  font: "{{ font_icon }} {{ ui_font_size }}";
 }
 
 entry {
@@ -20,13 +20,12 @@ entry {
 window {
   transparency: "real";
   background-color: transparent;
-  border-radius: {{ corner_radius }}px;
   width: 440px;
 }
 
+/* 这块背景撑满窗口，圆角由 picom 切；mainbox 自己再画就成双层 */
 mainbox {
   background-color: @background;
-  border-radius: {{ corner_radius }}px;
   children: [inputbar, message, listview];
   padding: 14px;
 }

@@ -6,6 +6,10 @@
     frame_color = "{{ foreground }}33"
     separator_color = frame
     highlight = "{{ accent }}"
+    ; 字体和圆角跟主题走：rofi 弹窗、通知用同一套界面字体
+    font = {{ ui_font_family }} {{ ui_font_size }}
+    corner_radius = {{ corner_radius }}
+    corners = all
 
 [urgency_low]
     background = "{{ background }}"

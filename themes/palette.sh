@@ -8,10 +8,13 @@
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/path
 
-# 渲染时注入模板的四个值由调用方提供（入口读 `omakase config`，doctor 读配置，测试给固定值）。
+# 圆角是设计常量：窗口外框交给 picom，只剩输入栏/菜单项这类窗口内部元素要用它，
+# 和 picom 的 corner-radius 保持同一个值就统一了。
+_RENDER_CORNER_RADIUS="${_RENDER_CORNER_RADIUS:-10}"
+
+# 其余注入值由调用方提供（入口读 `omakase config`，doctor 读配置，测试给固定值）。
 _RENDER_FONT_FAMILY="${_RENDER_FONT_FAMILY:-}"
 _RENDER_FONT_SIZE="${_RENDER_FONT_SIZE:-}"
-_RENDER_CORNER_RADIUS="${_RENDER_CORNER_RADIUS:-}"
 _RENDER_FONT_ICON="${_RENDER_FONT_ICON:-}"
 _RENDER_CFG_LOADED=0
 
@@ -36,20 +39,17 @@ _themes_omakase() {
   printf '%s' "$exe"
 }
 
-# 从 `omakase config` 一次取齐四个注入值。只有渲染路径要调，--list/--current 不碰。
+# 从 `omakase config` 一次取齐三个注入值。只有渲染路径要调，--list/--current 不碰。
 render_config_load() {
   [ "$_RENDER_CFG_LOADED" = 1 ] && return 0
   local -a vals=()
-  mapfile -t vals < <("$(_themes_omakase)" config font_family font_size corner_radius font_fallback 2> /dev/null)
+  mapfile -t vals < <("$(_themes_omakase)" config ui_font_family ui_font_size nerd_font 2> /dev/null)
   # 拿不到值就别记成「已加载」，否则后面只会报「字体为空」这种错位的原因
-  [ "${#vals[@]}" -ge 4 ] || return 1
+  [ "${#vals[@]}" -ge 3 ] || return 1
   _RENDER_CFG_LOADED=1
   _RENDER_FONT_FAMILY="${vals[0]:-}"
   _RENDER_FONT_SIZE="${vals[1]:-}"
-  _RENDER_CORNER_RADIUS="${vals[2]:-}"
-  _RENDER_FONT_ICON="${vals[3]%%,*}"
-  _RENDER_FONT_ICON="${_RENDER_FONT_ICON#"${_RENDER_FONT_ICON%%[![:space:]]*}"}"
-  _RENDER_FONT_ICON="${_RENDER_FONT_ICON%"${_RENDER_FONT_ICON##*[![:space:]]}"}"
+  _RENDER_FONT_ICON="${vals[2]:-}"
 }
 
 theme_dir() { # <名字>

@@ -105,17 +105,17 @@ render_sed_script() { # <colors.toml>
   _render_apply_derived colors_values
 
   # 非颜色变量：这些值必须跨组件一致，所以由调用方注入而不是写在 colors.toml
-  [ -n "$_RENDER_FONT_FAMILY" ] && colors_values[font_family]="$_RENDER_FONT_FAMILY"
-  [ -n "$_RENDER_FONT_SIZE" ] && colors_values[font_size]="$_RENDER_FONT_SIZE"
-  [ -n "$_RENDER_CORNER_RADIUS" ] && colors_values[corner_radius]="$_RENDER_CORNER_RADIUS"
+  [ -n "$_RENDER_FONT_FAMILY" ] && colors_values[ui_font_family]="$_RENDER_FONT_FAMILY"
+  [ -n "$_RENDER_FONT_SIZE" ] && colors_values[ui_font_size]="$_RENDER_FONT_SIZE"
+  colors_values[corner_radius]="$_RENDER_CORNER_RADIUS"
 
-  # 图标字体取回退链第一项（一般是 Nerd Font）：界面字体往往不包含 Nerd Font 的私有区码位
-  # （Maple Mono Normal CN 就不包含），用它画图标会得到空白
+  # 图标字体单独配置：界面字体往往不包含 Nerd Font 的私有区码位，用它画图标会得到空白。
+  # 没配就退回界面字体本身，至少不崩。
   local fam_font
-  fam_font="${colors_values[font_family]:-}"
+  fam_font="${colors_values[ui_font_family]:-}"
   colors_values["font_icon"]="${_RENDER_FONT_ICON:-$fam_font}"
   if [ -z "${colors_values[font_icon]}" ]; then
-    printf '错误: font_family 与 font_fallback 都为空，无法确定字体\n' >&2
+    printf '错误: ui_font_family 与 nerd_font 都为空，无法确定字体\n' >&2
     return 1
   fi
 

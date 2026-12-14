@@ -14,6 +14,9 @@ configuration {
 }
 
 * {
+  /* 界面字体：各模板要换（viewer 用等宽、calendar 用图标字体）就在 @import 之后再写一次 */
+  font: "{{ ui_font_family }} {{ ui_font_size }}";
+
   /* Background colors */
   background: {{ background }};
   dark-background: {{ dark_background }};
