@@ -23,7 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import budgets  # noqa: E402
 
 WEIGHT_CASES = [(b.argv, b.pids, b.commands) for b in budgets.WEIGHT]
-RATIO_CASES = [(b.argv, b.ratio) for b in budgets.RATIO if b.usage in ("ratio", "both")]
+RATIO_CASES = [(b.argv, b.ratio) for b in budgets.RATIO]
 
 
 @pytest.mark.parametrize("argv,max_pids,max_commands", WEIGHT_CASES)
@@ -89,6 +89,44 @@ def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: floa
     )
 
 
+def test_plugin_run_baseline(benchmark, box: Sandbox, baseline_ms: float):
+    """`plugin run` 自身的开销（`budgets.PLUGIN`）：插件什么都不做，多出来的全是它自己的壳。
+
+    用例播种一个只 exit 0 的第三方插件：真插件里的逻辑会把预算盖住，量不到这一段。
+    """
+    assert budgets.PLUGIN is not None, "budgets.txt 缺 plugin 行"
+    directory = box.plugin("noop", where="user")
+    impl = directory / "impl"
+    impl.write_text("#!/usr/bin/env bash\nexit 0\n")
+    impl.chmod(0o755)
+    env = {
+        "DISPLAY": ":0",
+        "PLUGINS_USER_DIR": str(box.root / "plugins-user"),
+        "PLUGINS_REPO_DIR": str(box.root / "plugins-repo"),
+    }
+    assert run_cli(box, ["plugin", "enable", "noop"], extra_env=env).assert_rc(0)
+
+    assert "<noop>" in budgets.PLUGIN.argv, "plugin 行的 argv 里要有 <noop> 占位（用例自己播种）"
+    argv = ["noop" if part == "<noop>" else part for part in budgets.PLUGIN.argv]
+    trace = trace_run(box, argv, extra_env=env)
+    assert trace.result.rc == 0, trace.result
+    assert trace.bash_processes <= budgets.PLUGIN.pids, (
+        f"`plugin run` 起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.PLUGIN.pids}）："
+        "它应当直接 exec，多一层 $( ) 或子 shell 就是回归"
+    )
+    assert trace.commands <= budgets.PLUGIN.commands, (
+        f"`plugin run` 执行了 {trace.commands} 条命令（上限 {budgets.PLUGIN.commands}）："
+        "入口不该拉配置/渲染/path 那些重东西"
+    )
+    fastest = _measure(benchmark, box, tuple(argv), env)
+    ratio = fastest / baseline_ms
+    limit = budgets.PLUGIN.ratio * budgets.TOLERANCE
+    assert ratio <= limit, (
+        f"`plugin run` min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.PLUGIN.ratio:g}x × "
+        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）"
+    )
+
+
 def test_menu_page_weight(box: Sandbox):
     """菜单页的进程数 / 命令数（`budgets.MENU`）：图标 worker 每个候选行一条，掉进串行就会翻倍。"""
     box.stub("rofi", exit_code=1)
@@ -133,12 +171,14 @@ def baseline_ms(tmp_path_factory: pytest.TempPathFactory) -> float:
     return best
 
 
-def _measure(benchmark, box: Sandbox, argv: tuple[str, ...]) -> float:
+def _measure(
+    benchmark, box: Sandbox, argv: tuple[str, ...], env: dict[str, str] | None = None
+) -> float:
     """用 pytest-benchmark 测一条命令的 min（毫秒）。"""
     benchmark.pedantic(
         run_cli,
         args=(box, list(argv)),
-        kwargs={"extra_env": {"DISPLAY": ":0"}},
+        kwargs={"extra_env": {"DISPLAY": ":0"} if env is None else env},
         rounds=budgets.ROUNDS,
         iterations=1,
         warmup_rounds=budgets.WARMUP,

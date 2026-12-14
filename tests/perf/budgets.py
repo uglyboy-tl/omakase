@@ -28,11 +28,11 @@ class Budget:
     pids: int | None
     commands: int | None
     ratio: float | None
-    usage: str  # weight | ratio | both | menu | theme | fonts
+    usage: str  # weight | ratio | both | menu | theme | fonts | plugin
     note: str
 
 
-USAGES = {"weight", "ratio", "both", "menu", "theme", "fonts"}
+USAGES = {"weight", "ratio", "both", "menu", "theme", "fonts", "plugin"}
 
 
 def load(path: pathlib.Path | None = None) -> list[Budget]:
@@ -68,14 +68,19 @@ def load(path: pathlib.Path | None = None) -> list[Budget]:
 
 BUDGETS = load()
 
-# 后三种（menu/theme/fonts）的 argv 带占位或用例自建环境，由专用用例断言
+# 后四种（menu/theme/fonts/plugin）的 argv 带占位或用例自建环境，由专用用例断言，
+# 所以两张表都只收 weight/both、ratio/both，消费方不再过滤
 WEIGHT = [b for b in BUDGETS if b.pids is not None and b.usage in ("weight", "both")]
-RATIO = [b for b in BUDGETS if b.ratio is not None]
+RATIO = [b for b in BUDGETS if b.ratio is not None and b.usage in ("ratio", "both")]
 MENU = next((b for b in BUDGETS if b.usage == "menu"), None)
 THEME = next((b for b in BUDGETS if b.usage == "theme"), None)
 FONTS = next((b for b in BUDGETS if b.usage == "fonts"), None)
+PLUGIN = next((b for b in BUDGETS if b.usage == "plugin"), None)
 assert MENU is not None and MENU.ratio is not None, "budgets.txt 缺 menu 行（用法列写 menu）"
 assert THEME is not None and THEME.ratio is not None, "budgets.txt 缺 theme 行（用法列写 theme）"
 assert FONTS is not None and None not in (FONTS.pids, FONTS.commands, FONTS.ratio), (
     "budgets.txt 的 fonts 行要同时写出进程、命令数与倍数"
+)
+assert PLUGIN is not None and None not in (PLUGIN.pids, PLUGIN.commands, PLUGIN.ratio), (
+    "budgets.txt 的 plugin 行要同时写出进程、命令数与倍数"
 )
