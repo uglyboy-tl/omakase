@@ -12,7 +12,7 @@ source "$OMAKASE_HOME/lib/doctor.sh"
 echo "键枚举"
 keys="$(doctor_conf_keys)"
 has "keys 含 screensaver_idle_seconds" "$keys" "screensaver_idle_seconds"
-has "keys 含 x_screensaver" "$keys" "x_screensaver"
+has "keys 含 locker_command" "$keys" "locker_command"
 
 echo "默认值（只看 defaults）"
 eq "doctor_conf_default 返回声明值" "5" "$(doctor_conf_default volume_step)"

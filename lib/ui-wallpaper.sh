@@ -43,18 +43,7 @@ declare -gA WALLPAPER_PRESETS=(
 )
 
 _wallpaper_config() {
-  if [ -z "$WALLPAPER_DIR" ]; then
-    local dir
-    WALLPAPER_DIR="$(omakase_conf wallpaper_dir)"
-    if [ -z "$WALLPAPER_DIR" ]; then
-      for dir in "$OMAKASE_HOME/vendor/dynamic-wallpaper/images" "${XDG_DATA_HOME}/dynamic-wallpaper/images"; do
-        [ -d "$dir" ] && {
-          WALLPAPER_DIR="$dir"
-          break
-        }
-      done
-    fi
-  fi
+  [ -n "$WALLPAPER_DIR" ] || WALLPAPER_DIR="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   [ -n "$WALLPAPER_CMD" ] || WALLPAPER_CMD="$(omakase_conf wallpaper_command "$WALLPAPER_DEFAULT_CMD")"
   [ -n "$WALLPAPER_STATE_FILE" ] || WALLPAPER_STATE_FILE="$(path.state_dir)/wallpaper/current"
 }

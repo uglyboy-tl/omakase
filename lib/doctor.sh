@@ -176,10 +176,10 @@ doctor_wiring() {
   local cfg="${XDG_CONFIG_HOME:-$HOME/.config}" f app needle hint files
   printf '\n生成物接线\n'
 
-  if [ -f "$cfg/rofi/base.rasi" ]; then
-    printf '  ✓ rofi base.rasi 已生成\n'
+  if [ -f "$cfg/rofi/omakase-base.rasi" ]; then
+    printf '  ✓ rofi omakase-base.rasi 已生成\n'
   else
-    printf '  ✗ rofi base.rasi 缺失：先跑一次 `omakase ui-theme <主题>`，否则 ui-menu/ui-keys 起不来\n'
+    printf '  ✗ rofi omakase-base.rasi 缺失：先跑一次 `omakase ui-theme <主题>`，否则 ui-menu/ui-keys 起不来\n'
   fi
 
   # 应用|产物里的关键字符串|没引用时的提示|要查的文件（空格分隔，可含 glob）
@@ -372,7 +372,6 @@ doctor_screensaver() {
   fi
   _ok "feh + xprintidle：轮播图片"
   dir="$(omakase_conf screensaver_dir)"
-  [ -n "$dir" ] || dir="$(omakase_conf wallpaper_dir)"
   [ -n "$dir" ] || dir="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   if [ ! -d "$dir" ]; then
     _bad "图源目录不存在：$(_shrink_path "$dir")"
@@ -614,7 +613,7 @@ doctor_config_file() {
 
 # 数字与枚举：可选值来自 api/notify 的 osd_backend_names，加后端不用改这里
 doctor_config_values() {
-  local key value osd_backends w h bad
+  local key value osd_backends bad
   while IFS= read -r key; do
     case "$(doctor_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
     value="$(omakase_conf "$key" "")"
@@ -628,37 +627,19 @@ doctor_config_values() {
   done < <(doctor_conf_duplicate_keys)
 
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
-  for key in osd x_screensaver; do
-    value="$(omakase_conf "$key" "")"
-    if [ -z "$value" ]; then
-      printf '  ✗ %s 被置空（删掉这一行用默认值）\n' "$key"
-      continue
-    fi
-    case "$key:$value" in
-      osd:*)
-        case " $osd_backends " in
-          *" $value "*) ;;
-          *) printf '  ✗ osd 只能是 %s：%s\n' "${osd_backends% }" "$value" ;;
-        esac
-        ;;
-      x_screensaver:off | x_screensaver:leave) ;;
-      x_screensaver:*) printf '  ✗ x_screensaver 只能是 off / leave：%s\n' "$value" ;;
+  value="$(omakase_conf osd "")"
+  if [ -z "$value" ]; then
+    printf '  ✗ osd 被置空（删掉这一行用默认值）\n'
+  else
+    case " $osd_backends " in
+      *" $value "*) ;;
+      *) printf '  ✗ osd 只能是 %s：%s\n' "${osd_backends% }" "$value" ;;
     esac
-  done
-
-  for key in capture_mode capture_mode_native; do
-    value="$(omakase_conf "$key" "")"
-    [ -n "$value" ] || continue
-    w="${value%%x*}" h="${value##*x}" bad=0
-    case "$value" in *x*x*) bad=1 ;; esac
-    case "$w" in '' | *[!0-9]* | 0*) bad=1 ;; esac
-    case "$h" in '' | *[!0-9]* | 0*) bad=1 ;; esac
-    [ "$bad" = 0 ] || printf '  ✗ %s 应形如 2560x1440：%s\n' "$key" "$value"
-  done
+  fi
 
   # 路径类：留空用内置默认，写了就必须可读
   local dir
-  for key in wallpaper_dir screensaver_dir screenshot_dir; do
+  for key in screensaver_dir screenshot_dir; do
     dir="$(omakase_conf "$key" "")"
     [ -n "$dir" ] || continue
     if [ ! -d "$dir" ] || [ ! -r "$dir" ]; then
@@ -686,8 +667,9 @@ doctor_config_values() {
   # 字体一个都没装时界面会回退到系统默认，用户不会收到任何提示
   local -a fonts=()
   mapfile -t fonts < <(
-    printf '%s\n' "$(omakase_conf font_family "")"
-    omakase_conf_list font_fallback
+    printf '%s\n' "$(omakase_conf ui_font_family "")"
+    printf '%s\n' "$(omakase_conf nerd_font "")"
+    omakase_conf_list mono_font_fallback
   )
   if ! command -v fc-list > /dev/null 2>&1; then
     printf '  - 缺 fc-list（fontconfig），跳过字体检查\n'
@@ -697,13 +679,13 @@ doctor_config_values() {
   for font in "${fonts[@]}"; do
     [ -n "$font" ] || continue
     # generic family 是别名，fc-list 里不会出现，不能当成「没装」
-    case "$font" in monospace | sans-serif | serif | system-ui) found=1 && break ;; esac
+    case "$font" in sans | sans-serif | serif | monospace | system-ui) found=1 && break ;; esac
     if fc-list -f '%{family[0]}\n' 2> /dev/null | grep -Fxq -- "$font"; then
       found=1
       break
     fi
   done
-  [ "$found" = 1 ] || printf '  ✗ font_family / font_fallback 里的字体一个都没装\n'
+  [ "$found" = 1 ] || printf '  ✗ ui_font_family / nerd_font / mono_font_fallback 里的字体一个都没装\n'
 }
 
 doctor_config_dump() {
@@ -723,16 +705,14 @@ doctor_config() {
 }
 
 doctor_backends() {
-  local pref found="" cand
-  pref="$(omakase_conf terminal)"
-  for cand in "${pref:-}" ghostty alacritty x-terminal-emulator xterm; do
-    [ -n "$cand" ] || continue
+  local found="" cand
+  for cand in ghostty alacritty x-terminal-emulator xterm; do
     if command -v "$cand" > /dev/null 2>&1; then
       found="$cand"
       break
     fi
   done
-  printf '  终端：偏好=%s，实际可用=%s\n' "${pref:-未设置}" "${found:-无}"
+  printf '  终端：可用的有 %s\n' "${found:-无}"
 
   local vol=""
   for cand in wpctl pactl amixer; do

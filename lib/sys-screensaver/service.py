@@ -23,7 +23,6 @@ CONFIG_KEYS = (
     "screensaver_slide_seconds",
     "lock_idle_seconds",
     "screensaver_dir",
-    "wallpaper_dir",
     "locker_command",
 )
 LOCKER_PRESETS = {
@@ -117,9 +116,7 @@ class Saver:
         self.lock_idle = to_int(cfg.get("lock_idle_seconds"), 0)
         self.locker = resolve_locker(cfg.get("locker_command") or "")
         self.images = (
-            cfg.get("screensaver_dir")
-            or cfg.get("wallpaper_dir")
-            or str(HERE.parent.parent / "vendor/dynamic-wallpaper/images")
+            cfg.get("screensaver_dir") or str(HERE.parent.parent / "vendor/dynamic-wallpaper/images")
         )
         self.mutex = threading.Lock()
         self.feh = None  # 屏保自己起的 feh

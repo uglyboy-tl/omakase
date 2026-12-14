@@ -19,10 +19,13 @@ notify_error() { _notify_send -u critical 设置 "$@" || console.stderr "$@"; }
 # osd 键的取值范围只在这里列一次，doctor 用它校验
 osd_backend_names() { printf '%s\n' dunst notify-send none; }
 
+# 指示条停留时长：纯观感参数，不是用户配置
+OSD_TIMEOUT_MS=1500
+
 # dunstify 客户端：只有指示条用得上（进度条 + 原位替换）；不可用时返回 1，由调用方退回 notify-send
 _dunstify_osd() { # <0-100> <文本>
   command -v dunstify > /dev/null 2>&1 && pgrep -x dunst > /dev/null 2>&1 || return 1
-  dunstify -r 2593 -t "$(omakase_conf osd_timeout_ms 1500)" "$2" -h "int:value:$1"
+  dunstify -r 2593 -t "$OSD_TIMEOUT_MS" "$2" -h "int:value:$1"
 }
 
 notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
@@ -36,7 +39,7 @@ notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
   [ "$backend" = none ] && return 0
   # 能走 dunstify 就走（发完即返回），走不了统一落 notify-send；指示条发不出去不算错
   [ "$backend" != notify-send ] && _dunstify_osd "$value" "$text" && return 0
-  _notify_send -t "$(omakase_conf osd_timeout_ms 1500)" "$text" -h "int:value:$value" || true
+  _notify_send -t "$OSD_TIMEOUT_MS" "$text" -h "int:value:$value" || true
 }
 
 notify_cli() {

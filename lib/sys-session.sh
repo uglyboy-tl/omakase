@@ -47,10 +47,8 @@ _session_init() {
     *) log.write session "壁纸：重设失败（rc=$rc，见 $(log.path wallpaper)）" ;;
   esac
 
-  # x_screensaver=leave 时不碰 X 自带的屏保
-  if [ "$(omakase_conf x_screensaver off)" != leave ]; then
-    xset s off 2> /dev/null || log.write session "xset s off 失败"
-  fi
+  # 屏保由本项目接管，必须关掉 X 自带的那套
+  xset s off 2> /dev/null || log.write session "xset s off 失败"
 
   plugin_toggle_apply_all settle
   log.write session "done"
@@ -75,7 +73,8 @@ _session_watch() {
   }
 
   local grace inode
-  grace=$(($(omakase_conf session_watch_grace_minutes 5) * 60))
+  # X 断开后等 5 分钟才认定「已注销」
+  grace=$((5 * 60))
 
   log.write session-watch "watch 启动（pid $$，DISPLAY=${DISPLAY:-未设置}）"
   while :; do

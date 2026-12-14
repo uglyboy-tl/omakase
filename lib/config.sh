@@ -87,7 +87,7 @@ omakase_conf_list() { # <key>：逗号分隔 → 一行一项
 config_cli() {
   args.init "读配置值：一行一个，与参数同序"
   args.add_options "ARG" "键" "配置键名，可给多个"
-  args.add_options "EXAMPLE" "font_family volume_step" "一次读多个键"
+  args.add_options "EXAMPLE" "ui_font_family volume_step" "一次读多个键"
   args.process "$@"
   # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
   declare -n pos=$(args.args)

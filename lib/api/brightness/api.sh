@@ -8,17 +8,17 @@ BRIGHTNESS_ICON="󰃠"
 BRIGHTNESS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omakase/brightness/current"
 BRIGHTNESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$UID.lock"
 
+# ddcutil 每次读硬件要 ~300ms 的 I2C 往返；连按时 30 秒内复用上次结果
+BRIGHTNESS_CACHE_TTL=30
+
 # 配置在真正调亮度时才读（模块级 fork 会拖慢每次 omakase 启动）
 BRIGHTNESS_STEP=""
-BRIGHTNESS_CACHE_TTL=""
 BRIGHTNESS_DDC_DISPLAY=""
 _brightness_load_config() {
   [ -n "$BRIGHTNESS_STEP" ] && return 0
   BRIGHTNESS_STEP="$(omakase_conf brightness_step 5)"
-  BRIGHTNESS_CACHE_TTL="$(omakase_conf brightness_cache_seconds 30)"
   BRIGHTNESS_DDC_DISPLAY="$(omakase_conf ddc_display)"
   case "$BRIGHTNESS_STEP" in '' | *[!0-9]*) BRIGHTNESS_STEP=5 ;; esac
-  case "$BRIGHTNESS_CACHE_TTL" in '' | *[!0-9]*) BRIGHTNESS_CACHE_TTL=30 ;; esac
 }
 
 # 不借 sudo：本项目不假设你有免密 sudo，也不该为了调亮度去要 root。
