@@ -42,6 +42,53 @@ def test_command_weight_stays_within_budget(
     )
 
 
+def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: float):
+    """字体页的样张必须批量拿（`budgets.FONTS`）：退回逐行 worker 时进程与耗时都会线性长。
+
+    用例自己播种字体与样张索引：默认沙盒的 fc-list 没有输出，那里量不出这个回归。
+    """
+    assert budgets.FONTS is not None, "budgets.txt 缺 fonts 行"
+    families = [f"Mono F{i}" for i in range(6)]
+    pairs = "".join(f"{name}\t100\n" for name in families)
+    names = "".join(f"{name}\n" for name in families)
+    stub = box.bin / "fc-list"
+    stub.write_text(
+        '#!/usr/bin/env bash\ncase "$*" in\n'
+        f"  *spacing*) printf '{pairs}' ;;\n"
+        f"  *) printf '{names}' ;;\n"
+        "esac\n"
+    )
+    stub.chmod(0o755)
+    box.stub("rofi", exit_code=1)
+
+    cache = box.cache / "omakase" / "font-preview"
+    cache.mkdir(parents=True)
+    index = []
+    for i, name in enumerate(families):
+        png = cache / f"seed{i}.png"
+        png.write_bytes(b"x")
+        index.append(f"{name}\t{png}")
+    (cache / "index").write_text("\n".join(index) + "\n")
+
+    trace = trace_run(box, list(budgets.FONTS.argv), extra_env={"DISPLAY": ":0"})
+    assert trace.result.rc == 0, trace.result
+    assert trace.bash_processes <= budgets.FONTS.pids, (
+        f"菜单页起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.FONTS.pids}）："
+        "样张退回逐行 worker 时会随字体数线性增长"
+    )
+    assert trace.commands <= budgets.FONTS.commands, (
+        f"菜单页执行了 {trace.commands} 条命令（上限 {budgets.FONTS.commands}）"
+    )
+
+    fastest = _measure(benchmark, box, budgets.FONTS.argv)
+    ratio = fastest / baseline_ms
+    limit = budgets.FONTS.ratio * budgets.TOLERANCE
+    assert ratio <= limit, (
+        f"字体页 min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.FONTS.ratio:g}x × "
+        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）：逐行 worker 会让每个字体各起一次完整进程"
+    )
+
+
 def test_menu_page_weight(box: Sandbox):
     """菜单页的进程数 / 命令数（`budgets.MENU`）：图标 worker 每个候选行一条，掉进串行就会翻倍。"""
     box.stub("rofi", exit_code=1)
@@ -106,15 +153,26 @@ def test_latency_ratio_across_machines(
     """与 `-v` 的比值：不依赖机器快慢，换机器也能跑。"""
     fastest = _measure(benchmark, box, argv)
     ratio = fastest / baseline_ms
-    assert ratio <= max_ratio, (
-        f"{argv} 是 `omakase -v` 的 {ratio:.2f}x（上限 {max_ratio}x，"
+    limit = max_ratio * budgets.TOLERANCE
+    assert ratio <= limit, (
+        f"{argv} 是 `omakase -v` 的 {ratio:.2f}x（实测预算 {max_ratio:g}x × 容差 "
+        f"{budgets.TOLERANCE:g} = {limit:.2f}x，"
         f"{fastest:.1f}ms vs {baseline_ms:.1f}ms）：先看热路径里是不是多了外部 fork"
         f"（`find` / `basename` / `omakase` 各算一次）"
     )
 
 
 def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
-    """换主题要真渲染：两套主题交替，别让「同主题短路」把测量变成空转（约 18x `-v`）。"""
+    """换主题要真渲染：两套主题交替，别让「同主题短路」把测量变成空转（约 17x `-v`）。"""
+    trace = trace_run(box, ["ui-theme", "dracula"], extra_env={"DISPLAY": ":0"})
+    assert trace.result.rc == 0, trace.result
+    assert trace.bash_processes <= budgets.THEME.pids, (
+        f"全量渲染起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.THEME.pids}）："
+        "每目标一次 sed + 并行，多出来的层会让渲染串行化"
+    )
+    assert trace.commands <= budgets.THEME.commands, (
+        f"全量渲染执行了 {trace.commands} 条命令（上限 {budgets.THEME.commands}）"
+    )
     themes = ("nord", "dracula")
     turn = {"i": 0}
 
@@ -125,8 +183,10 @@ def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
     benchmark.pedantic(apply_next, rounds=budgets.THEME_ROUNDS, iterations=1, warmup_rounds=1)
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    assert ratio <= budgets.THEME.ratio, (
-        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（上限 {budgets.THEME.ratio:g}x）"
+    limit = budgets.THEME.ratio * budgets.TOLERANCE
+    assert ratio <= limit, (
+        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.THEME.ratio:g}x × "
+        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）"
     )
 
 
@@ -143,6 +203,8 @@ def test_menu_open_latency(benchmark, box: Sandbox, baseline_ms: float):
     )
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    assert ratio <= budgets.MENU.ratio, (
-        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），上限 {budgets.MENU.ratio:g}x"
+    limit = budgets.MENU.ratio * budgets.TOLERANCE
+    assert ratio <= limit, (
+        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），实测预算 {budgets.MENU.ratio:g}x × "
+        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x"
     )

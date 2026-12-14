@@ -1,6 +1,7 @@
 """读 `budgets.txt`：每行一个命令的性能基线。
 
-数值只写在同目录的 `budgets.txt`（改预算不用动 Python），这里只负责解析与采样参数。
+预算的**实测值**只写在同目录的 `budgets.txt`（改数值不用动 Python）；这里是解析、采样参数，
+以及「允许多少波动」这一条策略（`TOLERANCE`）——表里写真实数字，余量在代码里一处给。
 """
 
 from __future__ import annotations
@@ -16,6 +17,10 @@ WARMUP = 2
 MENU_ROUNDS = 5
 THEME_ROUNDS = 6
 
+# 表里的倍数是实测值，这里是允许的波动：沙盒 min 已经很稳（±5%），留出来的是跨机器
+# 的差（不同的 bash/awk/rofi 实现）。想整体放宽或收紧只改这一个数，不要往表里加余量。
+TOLERANCE = 1.5
+
 
 @dataclass(frozen=True)
 class Budget:
@@ -23,11 +28,11 @@ class Budget:
     pids: int | None
     commands: int | None
     ratio: float | None
-    usage: str  # weight | ratio | both | menu | theme
+    usage: str  # weight | ratio | both | menu | theme | fonts
     note: str
 
 
-USAGES = {"weight", "ratio", "both", "menu", "theme"}
+USAGES = {"weight", "ratio", "both", "menu", "theme", "fonts"}
 
 
 def load(path: pathlib.Path | None = None) -> list[Budget]:
@@ -63,9 +68,14 @@ def load(path: pathlib.Path | None = None) -> list[Budget]:
 
 BUDGETS = load()
 
-WEIGHT = [b for b in BUDGETS if b.pids is not None]
+# 后三种（menu/theme/fonts）的 argv 带占位或用例自建环境，由专用用例断言
+WEIGHT = [b for b in BUDGETS if b.pids is not None and b.usage in ("weight", "both")]
 RATIO = [b for b in BUDGETS if b.ratio is not None]
 MENU = next((b for b in BUDGETS if b.usage == "menu"), None)
 THEME = next((b for b in BUDGETS if b.usage == "theme"), None)
+FONTS = next((b for b in BUDGETS if b.usage == "fonts"), None)
 assert MENU is not None and MENU.ratio is not None, "budgets.txt 缺 menu 行（用法列写 menu）"
 assert THEME is not None and THEME.ratio is not None, "budgets.txt 缺 theme 行（用法列写 theme）"
+assert FONTS is not None and None not in (FONTS.pids, FONTS.commands, FONTS.ratio), (
+    "budgets.txt 的 fonts 行要同时写出进程、命令数与倍数"
+)
