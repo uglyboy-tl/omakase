@@ -37,6 +37,20 @@ def test_page_lists_items_and_cancels_cleanly(run, box: Sandbox, page: str):
     run("menu", page, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
 
 
+def test_font_page_fills_rofi_rows(run, box: Sandbox, script):
+    """字体页没有 `--preview all`，图标走逐行 worker：行必须真的进到 rofi，不能是空输入。"""
+    script(
+        "fc-list",
+        'case "$*" in *spacing*) printf "TestMono\t100\nOtherMono\t100\n" ;; *) printf "TestMono\n" ;; esac\n',
+    )
+    script("fc-match", "printf 'TestMono\\n'\n")
+    rows = box.home / "rofi-in"
+    script("rofi", f"cat > {rows}\nexit 1\n")
+    run("menu", "terminal-font", env={"DISPLAY": ":0", "SELECTOR_UI": "gui"}).assert_rc(0)
+    got = rows.read_text() if rows.exists() else ""
+    assert "TestMono" in got and "OtherMono" in got, repr(got)
+
+
 def test_page_gets_gui_option(run, box: Sandbox):
     """`menu keys --gui` 要把 --gui 透传给页脚本：选界面的判断在页的 ui_boot 里。"""
     run("menu", "keys", "--gui", env={"DISPLAY": ":0"}).assert_rc(0)
@@ -58,6 +72,18 @@ def test_wallpaper_page_lists_styles(run, box: Sandbox, cancel):
     run("menu", "wallpaper", env=env).assert_rc(0)
     items = cancel.read_text()
     assert "aurora" in items and "evening" in items, items
+
+
+def test_wallpaper_page_keeps_styles_without_preview(run, box: Sandbox, cancel):
+    """没有图片的风格也要出现在列表里（只是没有图标），不能因为取不到预览就掉行。"""
+    walls = box.home / "walls"
+    (walls / "withimg").mkdir(parents=True)
+    (walls / "withimg" / "12.jpg").write_text("x")
+    (walls / "nohour").mkdir()
+    env = {"DISPLAY": ":0", "WALLPAPER_DIR": str(walls)}
+    run("menu", "wallpaper", env=env).assert_rc(0)
+    items = cancel.read_text()
+    assert "withimg" in items and "nohour" in items, repr(items)
 
 
 def test_plugins_page_empty_does_not_hang(run, box: Sandbox, cancel):

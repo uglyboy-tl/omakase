@@ -33,7 +33,7 @@ kitty_graphics_supported() {
 
 _selector_parse_args() {
   SELECTOR_PROMPT="选择" SELECTOR_HEADER="" SELECTOR_DATA="" SELECTOR_SELECTED=""
-  SELECTOR_HEIGHT="40%" SELECTOR_IMAGE_CMD="" SELECTOR_PREVIEW_WINDOW="right:60%"
+  SELECTOR_HEIGHT="40%" SELECTOR_IMAGE_CMD="" SELECTOR_ICON_MAP="" SELECTOR_PREVIEW_WINDOW="right:60%"
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -p | --prompt)
@@ -53,6 +53,9 @@ _selector_parse_args() {
         ;;
       -i | --image-cmd)
         SELECTOR_IMAGE_CMD="${2:-}"; shift 2
+        ;;
+      -I | --icon-map)
+        SELECTOR_ICON_MAP="${2:-}"; shift 2
         ;;
       -W | --preview-window)
         SELECTOR_PREVIEW_WINDOW="${2:-}"; shift 2
@@ -91,7 +94,7 @@ fzf_selector() {
   _selector_parse_args "$@"
   local prompt="$SELECTOR_PROMPT" header="$SELECTOR_HEADER" data="$SELECTOR_DATA"
   local selected="$SELECTOR_SELECTED" height="$SELECTOR_HEIGHT"
-  local image_cmd="$SELECTOR_IMAGE_CMD" preview_window="$SELECTOR_PREVIEW_WINDOW"
+  local image_cmd="$SELECTOR_IMAGE_CMD" icon_map="$SELECTOR_ICON_MAP" preview_window="$SELECTOR_PREVIEW_WINDOW"
 
   local selected_row=0
   if [[ -n "$selected" && -n "$data" ]]; then
@@ -121,18 +124,71 @@ fzf_selector() {
   echo "$result"
 }
 
-_rofi_icon_worker() {
+# rofi 的 dmenu 输入：每行可带 `\0icon\x1f<图片路径>`，rofi 只在渲染到该行时才读图。
+_rofi_icon_worker() { # <序号>：跑一次 -i 的命令，写出该行的 out.<序号>
+  # 由 `xargs ... bash -c` 起的新 shell 调用，必须导出
+
   local i="$1" line quoted_line icon
   line="$(cat "${ROFI_TMPDIR}/in.${i}")"
   quoted_line="$(printf %q "$line")"
   icon="$(eval "${ROFI_IMAGE_CMD//\{\}/$quoted_line}" 2> /dev/null || true)"
   if [ -n "$icon" ] && [ -f "$icon" ]; then
-    printf '%s\0icon\x1f%s' "$line" "$icon" > "${ROFI_TMPDIR}/out.${i}"
+    printf '%s\0icon\x1f%s\n' "$line" "$icon" > "${ROFI_TMPDIR}/out.${i}"
   else
-    printf '%s' "$line" > "${ROFI_TMPDIR}/out.${i}"
+    printf '%s\n' "$line" > "${ROFI_TMPDIR}/out.${i}"
   fi
 }
 export -f _rofi_icon_worker
+
+# <映射文件>：名字<TAB>路径已经一次取好，本地拼图标（stdin 是候选行）
+_rofi_rows_from_map() {
+  local map="$1" line icon
+  local -A icon_of=()
+  while IFS=$'\t' read -r line icon; do
+    [ -n "$line" ] && icon_of["$line"]="$icon"
+  done < "$map"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    icon="${icon_of["$line"]:-}"
+    # 没图的行也要输出，否则会从列表里消失
+    if [ -n "$icon" ] && [ -f "$icon" ]; then
+      printf '%s\0icon\x1f%s\n' "$line" "$icon"
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
+
+# <命令模板>：每行并行跑一次命令（占位符 {}），需要真渲染的页面（字体样张）走这条。
+# 序号补零到 3 位（决定 cat 的顺序）：项数 < 1000，菜单页远达不到。
+_rofi_rows_from_cmd() {
+  local image_cmd="$1" tmp n=0 line
+  tmp="$(mktemp -d)"
+  local idx
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    printf -v idx '%03d' "$n"
+    printf '%s' "$line" > "$tmp/in.$idx"
+    n=$((n + 1))
+  done
+  if [ "$n" -gt 0 ]; then
+    # 一行一个 worker 并行：多行塞给同一个 worker 会在 worker 内变串行，实测没有收益
+    ROFI_IMAGE_CMD="$image_cmd" ROFI_TMPDIR="$tmp" \
+      xargs -P "${ROFI_IMAGE_JOBS:-8}" -I{} bash -c '_rofi_icon_worker "$@"' _ {} \
+      < <(for ((i = 0; i < n; i++)); do printf '%03d\n' "$i"; done)
+    # 少一行会让「选中 A 却执行 B」：按数量校验，缺行就整次失败
+    local -a outs=("$tmp"/out.*)
+    local have=0
+    [ -e "${outs[0]:-}" ] && have=${#outs[@]}
+    if [ "$have" -ne "$n" ]; then
+      printf 'omakase: 图标解析失败（%d/%d 行），取消本次菜单\n' "$have" "$n" >&2
+      rm -rf "$tmp"
+      return 1
+    fi
+    cat "$tmp"/out.*
+  fi
+  rm -rf "$tmp"
+}
 
 # rofi 只允许一个实例（它用 pidfile 锁）：已有实例时新调用会直接退出，屏幕上什么都不发生。
 # 返回 0 = 被占用（已把原因说出去），调用方据此放弃本次弹窗。
@@ -155,50 +211,41 @@ rofi_selector() {
   rofi_busy_guard && return 1
   _selector_parse_args "$@"
   local prompt="$SELECTOR_PROMPT" data="$SELECTOR_DATA" selected="$SELECTOR_SELECTED"
-  local image_cmd="$SELECTOR_IMAGE_CMD"
+  local image_cmd="$SELECTOR_IMAGE_CMD" icon_map="$SELECTOR_ICON_MAP"
 
   local selected_row=0
-  if [[ -n "$selected" && -n "$data" ]]; then
-    _list_index_of selected_row "$data" "$selected"
-  fi
+  [[ -n "$selected" && -n "$data" ]] && _list_index_of selected_row "$data" "$selected"
 
-  local result
-  if [[ -n "$image_cmd" ]]; then
-    # \0icon\x1f 由 rofi 解析、不进入返回值；并行解析以保持顺序（串行 spawn 明显变慢）。
-    local tmpdir n=0 line
-    tmpdir="$(mktemp -d)"
-    while IFS= read -r line; do
-      [[ -z "$line" ]] && continue
-      printf '%s' "$line" > "$tmpdir/in.$n"
-      n=$((n + 1))
-    done <<< "$data"
+  local -a theme_arg=()
+  local result rc=0
 
-    if [ "$n" -gt 0 ]; then
-      ROFI_IMAGE_CMD="$image_cmd" ROFI_TMPDIR="$tmpdir" \
-        xargs -P "${ROFI_IMAGE_JOBS:-8}" -I{} bash -c '_rofi_icon_worker "$@"' _ {} < <(seq 0 $((n - 1)))
-    fi
-
-    local -a theme_arg=()
-    [ -f "$ROFI_PREVIEW_THEME" ] && theme_arg=(-theme "$ROFI_PREVIEW_THEME")
-    result=$(
-      {
-        local i
-        for ((i = 0; i < n; i++)); do
-          # worker 崩掉会少一行，整列就会错位（选中 A 却执行 B），所以缺失时退回原行
-          if [ -s "$tmpdir/out.$i" ]; then cat "$tmpdir/out.$i"; else cat "$tmpdir/in.$i"; fi
-          printf '\n'
-        done
-      } | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row"
-    ) || {
-      rm -rf "$tmpdir"; return 1
-    }
-    rm -rf "$tmpdir"
-  else
-    local -a theme_arg=()
+  # 没有图标：数据直接交给 rofi，不落临时文件
+  if [[ -z "$icon_map" && -z "$image_cmd" ]]; then
     [ -f "$ROFI_MENU_THEME" ] && theme_arg=(-theme "$ROFI_MENU_THEME")
-    result=$(echo "$data" | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row") || return 1
+    result=$(printf '%s\n' "$data" | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row") || return 1
+    printf '%s\n' "$result"
+    return 0
   fi
-  echo "$result"
+
+  # 有图标：先拼出整份输入（映射=本地，命令=并行 worker），再一次性喂给 rofi
+  local rows
+  rows="$(mktemp)"
+  if [[ -n "$icon_map" ]]; then
+    _rofi_rows_from_map "$icon_map" <<< "$data" > "$rows" || {
+      rm -f "$rows"
+      return 1
+    }
+  else
+    _rofi_rows_from_cmd "$image_cmd" <<< "$data" > "$rows" || {
+      rm -f "$rows"
+      return 1
+    }
+  fi
+  [ -f "$ROFI_PREVIEW_THEME" ] && theme_arg=(-theme "$ROFI_PREVIEW_THEME")
+  result=$(rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" < "$rows") || rc=$?
+  rm -f "$rows"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  printf '%s\n' "$result"
 }
 
 selector_available_ui() {
@@ -267,28 +314,71 @@ page_boot() { # <描述> [本页参数...]
 
 # 单选项页：显示当前值，选中就执行 <命令> <选中项>，Esc 退出。
 # <命令> 要能响应 --current / --list / --preview <项>，切换命令是 <命令> <选中项>。
+# 取一页要的数据：当前值 / 列表 / 图标选项。三个查询互不依赖，一起并行。
+# 结果放在 _PICK_* 里（bash 函数只能这样回传多个值）。<命令数组变量名> 用 nameref 传。
+_pick_fetch() {
+  local -n pick_cmd="$1" # 不能也叫 cmd：与实参同名会变成循环引用
+  local tmp="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+  [ -d "$tmp" ] && [ -w "$tmp" ] || tmp="${TMPDIR:-/tmp}"
+  _PICK_CURRENT=""
+  _PICK_ITEMS=""
+  _PICK_ICON_FILE=""
+  _PICK_ICON_OPT=()
+
+  local cur_f="$tmp/omakase-pick-cur.$$" list_f="$tmp/omakase-pick-list.$$" icons_f="$tmp/omakase-pick-icons.$$"
+  local preview=""
+  # 图标只有 rofi 会画：fzf 不取预览，也就不用这次子进程
+  local want_icons=0
+  "${pick_cmd[@]}" --current > "$cur_f" 2> /dev/null &
+  "${pick_cmd[@]}" --list > "$list_f" 2> /dev/null &
+  if [ "${SELECTOR_UI:-}" = gui ]; then
+    want_icons=1
+    "${pick_cmd[@]}" --preview all > "$icons_f" 2> /dev/null &
+  fi
+  wait
+  _PICK_CURRENT="$(< "$cur_f")"
+  _PICK_ITEMS="$(< "$list_f")"
+  rm -f "$cur_f" "$list_f"
+  [ "$want_icons" = 1 ] || return 0
+
+  if [ -s "$icons_f" ]; then
+    _PICK_ICON_FILE="$icons_f"
+    _PICK_ICON_OPT=(-I "$icons_f")
+  else
+    # 命令不支持 `--preview all`（如字体样张要真渲染）：退回逐行 -i，由选择器并行跑
+    rm -f "$icons_f"
+    printf -v preview '%q ' "${pick_cmd[@]}"
+    _PICK_ICON_OPT=(-i "${preview}--preview {}")
+  fi
+}
+
+# 单选项页：显示当前值，选中就执行 <命令> <选中项>，Esc 退出。
+# <命令> 要能响应 --current / --list / --preview <项|all>，切换命令是 <命令> <选中项>。
 page_pick() { # <名词> <命令...>
   local what="$1"
   shift
   local -a cmd=("$@")
-  local current choice preview
-  # current 只在切换后变，缓存住：每轮少一次 omakase 子进程（约 14ms）
-  current="$("${cmd[@]}" --current)"
-  # %q 保住命令里的空格与引号（preview 是交给 shell 求值的字符串）
-  printf -v preview '%q ' "${cmd[@]}"
+  # 显式置空：`local x` 只声明不赋值，配 `set -u` 时 `"$x"` 会报未绑定
+  local current="" choice=""
+
+  _pick_fetch cmd
+  current="$_PICK_CURRENT"
+
   while true; do
-    choice="$(select_ui \
+    if ! choice="$(select_ui \
       -p "当前$what：${current:-无}" \
-      -d "$("${cmd[@]}" --list)" \
+      -d "$_PICK_ITEMS" \
       -s "$current" \
-      -i "${preview}--preview {}")" || exit 0
-    [ -n "$choice" ] || exit 0
+      "${_PICK_ICON_OPT[@]}")" || [ -z "$choice" ]; then
+      rm -f "$_PICK_ICON_FILE"
+      exit 0
+    fi
     "${cmd[@]}" "$choice" || continue
     current="$choice"
   done
 }
 
-# 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root)捕获后以 0 退出。
+# 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root) 捕获后以 0 退出。
 MENU_EXIT_ALL=10
 
 menu_loop() {
