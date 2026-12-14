@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ui-font.sh - 终端等宽字体：列出 / 当前 / 切换（写一份 fontconfig drop-in）
+# ui-terminal-font.sh - 终端等宽字体：列出 / 当前 / 切换（写一份 fontconfig drop-in）
 #
 # 只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
@@ -43,7 +43,7 @@ font_validate() {
 _font_chain() { # <字体>：选中的排第一，其余候选只取已安装的
   local font="$1" f
   local -a candidates
-  mapfile -t candidates < <(omakase_conf_list font_fallback)
+  mapfile -t candidates < <(omakase_conf_list mono_font_fallback)
   printf '%s\n' "$font"
   for f in "${candidates[@]}"; do
     [ "$f" = "$font" ] && continue
@@ -157,7 +157,7 @@ hijklmnopqrstuvwxyz
   return 0
 }
 
-font_cli() {
+terminal_font_cli() {
   args.init "换等宽字体：--list 列字体、--current 看当前、给字体名直接换"
   args.add_options "list" "l" "列出本机可用的等宽字体，一行一个"
   args.add_options "current" "c" "打印当前字体"

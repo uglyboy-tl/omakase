@@ -3,6 +3,9 @@
 
 set -euo pipefail
 
+# 产物（rasi / 状态文件 / 缓存）该只给本用户写：不依赖调用者的 umask
+umask 022
+
 _self="$(readlink -f "${BASH_SOURCE[0]}")"
 OMAKASE_HOME="${_self%/*/*}"
 unset _self
@@ -41,7 +44,7 @@ _register_commands() {
 
   args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名>] [主题名]" "$OMAKASE_HOME/themes/cli"
   args.add_subcommand_from ui-wallpaper ui-wallpaper "换壁纸 ui-wallpaper [--list|--current|--preview <名>|--refresh] [风格名]" wallpaper_cli
-  args.add_subcommand_from ui-font ui-font "换等宽字体 ui-font [--list|--current] [字体名]" font_cli
+  args.add_subcommand_from ui-terminal-font ui-terminal-font "换终端等宽字体 ui-terminal-font [--list|--current] [字体名]" terminal_font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
   args.add_subcommand_from ui-polybar-popup ui-polybar-popup "弹窗定位 ui-polybar-popup --width <px>：按 polybar 的位置给 rofi 出参数（插件用）" ui_polybar_popup_cli
 

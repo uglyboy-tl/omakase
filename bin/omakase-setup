@@ -9,6 +9,9 @@
 
 set -euo pipefail
 
+# 安装器会建目录与链文件；不依赖调用者的 umask
+umask 022
+
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 BIN_DIR="$HOME/.local/bin" # systemd unit 固定引用 %h/.local/bin/omakase
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omakase"
