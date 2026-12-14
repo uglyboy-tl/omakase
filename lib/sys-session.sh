@@ -50,8 +50,11 @@ _session_init() {
   # 屏保由本项目接管，必须关掉 X 自带的那套
   xset s off 2> /dev/null || log.write session "xset s off 失败"
 
-  plugin_toggle_apply_all settle
+  local settle_rc=0
+  plugin_toggle_apply_all settle || settle_rc=$?
+  [ "$settle_rc" -eq 0 ] || log.write session "开关 settle 有失败（rc=$settle_rc）"
   log.write session "done"
+  return 0
 }
 
 # 盯 socket inode：只有 X server 真重建才变，WM 就地重启（bspc wm -r）不会误触发
