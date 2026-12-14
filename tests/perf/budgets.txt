@@ -1,0 +1,46 @@
+# 性能护栏的预算：唯一来源。改这里，不需要动 Python。
+#
+# 列：命令 | bash 进程 ≤ | 执行命令 ≤ | 耗时倍数 ≤ | 用法 | 说明
+#   - 空位写 `-`
+#   - 倍数 = min(命令) ÷ min(`omakase -v`)，抵消机器快慢
+#   - 用法：weight（结构指标）/ ratio（参数化比值）/ menu（首屏）/ theme（全量渲染，交替测）
+#
+# 预算是回归护栏，不是目标值：改动合理地增加了层数或工作量，就在同一次提交里改这里。
+#
+# 只测本仓自己的流程（解析、加载、扫描、循环）。耗时由外部后端主导的命令不进表：
+# bluetoothctl / ddcutil / wpctl / maim / fc-list / notify-send —— 它们慢说明不了我们的代码。
+# 那些路径改在 contract 层锁「我们调了几次后端」（例如蓝牙 status 固定 3 次 bluetoothctl）。
+#
+# 命令                         进程  命令数  倍数   用法     说明
+-v                             | 2  | 360  | -    | weight | 入口只加载 core/args
+--help                         | 2  | 590  | -    | weight | 帮助不扫插件目录
+config ui_font_size            | 2  | 465  | 1.8  | both   | 读配置不加载渲染器
+plugin list                    | 3  | 880  | 3.0  | both   | 插件清单不读渲染/菜单
+ui-theme --list                | 4  | 600  | 2.6  | both   | 主题列表不逐主题 fork
+ui-keys                        | 3  | 410  | 5.6  | both   | 键位批量解析
+plugin menu                    | 2  | 670  | 2.8  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
+plugin toggle --list           | 3  | 820  | 3.4  | both   | 每插件一次 requires 探活，循环里多一次 fork 就会涨
+ui-wallpaper --list            | 4  | 540  | 2.5  | both   | 风格枚举走目录扫描，不是逐风格一次子进程
+volume get                     | 3  | 480  | -    | weight | 音量后端只探一次
+ui-theme nord                  | 24 | 2500 | -    | weight | 全量渲染：每目标一次 sed，并行起
+menu theme                     | 12 | 2500 | 14   | menu   | 菜单首屏；current/list/previews 三项并行取
+sys-session                   | 3  | 520  | 4.4  | both   | 登录时 oneshot（无事可做也退 0）
+sys-session --x-ready         | 2  | 480  | 2.4  | both   | 三个 unit 的 ExecStartPre
+ui-wallpaper --refresh        | 2  | 640  | 3.4  | both   | 每小时 timer（rc=2 = 还没选过风格）
+plugin run bluetooth --status | 5  | 570  | 5.8  | both   | polybar 每 10s；固定 3 次 bluetoothctl
+volume up                     | 9  | 470  | 4.0  | both   | sxhkd 键位（后端降级链）
+brightness up                 | 5  | 460  | 5.0  | both   | sxhkd 键位（DDC/CI 回退）
+screenshot                    | 6  | 440  | 3.8  | both   | sxhkd 键位
+screenshot copy-full          | 6  | 440  | -    | weight | 键位（复制到剪贴板路径）
+plugin run launcher           | 8  | 1020 | 5.0  | both   | polybar 点击
+plugin run powermenu          | 9  | 1050 | 5.6  | both   | polybar 点击
+plugin run bluetooth          | 14 | 1100 | 12   | both   | 点击/键位；设备属性用 Paired/Connected 批量，与设备数无关
+notify                        | 3  | 480  | 2.2  | both   | 插件与脚本常调
+clipboard                     | 3  | 450  | 2.4  | both   | 插件常调
+config ui_font_family ui_font_size nerd_font | 2 | 510 | 1.7 | both | 读配置（渲染与脚本都要）
+plugin paths --all            | 2  | 600  | 2.5  | both   | 渲染取插件清单
+ui-polybar-popup --width 400  | 7  | 500  | 2.2  | weight | 弹窗定位（每次点击）
+ui-terminal-font --list       | 7  | 530  | 2.2  | weight | 字体页（fc-list）
+menu                          | 4  | 500  | -    | weight | 首屏（页面另见 menu theme / menu keys）
+menu keys                     | 6  | 980  | 12   | both   | 快捷键页：ui-keys + 菜单外壳
+ui-theme <名>                  | -  | -    | 22   | theme  | 换主题的全量渲染（两套交替，避免同主题短路）
