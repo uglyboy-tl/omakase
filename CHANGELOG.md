@@ -3,6 +3,27 @@
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)：破坏兼容的配置键/生成物路径变更会升主版本，
 新增能力升次版本，修 bug 升修订号。迁移方式见各条目下的「升级」提示。
 
+## 0.3.2 - 2026-12-14
+
+开发工具链统一到 uv + pre-commit；命令面与产品行为不变。
+
+**升级须知**
+- `VERSION` 文件删除，产品版本只有 `pyproject.toml` 的 `[project].version` 一处。
+  自己脚本里读过 `$OMAKASE_HOME/VERSION` 的改成读 `omakase -v`。
+
+**修复**
+- `themes/templates/rxvt.tpl` 缺末尾换行，生成的 `~/.Xresources` 末行会和后续内容粘在一起。
+- `defaults/omakase.sxhkd` 末尾多余的空行。
+
+**维护**
+- 开发环境只由 `pyproject.toml` + `uv.lock` 定义；检查与格式化只有 `.pre-commit-config.yaml`
+  一处（ruff / shfmt / shellcheck + 文件卫生）。`ruff.toml`、`tests/pytest.ini`、
+  `tests/requirements-dev.txt` 删除。
+- 测试入口回到工具本身：`uv run pytest`；覆盖率用 `uv run pytest --product-cov -n0`，一条命令
+  同时出 python 子进程与 bash 行两份报告。上一版的 `tests/run` 与 `tests/support/{lint,format,cov}.sh`
+  全部删除。
+- 新增 `pytest-randomly`（用例顺序默认打乱）与 `hypothesis` 属性测试（覆盖 5 个模块）。
+
 ## 0.3.1 - 2026-12-14
 
 **破坏性变更（升级须知）**
