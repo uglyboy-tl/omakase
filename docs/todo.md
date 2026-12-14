@@ -8,7 +8,7 @@
 
 - [ ] `doctor` 现在 `source themes/palette.sh` 取 `theme_names` 与渲染声明函数，是新增的依赖方向（诊断工具读内部，可接受）。要彻底断开可给 themes/cli 加 `--names` 子命令，或让 doctor 调 `omakase ui-theme --list`（多一次进程）。
 
-- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 95 行，塞了 4 件互不相关的事）：
+- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把 4 件互不相关的事塞在一起）：
   - [ ] `show_terminal` / `show_gui` 两套预览窗是唯一用到 `show_content` 的页面，`_show_parse_args` / `_show_colors_file` 也跟着住在这个文件里，边界不清
   - [ ] `ABOUT_FALLBACK` 是一整行内联 bash（`printf` + `os-release` + `uptime` + 终端探测），改起来要拆字符串
   - [ ] 依赖 `fastfetch` 时直接跑它，缺失时回落；要不要统一成「总是用 omakase 自己的输出」待定
@@ -18,3 +18,26 @@
 - [ ] `lib/core/cache.sh` 已写好但零调用方：三条路径（rm / 改 / cat）已把 fork 压到最低，暂时保留；接入前不要删。
 
 - [ ] doctor 补一条：polybar 的 `modules-left/center/right` 里引用的模块，是否都有 `[module/名字]` 定义。要递归展开 `include-file`（`~/.config/polybar/*.ini` → `modules/*.ini` + 仓库 `plugins/polybar.ini`），缺定义时 polybar 报 module not found。比现有的 `include-file` 目标存在性检查多一层。
+
+## 测试体系
+
+- [ ] 把 `lib/doctor.sh` 换 python 的判据（不满足就别换）：它吃同层 bash 的私有状态（`plugin_scan_dirs` 的
+      `_PLUGIN_*`、`render_config_load`、`KEYS_LABEL`），换语言要么重写扫描（两份会漂）要么全走子进程。
+      判据：当「结构化输出」的比例超过「跑命令」时再翻，例如要并发探 50+ 依赖或出 HTML 报告。
+- [ ] doctor 退出码别靠 `grep '✗'`：改 `_fail`/`_warn` 计数器（标记或颜色一改就静默失效）
+- [ ] doctor 抽 4 处纯函数再单测（不换语言的前提下唯一能提覆盖率的路径）：
+  - [ ] polybar `include-file` 的相对路径 + `~`/`$HOME` + 行内 `;` 注释
+  - [ ] `deps.txt` 分节解析、配置键枚举、重复键检测
+- [ ] doctor 加 `--json`：每个检查返回「状态 + 一句话」，渲染与判定分离（顺带解决退出码）
+
+- [ ] 覆盖率第二批（剩下的缺口都需要真桌面或 pty）：
+  - [ ] `menu/ui.sh` 的图标预览分支（rofi `-theme` + `_rofi_icon_worker`）
+  - [ ] 多轮菜单：连选两项后 `-selected-row` 回到上次位置
+  - [ ] `themes/capture.sh` 完整流程（tmux 布局 → 切分辨率 → ghostty → 截图 → 还原）
+  - [ ] `lib/sys-sxhkd.sh`（守护进程）、`lib/sys-screensaver/service.py`（D-Bus 服务）
+  - [ ] `omakase doctor` 全量跑（分节 + 退出码），依赖上面 doctor 的改动
+  - [ ] `plugins/bluetooth` 的菜单交互（扫描 / 配对 / 连接）
+  - [ ] `lib/python/image_cache.py` 的缓存失效路径（不依赖桌面，可纯函数测）
+- [ ] `hypothesis` 属性测试：`sxhkd_shortcuts` / `ansi_parse` / `column_align` / `ansi_to_pango`
+- [ ] `pytest-randomly` 打乱顺序，能提前抓出用例间的隐式依赖
+- [ ] `hyperfine` 只在终端做临时 A/B 时才考虑（要单独装二进制）

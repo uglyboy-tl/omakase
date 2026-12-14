@@ -64,7 +64,7 @@ deps.txt     依赖清单（doctor 也读它）
 | [docs/known-issues.md](docs/known-issues.md) | 已知限制与明确的取舍 |
 | [plugins/DESIGN.md](plugins/DESIGN.md) · [plugins/README.md](plugins/README.md) | 插件模型与写插件的规则 |
 
-测试：`bash tests/run`；静态检查：`./tests/lint`。
+测试：`./tests/run`（静态检查 + 全部用例）；规则见 [tests/README.md](tests/README.md)。
 
 ## 许可
 

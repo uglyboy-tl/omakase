@@ -37,5 +37,5 @@
 
 ## 质量
 
-端到端（`setup → 渲染 → doctor → uninstall`）靠手动验证，`tests/run` 只覆盖单元逻辑；
+端到端（`setup → 渲染 → doctor → uninstall`）靠手动验证，`tests/` 只覆盖逻辑与契约；
 文档不保证同步到每个字段，事实以代码与 `defaults/default.conf` 为准。

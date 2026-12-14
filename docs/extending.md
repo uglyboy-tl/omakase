@@ -63,7 +63,9 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 ## 自检
 
 ```bash
-bash tests/run   # 纯 assert，用例自己把 XDG 指到临时目录
-./tests/lint     # shellcheck + python 语法
-omakase doctor   # 真实环境下的接线检查
+./tests/run          # 格式化 → 静态检查 → 全部用例（沙盒见 tests/README.md）
+./tests/run check    # 只读版：CI 用
+./tests/run lint     # 只做静态检查
+./tests/run format   # 格式化改过的文件
+omakase doctor       # 真实环境下的接线检查
 ```
