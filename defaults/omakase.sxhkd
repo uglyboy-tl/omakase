@@ -43,5 +43,3 @@ ctrl + shift + Print
 
 # 其余桌面操作（蓝牙 / 状态栏三模块）由插件提供，
 # 见 plugins/<id>/bindings.sxhkd；插件键位由 omakase-setup 链到 conf.d。
-
-
