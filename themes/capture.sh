@@ -47,22 +47,20 @@ while [ $# -gt 0 ]; do
 done
 [ "$ALL" = 1 ] || [ -n "$OUT" ] || usage
 
-# 显示器相关全部来自配置
-mapfile -t _cfg < <(omakase config capture_output capture_mode capture_rate \
-  capture_mode_native capture_rate_native capture_desktop)
-if [ "${#_cfg[@]}" -ne 6 ]; then
-  echo "读不到 capture_* 配置（omakase config 没返回 6 行，检查 omakase 是否在 PATH）" >&2
-  exit 1
-fi
-XOUT="${XOUT:-${_cfg[0]}}"
-MODE_CAPTURE="${MODE_CAPTURE:-${_cfg[1]}}"
-RATE_CAPTURE="${RATE_CAPTURE:-${_cfg[2]}}"
-MODE_NATIVE="${MODE_NATIVE:-${_cfg[3]}}"
-RATE_NATIVE="${RATE_NATIVE:-${_cfg[4]}}"
-DESKTOP="${DESKTOP:-${_cfg[5]}}"
+# 显示器相关：仓库默认 + 用户覆盖，环境变量优先级最高（两个 conf 都是本项目的格式，固定路径）
+# shellcheck disable=SC1090
+for f in "$OMAKASE_HOME/themes/capture.conf" "$XDG_CONFIG_HOME/omakase/capture.conf"; do
+  [ -f "$f" ] && . "$f"
+done
+XOUT="${XOUT:-${capture_output:-}}"
+MODE_CAPTURE="${MODE_CAPTURE:-${capture_mode:-2560x1440}}"
+RATE_CAPTURE="${RATE_CAPTURE:-${capture_rate:-60}}"
+MODE_NATIVE="${MODE_NATIVE:-${capture_mode_native:-2560x1440}}"
+RATE_NATIVE="${RATE_NATIVE:-${capture_rate_native:-60}}"
+DESKTOP="${DESKTOP:-${capture_desktop:-I}}"
 
 if [ -z "$XOUT" ]; then
-  echo "需要先配置 capture_output（xrandr 输出名，例如 DP-0）：写进 ~/.config/omakase/local.conf" >&2
+  echo "需要先配置 capture_output（xrandr 输出名，例如 DP-0）：写进 ~/.config/omakase/capture.conf" >&2
   exit 1
 fi
 SESSION="theme-shot"
