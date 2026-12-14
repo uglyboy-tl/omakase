@@ -24,7 +24,7 @@ omakase power          shutdown | reboot | bios | suspend | hibernate | logout |
 omakase doctor         体检
 ```
 
-`omakase --help` 是命令清单的唯一来源。退出码：`0` 成功、`1` 用法或参数错误、`2` 语义结果。
+`omakase --help` 是命令清单的唯一来源（退出码约定见 [architecture.md](architecture.md)「命令」）。
 
 ## 配置
 

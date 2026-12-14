@@ -57,14 +57,14 @@ deps.txt     依赖清单（doctor 也读它）
 
 | 文档 | 内容 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | 分层、依赖方向、命令分组、渲染管线、配置与状态 |
-| [docs/usage.md](docs/usage.md) | 命令速查、26 个配置键、退出码 |
+| [docs/architecture.md](docs/architecture.md) | 分层、依赖方向、命令分组与退出码、渲染管线、配置与状态 |
+| [docs/usage.md](docs/usage.md) | 命令速查、26 个配置键 |
 | [docs/operations.md](docs/operations.md) | systemd 单元、日志、怎么读 doctor、升级与卸载 |
 | [docs/extending.md](docs/extending.md) | 加主题 / 开关 / 命令 / 常驻服务 / 插件 |
 | [docs/known-issues.md](docs/known-issues.md) | 已知限制与明确的取舍 |
 | [plugins/DESIGN.md](plugins/DESIGN.md) · [plugins/README.md](plugins/README.md) | 插件模型与写插件的规则 |
 
-测试：`./tests/run`（静态检查 + 全部用例）；规则见 [tests/README.md](tests/README.md)。
+开发环境、检查与跑法：见 [AGENTS.md](AGENTS.md)。测试分层与性能护栏见 [tests/README.md](tests/README.md)。
 
 ## 许可
 

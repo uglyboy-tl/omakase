@@ -80,8 +80,8 @@ omakase <alias>                     alias 里声明的命令
 
 ## 配置
 
-插件自己的键写进 `defaults.conf`（`key=value`，`#` 注释），系统不需要知道它们。
-读取顺序：系统 `defaults/default.conf` → 仓库插件 → 用户插件 → `~/.config/omakase/local.conf`。
+插件自己的键写进 `defaults.conf`（`key=value`，`#` 注释），系统不需要知道它们；
+读取顺序见 [docs/architecture.md](../docs/architecture.md)「配置与状态」。
 
 **`defaults.conf` 是默认值的唯一来源**：实现里用 `omakase config <键>...` 读，命令不接默认值，
 所以插件里不要写第二份默认值。用户覆盖一律写在 `local.conf`。

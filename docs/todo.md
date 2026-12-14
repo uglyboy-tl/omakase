@@ -58,6 +58,10 @@
   - [ ] `omakase doctor` 全量跑（分节 + 退出码），依赖上面 doctor 的改动
   - [ ] `plugins/bluetooth` 的菜单交互（扫描 / 配对 / 连接）
   - [ ] `lib/python/image_cache.py` 的缓存失效路径（不依赖桌面，可纯函数测）
-- [ ] `hypothesis` 属性测试：`sxhkd_shortcuts` / `ansi_parse` / `column_align` / `ansi_to_pango`
-- [ ] `pytest-randomly` 打乱顺序，能提前抓出用例间的隐式依赖
-- [ ] `hyperfine` 只在终端做临时 A/B 时才考虑（要单独装二进制）
+- [x] `pytest-randomly` 打乱顺序：已接入，seed 随失败输出，可用 `--randomly-seed=<n>` 复现
+- [x] `hypothesis` 属性测试：覆盖 5 个模块后收口（清单与性质见 `tests/unit/test_properties.py`）
+- [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 与 bash 都不到一半；
+      `lib/sys-screensaver/service.py` 与 `lib/python/image_preview.py` 几乎为 0，优先补
+- [ ] 属性测试第二批（收益递减，有真实 bug 再补）：`ansi_to_ansi` 往返、`image_cache` 幂等、
+      `lib/config.sh` 读任意坏配置不崩
+- [x] **不引入 `hyperfine`**：`pytest-benchmark` 已覆盖热身/多轮/min/基线对比，临时 A/B 才装

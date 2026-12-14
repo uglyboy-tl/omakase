@@ -14,6 +14,8 @@ themes/     主题层：palette.sh 渲染引擎 + cli 入口 + 数据（colors/t
 defaults/   配置默认值与默认键位片段    vendor/   第三方代码    tests/   用例
 ```
 
+`core/import.sh` 自带重入保护（同进程重复 source 直接返回），所以每个模块都可以自己 source 一次。
+
 依赖单向，这是硬约束：
 
 | 谁 | 可以 | 不可以 |
@@ -29,7 +31,7 @@ defaults/   配置默认值与默认键位片段    vendor/   第三方代码   
 
 命令名就是分组：`ui-*` 是人手敲的界面入口，`sys-*` 只由 unit 与安装器调，`plugin` 管插件，
 其余（`menu` `notify` `clipboard` `config` `screenshot` `volume` `brightness` `power`）
-是人和插件都会用的东西。清单永远以 `omakase --help` 为准。
+是人和插件都会用的东西。
 
 约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）。
 界面每次渲染都要的数据（如每行的预览图路径）必须有批量查询能力（`--preview all`），

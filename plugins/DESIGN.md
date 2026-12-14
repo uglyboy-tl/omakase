@@ -47,13 +47,15 @@
 
 ## 四、五类槽位由目录内容推断
 
-| 槽位 | 触发条件 | 装配去向 |
+| 槽位 | 触发条件 | 谁负责装配 |
 |---|---|---|
-| bar 模块 | 有 `polybar.ini` | 第一方：`plugins/polybar.ini` 里静态 include；第三方：拼进 `~/.config/omakase/polybar/plugins.ini` |
-| 键位 | `bindings.sxhkd` 非空 | 第一方：`omakase-setup` 链到 `conf.d/`；第三方：拼进 `~/.config/omakase/hooks/plugins.sxhkd` |
+| bar 模块 | 有 `polybar.ini` | 系统（第一方静态 include / 第三方拼接） |
+| 键位 | `bindings.sxhkd` 非空 | 系统 |
 | 菜单项 | `menu_label` 非空 | `omakase menu` 的「插件」页 |
-| 主题产物 | `render.conf` | `omakase ui-theme` 一并渲染 |
-| 开关 | `toggle` 可执行 | `omakase plugin toggle` 与菜单的「开关」页 |
+| 主题产物 | `render.conf` | 主题渲染管线 |
+| 开关 | `toggle` 可执行 | `plugin toggle` 与菜单的「开关」页 |
+
+具体路径与第一方 / 第三方的差别见 [README.md](README.md)「装配去哪」。
 
 不写 `kinds=`、不写 `bar_module=`：**文件在就是声明**，不会有"声明了但文件不在"这种不一致。
 `bin` 与 `toggle` 都不是必填：只放 `render.conf`（扩充主题产物）和只有 `toggle`（纯开关）的插件都合法。
