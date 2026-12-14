@@ -18,7 +18,7 @@ omakase doctor
 omakase menu           设置菜单
 omakase ui-theme       换主题      --list / --current / --preview <名>
 omakase ui-wallpaper   换壁纸风格  --refresh 按当前时段重设
-omakase ui-font        换等宽字体
+omakase ui-terminal-font 换终端等宽字体
 omakase ui-keys        快捷键一览
 omakase power          shutdown | reboot | bios | suspend | hibernate | logout | lock | screensaver
 omakase doctor         体检
@@ -31,13 +31,13 @@ omakase doctor         体检
 只写 `~/.config/omakase/local.conf`，一行一个 `key=value`；值会被 shell 执行，含空格要加引号：
 
 ```ini
-font_family="Maple Mono Normal CN"
+ui_font_family="Sarasa UI SC"
 screensaver_idle_seconds=600
 locker_command=@i3lock
 ```
 
 键与默认值以 [`defaults/default.conf`](../defaults/default.conf) 为准 —— 壁纸、屏保、锁屏的键都在那儿。
-改颜色 / 圆角 / 字体之后跑一次 `omakase ui-theme <主题>` 重新渲染。
+改字体之后跑一次 `omakase ui-theme <主题>` 重新渲染。
 
 自己的主题放 `~/.config/omakase/themes/colors/<名字>/colors.toml`（照抄一份仓库主题改色即可），
 和仓库同名就覆盖仓库那份；`omakase ui-theme --list` 会一起列出来。

@@ -47,7 +47,7 @@ defaults/   配置默认值与默认键位片段    vendor/   第三方代码   
 
 ```
 themes/colors/<主题>/colors.toml   只写真实色值（$XDG_CONFIG_HOME/omakase/themes/ 同名覆盖）
-  ├─ 派生 UI 色 + 注入 font_family / font_size / corner_radius
+  ├─ 派生 UI 色 + 注入 ui_font_family / ui_font_size
   ▼  sed 替换 {{ key }}
 themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_HOME/omakase/themes/templates/）
   ▼  themes/render.conf + plugins/*/render.conf
@@ -77,7 +77,7 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
 登录时由 `omakase-session.service` 跑一次（oneshot）：
 
 1. 壁纸：按当前风格与时段重设；还没选过风格时跳过（返回 2）
-2. 屏保：`x_screensaver != leave` 时关掉 X 自带屏保（`xset s off`）
+2. 屏保：关掉 X 自带屏保（`xset s off`），所有权交给本项目
 3. 开关：全部插件开关按 settle 重放 —— 等后端就绪再设，不是简单翻转
 
 X 重建后由 `omakase-session-watch.service` 盯 X socket inode 重跑。

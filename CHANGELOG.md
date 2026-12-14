@@ -11,12 +11,31 @@
 - `bin/dwall` 删除；`wallpaper_command` 不再是二进制路径，改成 `@feh` 这类预设或完整命令
   （`{img}` 占位）。旧值请改掉，否则每小时刷新会失败。
 - `omakase sys-wall-refresh` → `omakase ui-wallpaper --refresh`。
-- rofi 生成物改名：`rofi/colors.rasi` → `rofi/base.rasi`（现在也带 ←/→ 键位）、
+- rofi 生成物改名：`rofi/colors.rasi` → `rofi/omakase-base.rasi`（现在也带 ←/→ 键位）、
   `rofi/omakase-settings.rasi` → `rofi/omakase-menu.rasi`。重跑 `omakase-setup` 会重新
-  渲染新文件，两个旧文件要手动删；你自己的 rasi 主题里若写了 `@import "colors"`，改成
-  `@import "base"` —— 找不到时 rofi 不报错，只是不加载颜色。
+  渲染新文件，旧文件要手动删；你自己的 rasi 主题里若写了 `@import "colors"` 或
+  `@import "base"`，改成 `@import "omakase-base"` —— 找不到时 rofi 不报错，只是不加载颜色。
 - `omakase menu` 的快捷键页不再接受 `--all`（菜单入口本来就传不到它）；
   要看全部键位用 `omakase ui-keys --all`。
+- `omakase ui-font` → `omakase ui-terminal-font`（选项不变），`omakase menu` 里的「字体」页
+  也随之变成「终端字体」。旧名是「字体」太笼统，与管界面字体的 `ui_font_family` 撞语义；
+  终端脚本里调过旧名的要改。
+- 菜单分层：第一页只剩「主题 / 壁纸 / 系统 / 关于」，新增「系统」二级页
+  （快捷键 / 终端字体 / 插件 / 开关）。「开关」从插件页拆出，成为系统页下的一级条目；
+  插件页现在只列带 `menu_label` 的插件。命令行跳页新增 `system` 与 `toggles`，
+  旧页名 `keys` / `terminal-font` / `plugins` 仍可直达；旧页名 `font` 已失效（现报「未知页」）。
+- 字体相关配置键改名，明确它们只管界面（rofi 弹窗、通知），终端字体不归本项目：
+  `font_family` → `ui_font_family`、`font_size` → `ui_font_size`。
+  `font_fallback` 拆成两个键：`nerd_font`（界面图标用的 Nerd Font，单值）与
+  `mono_font_fallback`（`omakase ui-font` 的终端等宽字体候选链，与界面显示无关）。
+  图标字体以前是取 `font_fallback` 第一项，现在独立成 `nerd_font`，没配置就退回 `ui_font_family`。
+  `local.conf` 里手写过的旧键要改掉，否则会回落到默认的 `sans 12`。
+  另外 `ui_font_size` 现在真的生效了（以前菜单与预览写死 12，只有 launcher/calendar 用它）。
+- `wallpaper_dir` 删除：壁纸只读仓库内的 `vendor/dynamic-wallpaper/images`（git submodule）。
+- `corner_radius` 从配置项变成常量（`themes/palette.sh` 的 `_RENDER_CORNER_RADIUS=10`）。
+  窗口外框的圆角改由 picom 的 `corner-radius` 决定，本项目只保留输入栏/菜单项这类窗口内部元素的圆角；
+  dunst 通知的 `corner_radius` / `corners` 也改由本项目渲染，`dunstrc` 里原有的两行可以删了。
+  想让整个桌面统一，把 picom 的 `corner-radius` 与这个常量设成同一个值。
 - 重跑一次 `omakase-setup`：它会清掉旧的 `~/.local/bin/dwall` 链、按当前桌面写入
   `wallpaper_command`，并更新 systemd unit。
 
