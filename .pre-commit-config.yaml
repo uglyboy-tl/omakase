@@ -1,0 +1,49 @@
+# 静态检查与格式化的唯一入口：uv run pre-commit run --all-files
+#
+# 用 local hook 而不是上游仓库：entry 一律 `uv run --frozen <工具>`，二进制来自 uv.lock，
+# 与 IDE 同一份。pre-commit 本身用本机已装的即可（别处 `uvx pre-commit`）。
+
+repos:
+  # 通用文件卫生：主题的 colors.toml 是运行期解析的，写坏了只会在切主题时炸；
+  # 行尾空白会静默断掉 bash 的 `\` 续行；菜单/插件靠直接执行，缺 shebang 就是 Exec format error。
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-toml
+      - id: check-yaml
+      # VS Code 的 settings.json 带注释（JSONC），严格 JSON 检查认不了
+      - id: check-json
+        exclude: ^\.vscode/
+      - id: check-merge-conflict
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-executables-have-shebangs
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen --quiet ruff check --fix --force-exclude
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen --quiet ruff format --force-exclude
+        language: system
+        types: [python]
+
+      # 参数固定成一套：下标里的 / 与 - 会被 shfmt 当运算符加空格，查表 key 就变了。
+      - id: shfmt
+        name: shfmt
+        entry: uv run --frozen --quiet shfmt -w -i 2 -ci -sr -ln bash
+        language: system
+        types: [shell]
+        exclude: ^lib/core/
+
+      # 这两条是有意关的：SC2016（模板里的字面 $HOME）、SC2012（用 ls 读目录）
+      - id: shellcheck
+        name: shellcheck
+        entry: uv run --frozen --quiet shellcheck -S warning -e SC2012,SC2016
+        language: system
+        types: [shell]

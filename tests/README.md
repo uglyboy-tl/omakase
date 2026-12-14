@@ -1,24 +1,23 @@
 # tests
 
-唯一入口 `./tests/run`（子命令用仓库自己的 `args`）。用例分三层，支撑代码在 `support/`。
+没有自己的命令入口：用例就是 `uv run pytest`，静态检查与格式化就是 `uv run pre-commit`
+（日常命令见 [AGENTS.md](../AGENTS.md)，配置在 `pyproject.toml` / `.pre-commit-config.yaml`）。
+这里只记 pytest 自己不会告诉你的两件事：
 
 ```bash
-./tests/run                    # 改完代码跑这条：格式化改过的文件 → 静态检查 → 全部用例
-./tests/run check              # 只读版（CI / agent 用），--check 同义
-./tests/run pytest -k plugin   # 参数直通 pytest（-x / -n0 / -m env / -m slow）
-./tests/run cov [--bash|--py]  # 覆盖率：bash 行 + python 子进程
-./tests/run perf               # 性能护栏，单核
+uv run pytest -m perf -n0         # 性能护栏，必须单核（xdist 会禁用 pytest-benchmark 的测量）
+uv run pytest --product-cov -n0   # 覆盖率：python 子进程 + bash 行
 ```
 
-选项跟在子命令后面；位置参数（测试路径）可以不带子命令。默认 `-n auto`：用例靠 `box` 沙盒隔离，
-并行安全；复现问题用 `-n0`。
+**用例顺序默认被打乱**（`pytest-randomly`）：失败会打印 seed，用 `--randomly-seed=<n>` 复现；
+需要固定顺序时加 `-p no:randomly`。
 
 ## 分层
 
 | 目录 | 放什么 | 怎么测 |
 |---|---|---|
 | `contract/` | 用户能观察到的行为 | 只通过 `bin/omakase` 子进程 |
-| `unit/` | CLI 触达不到的逻辑 | python 直接 import，bash 内部函数用 `bash -c` 包一层 |
+| `unit/` | CLI 触达不到的逻辑 | python 直接 import，bash 内部函数用 `bash -c` 包一层；解析器另上 hypothesis 属性测试 |
 | `perf/` | 性能护栏（marker `perf`，默认不跑） | 见下 |
 
 判断标准：**用户能观察到什么**。能观察到 → `contract/`；只有函数返回值、排序细节、内部分支 → `unit/`。
@@ -65,14 +64,18 @@ gui 后端的输出会被重定向进日志，断言「用户看到的话」要�
 
 ## 覆盖率
 
-实现分别在 `support/cov.sh`（bash 行）与 `Sandbox`（python 子进程），改之前先读那两处的注释。
-低于 40% 的文件会列出未覆盖行号；剩下的缺口见 `docs/todo.md`。
+`uv run pytest --product-cov -n0` 一条命令出两份：python 走 coverage（含被测的每个子进程），
+bash 走 `BASH_ENV` + xtrace。实现分别在 `tests/conftest.py` 与 `support/bash_cov.py`，采集细节写在那里。
+低于 40% 的文件会列出未覆盖行号；剩余缺口见 `docs/todo.md`。
+
+踩过的坑：coverage 在子进程**退出时**按当时的 cwd 解析 `source`，而被测子进程几乎都不在仓库根，
+所以那几处路径一律写绝对——写相对的会静默丢掉大部分数据（曾经把 41% 报成 77%）。
 
 ## VS Code
 
 配置在 `.vscode/settings.json`，烧杯图标直接可用。要动它时：解释器必须是 `.venv/bin/python`
 （扩展执行测试走 `run_pytest_script.py`，`pytestPath` 只影响发现），改完 Reload Window
-（它会缓存解释器路径）；别用 `pytestArgs` 的 `-m` 覆盖 `pytest.ini`，perf / env / slow 不进测试树。
+（它会缓存解释器路径）；别用 `pytestArgs` 的 `-m` 覆盖 `pyproject.toml` 里的过滤，perf / env / slow 不进测试树。
 
 ## 不在自动化范围
 
@@ -82,7 +85,6 @@ gui 后端的输出会被重定向进日志，断言「用户看到的话」要�
 
 ## 两条别改的行为
 
-1. **`sys-session` 无事可做也退 0**：调用方是 oneshot unit（`RemainAfterExit=yes`），非 0 就是 failed，
-   而「还没选壁纸」是正常状态。
+1. **`sys-session` 无事可做也退 0**（理由见 [architecture.md](../docs/architecture.md)「会话初始化」）。
 2. **`menu` 的未知页由 `args` 的子命令校验报错**（与 `power` / `plugin` 一致）：报错必须在 `ui_boot` 之前，
    否则会被 gui 后端的 `log.redirect` 吞掉。

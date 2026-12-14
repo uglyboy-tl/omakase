@@ -8,10 +8,10 @@ __pycache__/
 # IDE 用的本地 python 环境（VS Code 的 Python 扩展要一个装了 pytest 的解释器）
 .venv/
 
-# pytest-benchmark 的基线（`./tests/run perf --benchmark-save=local` 生成）
+# pytest-benchmark 的基线（`uv run pytest -m perf -n0 --benchmark-save=local` 生成）
 .benchmarks/
 
-# 覆盖率产物（pytest-cov / coverage.py 每次跑都会重新生成）
+# 覆盖率产物（手动 `coverage run` 留下的；--product-cov 写在临时目录并自动删除）
 .coverage
 .coverage.*
 htmlcov/

@@ -5,7 +5,7 @@
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
   "python.testing.cwd": "${workspaceFolder}",
-  // -n auto 让 IDE 与命令行一样并行；不加 -m 覆盖，perf/env/slow 留在 pytest.ini 的过滤里
+  // -n auto 让 IDE 与命令行一样并行；不加 -m 覆盖，perf/env/slow 留在 pyproject.toml 的过滤里
   // （它们要单核或真环境，用终端跑）。
   "python.testing.pytestArgs": ["tests", "-n", "auto"]
 }

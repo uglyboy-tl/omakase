@@ -100,7 +100,7 @@ def test_every_template_renders_with_representative_themes(sh, box: Sandbox):
 
 @pytest.mark.slow
 def test_every_theme_renders_every_template(sh, box: Sandbox):
-    """`./tests/run -m slow`：十套主题 × 全部模板。发版前跑一次就够。"""
+    """十套主题 × 全部模板，发版前跑一次就够（`-m slow`）。"""
     themes = sorted(p.name for p in (THEMES / "colors").iterdir() if p.is_dir())
     assert len(themes) >= 8, themes
     failures = render_matrix(sh, box, themes)

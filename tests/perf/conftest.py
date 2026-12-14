@@ -8,4 +8,6 @@ import pytest
 @pytest.fixture(autouse=True)
 def single_core_only(request: pytest.FixtureRequest) -> None:
     if hasattr(request.config, "workerinput"):
-        pytest.skip("性能护栏要单核跑（xdist 会禁用 pytest-benchmark 的测量）：用 ./tests/run perf")
+        pytest.skip(
+            "性能护栏要单核跑（xdist 会禁用 pytest-benchmark 的测量）：uv run pytest -m perf -n0"
+        )

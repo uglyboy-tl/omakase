@@ -57,15 +57,9 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 
 ## 写插件
 
-见 [plugins/DESIGN.md](../plugins/DESIGN.md)：只调 `omakase` 命令、不 source `lib/`；
-提供命令的唯一方式是 `plugin.conf` 的 `alias`。
+规则和模板见 [plugins/DESIGN.md](../plugins/DESIGN.md) 与 [plugins/README.md](../plugins/README.md)。
 
 ## 自检
 
-```bash
-./tests/run          # 格式化 → 静态检查 → 全部用例（沙盒见 tests/README.md）
-./tests/run check    # 只读版：CI 用
-./tests/run lint     # 只做静态检查
-./tests/run format   # 格式化改过的文件
-omakase doctor       # 真实环境下的接线检查
-```
+改完跑 `uv run pytest`（沙盒、覆盖率、性能护栏见 [tests/README.md](../tests/README.md)），
+想确认真实环境下的接线再跑 `omakase doctor`。

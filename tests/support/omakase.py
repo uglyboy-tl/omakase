@@ -149,8 +149,7 @@ class Sandbox:
             self.stub(name, exit_code=1 if name == "pgrep" else 0)
         # 插件脚本按名字调 `omakase`（真实安装是一条 ~/.local/bin 软链），沙盒里补上
         (self.bin / "omakase").symlink_to(CLI)
-        # 子进程覆盖率（`./tests/run cov --py`）：产品代码里的 `python3` 指到装了 coverage 的解释器，
-        # 否则 sitecustomize 在系统 python 里 import 不到 coverage，覆盖率永远是 0
+        # 覆盖率跑法下，产品代码里的 `python3` 要指到装了 coverage 的解释器，否则覆盖率永远是 0。
         # 用 wrapper 而不是软链：软链会被 python 解析成 /usr/bin/python3，venv 就丢了
         if os.environ.get("COVERAGE_PROCESS_START"):
             shim = self.bin / "python3"
@@ -177,9 +176,9 @@ class Sandbox:
             "TERM": "dumb",
             "LC_ALL": "C.UTF-8",
             "PATH": f"{self.bin}:/usr/local/bin:/usr/bin:/bin",
-            # 只在 `tests/run cov` 时出现：让子 bash 读 BASH_ENV 打开 xtrace 记录执行轨迹
+            # 覆盖率跑法下才有：子 bash 靠它读 BASH_ENV，打开 xtrace 记执行轨迹
             **({"BASH_ENV": os.environ["BASH_ENV"]} if os.environ.get("BASH_ENV") else {}),
-            # 只在 `tests/run cov --py` 时出现：子进程覆盖率（sitecustomize + coverage）
+            # 覆盖率跑法下才有：子进程覆盖率（sitecustomize + coverage）
             **{
                 key: os.environ[key]
                 for key in ("PYTHONPATH", "COVERAGE_PROCESS_START", "COVERAGE_FILE")

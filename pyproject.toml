@@ -1,0 +1,56 @@
+# pyproject.toml - 只用于「开发环境 + 工具配置」：产品是 bash，运行期不依赖 Python。
+# 版本的唯一来源是 [project].version；静态检查与格式化的入口是 .pre-commit-config.yaml。
+
+[project]
+name = "omakase"
+version = "0.3.2"
+description = "Omakase 风格的 X11 桌面层（bash；本文件只服务开发环境）"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest",
+  "pytest-xdist",
+  "pytest-timeout",
+  "pytest-benchmark",
+  "pytest-randomly",
+  "hypothesis",
+  "coverage",
+  "ruff",
+  # shell 侧的两件工具也走 uv：版本锁进 uv.lock，与 IDE / CI 用同一份
+  "shfmt-py",
+  "shellcheck-py",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+# 显式写在这里，不依赖用户全局配置（与 lint 用显式 shellcheck 参数同理）
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+# 只留「一定是问题」的规则；风格交给 ruff format
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ansi_parse", "image_cache", "support"]
+
+[tool.pytest.ini_options]
+# rootdir 是仓库根：测试都在 tests/ 下，默认只跑不需要真实桌面的用例
+testpaths = ["tests"]
+addopts = '-q --strict-markers --strict-config -m "not env and not slow and not perf"'
+# 菜单类是循环，卡住时没有超时就是一整条流水线挂死，而不是一条用例变红
+timeout = 60
+xfail_strict = true
+markers = [
+  "env: 依赖真实桌面环境（X11 / 硬件 / 已装依赖），默认不跑，用 -m env 选",
+  "slow: 慢用例（全量矩阵、真时序等待），默认不跑，用 -m slow 或 -m \"not env\" 选",
+  "perf: 性能回归护栏（结构指标 + 耗时比值），单核跑：uv run pytest -m perf -n0",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true

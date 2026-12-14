@@ -3,7 +3,7 @@
 结构指标能抓「多了一层进程」，但抓不住「一个 bash 行里多了外部 fork」（xtrace 里各占一行）；
 耗时比值补这一段。取 min 而非均值，理由见 tests/README.md「性能护栏」。
 
-跑法：`./tests/run perf`。预算在 `budgets.txt`（改数值只动那个文件），不是目标值而是回归护栏。
+跑法：`uv run pytest -m perf -n0`。预算在 `budgets.txt`（改数值只动那个文件），不是目标值而是回归护栏。
 """
 
 from __future__ import annotations
