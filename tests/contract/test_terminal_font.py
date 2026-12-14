@@ -5,6 +5,8 @@ fc-list / fc-match 都是 stub：真 fontconfig 的输出因机器而异，不�
 
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 
 from support.omakase import Sandbox
@@ -83,3 +85,67 @@ def test_apply_is_atomic(run, box: Sandbox, fonts):
 
 def test_preview_without_family_prints_nothing(run, fonts):
     assert run("ui-terminal-font", "--preview", "").assert_rc(0).out == ""
+
+
+def _fake_preview(script, box: Sandbox) -> None:
+    """真实字体文件 + 能建出输出的 magick：样张缓存路径与「生成一次」的行为要能断言。"""
+    font = box.home / "FakeMono.ttf"
+    font.write_bytes(b"x")
+    script(
+        "fc-match",
+        f"""case "$*" in
+  *%{{file}}*) printf '%s' {str(font)!r} ;;
+  *) printf '%s' {",".join(FAMILIES)!r} ;;
+esac
+""",
+    )
+    # 记录调用次数：断言「只生成一次」用，`box.called()` 只统计 box.stub() 装的桩
+    script(
+        "magick",
+        f'for a; do out="$a"; done\nprintf x > "$out"\nprintf "magick\\n" >> {box.home / "magick.log"}\n',
+    )
+
+
+def test_preview_all_prints_family_and_path(run, box: Sandbox, fonts, script):
+    """批量入口：一行「字体<TAB>路径」，路径必须真的存在（menu 拿它当 rofi 的图标表）。"""
+    _fake_preview(script, box)
+    lines = (
+        run("ui-terminal-font", "--preview", "all", env={"DISPLAY": ":0"}).assert_rc(0).out_lines
+    )
+    pairs = [line.rsplit("\t", 1) for line in lines]
+    assert len(pairs) == len(FAMILIES), lines
+    assert {family for family, _ in pairs} == set(FAMILIES), lines
+    for _, path in pairs:
+        assert pathlib.Path(path).is_file(), path
+
+
+def test_preview_all_builds_each_thumbnail_once(run, box: Sandbox, fonts, script):
+    """已经生成过的样张不再跑 magick：索引命中就只读路径。"""
+    _fake_preview(script, box)
+    env = {"DISPLAY": ":0"}
+    run("ui-terminal-font", "--preview", "all", env=env).assert_rc(0)
+    log = box.home / "magick.log"
+    assert log.read_text().splitlines() == ["magick"] * len(FAMILIES), log.read_text()
+    run("ui-terminal-font", "--preview", "all", env=env).assert_rc(0)
+    assert log.read_text().splitlines() == ["magick"] * len(FAMILIES), log.read_text()
+
+
+def test_preview_all_regenerates_deleted_cache(run, box: Sandbox, fonts, script):
+    """缓存文件被清掉后要重做，不能因为索引里还有记录就交出失效路径。"""
+    _fake_preview(script, box)
+    env = {"DISPLAY": ":0"}
+    lines = run("ui-terminal-font", "--preview", "all", env=env).assert_rc(0).out_lines
+    for line in lines:
+        pathlib.Path(line.rsplit("\t", 1)[1]).unlink()
+    again = run("ui-terminal-font", "--preview", "all", env=env).assert_rc(0).out_lines
+    assert len(again) == len(lines), again
+    for line in again:
+        assert pathlib.Path(line.rsplit("\t", 1)[1]).is_file(), line
+
+
+def test_preview_without_imagemagick_reports_error(run, box: Sandbox, fonts, script):
+    """缺 ImageMagick 由 doctor 负责体检，这里只报错退出：不静默返回空路径。"""
+    env = {**box.bare_env("magick", "convert"), "DISPLAY": ":0"}
+    r = run("ui-terminal-font", "--preview", FAMILIES[0], env=env).assert_rc(1)
+    notify = [call for call in box.called() if call.startswith("notify-send")]
+    assert notify and "ImageMagick" in notify[-1], r

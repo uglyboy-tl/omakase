@@ -328,18 +328,30 @@ _pick_fetch() {
   local cur_f="$tmp/omakase-pick-cur.$$" list_f="$tmp/omakase-pick-list.$$" icons_f="$tmp/omakase-pick-icons.$$"
   local preview=""
   # 图标只有 rofi 会画：fzf 不取预览，也就不用这次子进程
-  local want_icons=0
+  local want_icons=0 batch_pid="" batch_rc=0 cur_pid list_pid
   "${pick_cmd[@]}" --current > "$cur_f" 2> /dev/null &
+  cur_pid=$!
   "${pick_cmd[@]}" --list > "$list_f" 2> /dev/null &
+  list_pid=$!
   if [ "${SELECTOR_UI:-}" = gui ]; then
     want_icons=1
     "${pick_cmd[@]}" --preview all > "$icons_f" 2> /dev/null &
+    batch_pid=$!
   fi
-  wait
+  wait "$cur_pid" || true
+  wait "$list_pid" || true
+  [ -z "$batch_pid" ] || wait "$batch_pid" || batch_rc=$?
   _PICK_CURRENT="$(< "$cur_f")"
   _PICK_ITEMS="$(< "$list_f")"
   rm -f "$cur_f" "$list_f"
   [ "$want_icons" = 1 ] || return 0
+
+  # 批量取数本身失败（例如缺 ImageMagick）：不能当「不支持批量」退回逐行，
+  # 那会为每一行重复一次同样的错（通知刷屏）
+  if [ "$batch_rc" -ne 0 ]; then
+    rm -f "$icons_f"
+    return 0
+  fi
 
   if [ -s "$icons_f" ]; then
     _PICK_ICON_FILE="$icons_f"

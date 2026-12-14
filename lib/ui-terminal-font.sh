@@ -13,6 +13,15 @@ font_require_fontconfig() {
   return 1
 }
 
+# 样张要真渲染：缺 ImageMagick 就报错，不静默降级（缺不缺由 `omakase doctor` 体检）
+font_require_magick() {
+  if command -v magick > /dev/null 2>&1 || command -v convert > /dev/null 2>&1; then
+    return 0
+  fi
+  notify_error "字体样张需要 ImageMagick（magick 或 convert），请用你的包管理器装上"
+  return 1
+}
+
 _font_installed() {
   fc-list -f '%{family[0]}\n' 2> /dev/null | grep -Fxq -- "$1"
 }
@@ -98,30 +107,80 @@ font_apply() {
   ) &
 }
 
-# 样张图：按需用 ImageMagick 渲染并缓存（失败时输出空）
+# 样张缓存：一个索引文件记 `family<TAB>路径`，批量查询直接读它。
+# 不靠目录反查：文件名带 md5，反查要为每个字体算一次哈希（每家一次 fork），比省下的还贵。
+_font_index() { printf '%s/index' "$(path.cache_dir)/font-preview"; }
+
+# 已有缓存的样张路径（没有就什么都不输出）。
+font_preview_path() { # <字体>
+  local idx family="${1:-}" f p
+  idx="$(_font_index)"
+  [ -r "$idx" ] || return 0
+  while IFS=$'\t' read -r f p; do
+    [ "$f" = "$family" ] || continue
+    # 同一字体可能有多行（改过 cache_ver 或路径公式）：跳过失效的，继续找有效的
+    [ -f "$p" ] || continue
+    printf '%s' "$p"
+    return 0
+  done < "$idx"
+}
+
+# 批量查询：给界面一次性拿「字体<TAB>样张路径」。缺的当场补（每个字体一辈子只补一次）。
+font_previews_all() {
+  local idx
+  idx="$(_font_index)"
+  local -A have=()
+  local f p family
+  if [ -r "$idx" ]; then
+    while IFS=$'\t' read -r f p; do
+      [ -n "$f" ] && [ -f "$p" ] && have["$f"]="$p"
+    done < "$idx"
+  fi
+
+  local -a missing=()
+  while IFS= read -r family; do
+    [ -n "$family" ] || continue
+    if [ -n "${have[$family]:-}" ]; then
+      printf '%s\t%s\n' "$family" "${have[$family]}"
+    else
+      missing+=("$family")
+    fi
+  done < <(font_list)
+
+  [ "${#missing[@]}" -gt 0 ] || return 0
+  # 补图要真跑 ImageMagick，并行且只补缺的；单个失败不影响其余行
+  printf '%s\n' "${missing[@]}" |
+    xargs -d '\n' -P "${ROFI_IMAGE_JOBS:-8}" -I{} \
+      "$OMAKASE_HOME/bin/omakase" ui-terminal-font --preview {} > /dev/null 2>&1
+
+  local path
+  for family in "${missing[@]}"; do
+    path="$(font_preview_path "$family")"
+    [ -n "$path" ] && printf '%s\t%s\n' "$family" "$path"
+  done
+  return 0
+}
+
+# 单个样张：命中索引就直接用，否则渲染并记进索引。
 font_preview() {
   local family="${1:-}"
   [ -n "$family" ] || return 0
 
-  local cache_dir safe hash cache_ver cache src
+  local cached
+  cached="$(font_preview_path "$family")"
+  if [ -n "$cached" ]; then
+    printf '%s' "$cached"
+    return 0
+  fi
+
+  local cache_dir safe hash cache_ver cache
   cache_dir="$(path.cache_dir)/font-preview"
   mkdir -p "$cache_dir"
   safe="$(printf '%s' "$family" | tr -c 'A-Za-z0-9._-' '_')"
   # 非 ASCII 名经 tr 会变纯下划线，加短哈希避免不同家族撞名
   hash="$(printf '%s' "$family" | md5sum | cut -c1-8)"
-  cache_ver="v2" # 样张内容变化时递增，使旧缓存失效
+  cache_ver="v2" # 样张内容变化时递增，使旧缓存失效（索引里的旧行会被跳过）
   cache="$cache_dir/$safe-$hash.$cache_ver.png"
-  src="$cache.src"
-
-  if [ -f "$cache" ] && [ -f "$src" ]; then
-    local cache_src_file="" cache_src_mtime=""
-    IFS=$'\t' read -r cache_src_file cache_src_mtime < "$src" || true
-    if [ -n "$cache_src_file" ] && [ -f "$cache_src_file" ] &&
-      [ "$(stat -c %Y -- "$cache_src_file" 2> /dev/null || echo x)" = "$cache_src_mtime" ]; then
-      printf '%s' "$cache"
-      return 0
-    fi
-  fi
 
   # 请求的家族必须在命中字体的家族别名列表里，否则 fc-match 会对不存在的字体会退到 Noto 之类
   local font_file font_families
@@ -132,7 +191,10 @@ font_preview() {
 
   local magick_bin
   magick_bin="$(command -v magick || command -v convert || true)"
-  [ -n "$magick_bin" ] || return 0
+  [ -n "$magick_bin" ] || {
+    notify_error "字体样张需要 ImageMagick（magick 或 convert）"
+    return 1
+  }
 
   # 字体本身缺的字形会留白
   local icons sample tmp
@@ -149,7 +211,7 @@ hijklmnopqrstuvwxyz
   if "$magick_bin" -size 900x560 -gravity center -font "$font_file" -pointsize 46 \
     xc:white -fill black -annotate +0+0 "$sample" "$tmp" 2> /dev/null; then
     mv -f "$tmp" "$cache"
-    printf '%s\t%s\n' "$font_file" "$(stat -c %Y -- "$font_file")" > "$src"
+    printf '%s\t%s\n' "$family" "$cache" >> "$(_font_index)"
     printf '%s' "$cache"
   else
     rm -f "$tmp"
@@ -161,7 +223,7 @@ terminal_font_cli() {
   args.init "换等宽字体：--list 列字体、--current 看当前、给字体名直接换"
   args.add_options "list" "l" "列出本机可用的等宽字体，一行一个"
   args.add_options "current" "c" "打印当前字体"
-  args.add_options "preview" "p" "打印某个字体样张的图片路径" "VALUE"
+  args.add_options "preview" "p" "打印某个字体样张的图片路径；all 为保留值（批量输出「字体<TAB>路径」）" "VALUE"
   args.add_options "ARG" "字体名" "要切换到的字体"
   args.process "$@"
   # shellcheck disable=SC2155
@@ -176,7 +238,14 @@ terminal_font_cli() {
     return 0
   fi
   if args.has "-p" "--preview"; then
-    font_preview "$(args.get "-p" "--preview")"
+    font_require_magick || return 1
+    local preview
+    preview="$(args.get "-p" "--preview")"
+    if [ "$preview" = all ]; then
+      font_previews_all
+    else
+      font_preview "$preview"
+    fi
     return 0
   fi
   if [ "${#pos[@]}" -gt 0 ]; then
