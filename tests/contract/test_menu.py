@@ -232,3 +232,24 @@ def test_no_selector_available_reports_clearly(run, box: Sandbox):
     env = box.bare_env("rofi", "fzf")
     r = run("menu", "--tui", env=env)
     assert "没有可用的界面" in r.err, r
+
+
+def test_keys_page_runs_selected_command(run, box: Sandbox):
+    """选中一行后要执行**原始行**的第 3 列：对齐后的显示行不带 TAB，映射错就会执行错命令。"""
+    sxhkd = box.home / "sxhkd"
+    (sxhkd / "conf.d").mkdir(parents=True)
+    # 用框架自己的键位（KEYS_LABEL 里有标签），命令借 notify 的 stub 留痕
+    (sxhkd / "sxhkdrc").write_text("super + k\n\tomakase notify -e 选中第一行\n")
+    fake_rofi(box, pick=0)
+    run(
+        "menu",
+        "keys",
+        env={"DISPLAY": ":0", "SELECTOR_UI": "gui", "SXHKD_CONF_DIR": str(sxhkd)},
+    ).assert_rc(0)
+
+    # 命令是 setsid 后台执行的，等 stub 记到调用
+    for _ in range(40):
+        if any("选中第一行" in call for call in box.called()):
+            break
+        time.sleep(0.05)
+    assert any("选中第一行" in call for call in box.called()), box.called()
