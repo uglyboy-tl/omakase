@@ -15,7 +15,10 @@ from pathlib import Path
 IFACE = "org.freedesktop.ScreenSaver"
 # 历史路径与规范路径都注册：Chromium 用前者，老程序仍用后者
 PATHS = ("/org/freedesktop/ScreenSaver", "/ScreenSaver")
-LOG = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omakase/logs/screensaver.log"
+LOG = (
+    Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    / "omakase/logs/screensaver.log"
+)
 HERE = Path(__file__).resolve().parent
 TICK = 2.0
 CONFIG_KEYS = (
@@ -31,7 +34,15 @@ LOCKER_PRESETS = {
     "xsecurelock": "xsecurelock",
     "betterlockscreen": "betterlockscreen -l",
 }
-FEH = ("feh", "--fullscreen", "--auto-zoom", "--randomize", "--recursive", "--hide-pointer", "--slideshow-delay")
+FEH = (
+    "feh",
+    "--fullscreen",
+    "--auto-zoom",
+    "--randomize",
+    "--recursive",
+    "--hide-pointer",
+    "--slideshow-delay",
+)
 OMAKASE = HERE.parent.parent / "bin" / "omakase"
 LOG_MAX = 256 * 1024
 LOG_KEEP = 128 * 1024
@@ -115,8 +126,8 @@ class Saver:
         self.slide = str(to_int(cfg.get("screensaver_slide_seconds"), 10))
         self.lock_idle = to_int(cfg.get("lock_idle_seconds"), 0)
         self.locker = resolve_locker(cfg.get("locker_command") or "")
-        self.images = (
-            cfg.get("screensaver_dir") or str(HERE.parent.parent / "vendor/dynamic-wallpaper/images")
+        self.images = cfg.get("screensaver_dir") or str(
+            HERE.parent.parent / "vendor/dynamic-wallpaper/images"
         )
         self.mutex = threading.Lock()
         self.feh = None  # 屏保自己起的 feh
@@ -376,6 +387,8 @@ def main():
 
 if __name__ == "__main__":
     if {"-h", "--help"} & set(sys.argv[1:]):
-        print("omakase sys-screensaver - 屏保服务：实现 org.freedesktop.ScreenSaver（unit 用，前台运行）")
+        print(
+            "omakase sys-screensaver - 屏保服务：实现 org.freedesktop.ScreenSaver（unit 用，前台运行）"
+        )
         sys.exit(0)
     sys.exit(main())
