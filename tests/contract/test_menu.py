@@ -1,0 +1,208 @@
+"""菜单页面：每个页都能把条目列出来、选中项真的会执行、Esc 能干净退出。
+
+rofi/fzf 的按键本身不在这里测（那需要 pty）：用「假 rofi」把候选行记下来，
+再按用例要求「按 Esc」或「选第 N 行」，覆盖 index → 行号 这类最易错的部分。
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from support.fakes import fake_rofi
+from support.omakase import CLI, Sandbox
+
+PAGES = ["theme", "wallpaper", "system", "about", "keys", "terminal-font", "plugins", "toggles"]
+
+
+@pytest.fixture
+def cancel(box: Sandbox):
+    """假 rofi：把候选行记下来，然后当作用户按了 Esc。"""
+    return fake_rofi(box)
+
+
+@pytest.fixture
+def pick(box: Sandbox):
+    """假 rofi：首次调用选中第 row 行（默认第一行）或包含 match 的行，之后按 Esc。"""
+
+    def _pick(row: int = 0, *, match: str | None = None):
+        return fake_rofi(box, pick=match if match is not None else row)
+
+    return _pick
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_page_lists_items_and_cancels_cleanly(run, box: Sandbox, page: str):
+    run("menu", page, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+
+
+def test_page_gets_gui_option(run, box: Sandbox):
+    """`menu keys --gui` 要把 --gui 透传给页脚本：选界面的判断在页的 ui_boot 里。"""
+    run("menu", "keys", "--gui", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert [c for c in box.called() if c.startswith("rofi")], box.called()
+
+
+def test_theme_page_lists_repo_themes(run, box: Sandbox, cancel):
+    run("menu", "theme", env={"DISPLAY": ":0"}).assert_rc(0)
+    items = cancel.read_text()
+    assert "nord" in items and "gruvbox" in items, items
+
+
+def test_wallpaper_page_lists_styles(run, box: Sandbox, cancel):
+    styles = box.home / "walls"
+    for name in ("aurora", "evening"):
+        (styles / name).mkdir(parents=True)
+        (styles / name / "12.jpg").write_text("x")
+    env = {"DISPLAY": ":0", "WALLPAPER_DIR": str(styles)}
+    run("menu", "wallpaper", env=env).assert_rc(0)
+    items = cancel.read_text()
+    assert "aurora" in items and "evening" in items, items
+
+
+def test_plugins_page_empty_does_not_hang(run, box: Sandbox, cancel):
+    """插件页一个 menu_label 都没有时只提示，不弹空窗。"""
+    empty = box.home / "no-plugins"
+    empty.mkdir()
+    env = {
+        "DISPLAY": ":0",
+        "PLUGINS_REPO_DIR": str(empty),
+        "PLUGINS_USER_DIR": str(empty),
+    }
+    r = run("menu", "plugins", env=env).assert_rc(2)
+    # gui 后端会把 stderr 收进菜单日志，所以两处都看
+    assert "没有任何可选项" in r.err + box.logs_text(), r
+
+
+def test_toggles_page_lists_plugin_toggles(run, box: Sandbox, cancel):
+    run("menu", "toggles", env={"DISPLAY": ":0"}).assert_rc(0)
+    items = cancel.read_text()
+    # 仓库里的 dunst-pause / polybar-float 都有 toggle
+    assert "免打扰" in items, items
+
+
+def test_keys_page_shows_framework_labels(run, box: Sandbox, cancel):
+    sxhkd = box.home / "sxhkd"
+    sxhkd.mkdir()
+    (sxhkd / "sxhkdrc").write_text("super + semicolon\n\tomakase menu --gui\n")
+    env = {"DISPLAY": ":0", "SXHKD_CONF_DIR": str(sxhkd)}
+    run("menu", "keys", env=env).assert_rc(0)
+    assert "设置菜单" in cancel.read_text()
+
+
+def test_about_page_prints_without_rofi(run, box: Sandbox, cancel):
+    """关于页自带输出：内容交给选择器展示，Esc 后干净退 0。"""
+    run("menu", "about", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    assert cancel.exists(), "关于页没把内容交给选择器"
+
+
+def test_unknown_page_reports_before_any_ui(run, box: Sandbox):
+    """未知页在开界面之前报错：不启动 rofi、不留界面产物。"""
+    r = run("menu", "nope", env={"DISPLAY": ":0"}).assert_rc(1)
+    assert "不接受位置参数" in r.err, r
+    assert not [call for call in box.called() if call.startswith("rofi")], box.called()
+
+
+# 更深的交互（多轮重选后的 -selected-row 记忆、tui 的 fzf 循环）没有在这里做：
+# 需要 pty 才能稳定复现，见 docs/todo.md 的「menu 交互用 pexpect」。
+
+
+@pytest.mark.parametrize(
+    "page,cmd",
+    # 字体页的应用契约在 test_terminal_font.py：它要 fc-list / fc-match 配合，这里不重复搭台
+    [("theme", ("ui-theme",)), ("wallpaper", ("ui-wallpaper",))],
+)
+def test_value_page_applies_picked_item(run, pick, page: str, cmd: tuple[str, ...]):
+    """选中一项就执行 `<cmd> <选中项>`：回查的 current 必须变成选中的那个。"""
+    items = pick(0)
+    run("menu", page, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    # 候选行带 rofi 的 icon 元数据（`\0icon\x1f<路径>`），选中值只有前半截
+    chosen = items.read_text().splitlines()[0].split("\x00")[0]
+    current = run(*cmd, "--current").assert_rc(0).out.strip()
+    assert current == chosen, (chosen, current)
+
+
+def test_plugins_page_runs_picked_plugin(run, box: Sandbox, pick):
+    """插件页按行号回查 id，选中就必须真的跑那个插件的 impl。"""
+    plugin = box.plugin("demo", extra="menu_label=演示")
+    marker = box.home / "ran"
+    (plugin / "impl").write_text(f"#!/usr/bin/env bash\ntouch {marker}\n")
+    (plugin / "impl").chmod(0o755)
+    pick(0)
+    env = {
+        "DISPLAY": ":0",
+        "PLUGINS_REPO_DIR": str(box.root / "plugins-repo"),
+        "PLUGINS_USER_DIR": str(box.root / "plugins-user"),
+    }
+    run("menu", "plugins", env=env).assert_rc(0)
+    assert marker.is_file(), box.called()
+
+
+def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
+    """选中第 2 行只翻转第 2 行：行号 → id 错位就会翻转别的开关。"""
+    marker = box.home / "flipped"
+    for pid in ("aaa", "zzz"):
+        plugin = box.plugin(pid, extra=f"menu_label={pid.upper()}")
+        (plugin / "toggle").write_text(
+            f"#!/usr/bin/env bash\n[ \"${{1:-}}\" = requires ] && exit 0\nprintf '{pid}' >> {marker}\n"
+        )
+        (plugin / "toggle").chmod(0o755)
+    pick(1)
+    env = {
+        "DISPLAY": ":0",
+        "PLUGINS_REPO_DIR": str(box.root / "plugins-repo"),
+        "PLUGINS_USER_DIR": str(box.root / "plugins-user"),
+    }
+    run("menu", "toggles", env=env).assert_rc(0)
+    assert marker.read_text() == "zzz", (marker.read_text(), box.called())
+
+
+def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
+    """系统页第一项是快捷键：选中后会再跑一次选择器，候选行换成键位。"""
+    pick(0)
+    run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
+    second = (box.home / "rofi.items.2").read_text()
+    assert "蓝牙" in second, second
+
+
+def test_keys_page_executes_picked_command(run, box: Sandbox, script, pick):
+    """快捷键页选中即执行：命令是后台起的，所以要等文件出现而不是马上断言。"""
+    marker = box.home / "ran"
+    # 键位页只列有标签的键位，标签来自 KEYS_LABEL / 插件；用默认的蓝牙键位，
+    # 再拦一层 omakase 把「执行了哪条命令」变成可断言的痕迹
+    box.bin.joinpath("omakase").unlink()
+    script(
+        "omakase",
+        f"""printf 'omakase %s\\n' "$*" >> {box.calls}
+case "$*" in
+  "plugin run bluetooth") touch {marker} ;;
+esac
+exec {CLI} "$@"
+""",
+    )
+    pick(match="蓝牙")
+    r = run("menu", "keys", env={"DISPLAY": ":0"})
+    for _ in range(40):
+        if marker.is_file():
+            break
+        time.sleep(0.05)
+    assert marker.is_file(), box.called()
+    # 直接进页时 MENU_EXIT_ALL 不该泄到命令行
+    assert r.rc == 0, r
+
+
+@pytest.mark.parametrize("flag,backend", [("--gui", "rofi"), ("--tui", "fzf")])
+def test_about_page_passes_prompt_to_backend(run, box: Sandbox, pick, flag: str, backend: str):
+    """关于页的预览参数（show_content 的 --prompt 解析）要真的传到后端。"""
+    pick()
+    run("menu", "about", flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    calls = [call for call in box.called() if call.startswith(backend)]
+    assert calls, box.called()
+    assert "关于" in calls[0], calls
+
+
+def test_no_selector_available_reports_clearly(run, box: Sandbox):
+    """既没有图形会话也没有 fzf：给一句话说明，不要静默退出。"""
+    env = box.bare_env("rofi", "fzf")
+    r = run("menu", "--tui", env=env)
+    assert "没有可用的界面" in r.err, r

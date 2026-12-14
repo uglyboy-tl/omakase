@@ -1,0 +1,92 @@
+"""蓝牙插件的 polybar 状态行：三种形态 + 缺 bluetoothctl 时的拒绝执行。
+
+`--status` 每 10 秒被 polybar 调一次，是最热的一条路径；菜单交互不在这里测。
+"""
+
+from __future__ import annotations
+
+from support.omakase import Sandbox
+
+OFF = "\uf294"
+ON_IDLE = "\uf293"
+
+
+def bluetoothctl_stub(
+    script,
+    box: Sandbox,
+    *,
+    powered: bool,
+    devices: list[tuple[str, str, bool]],
+    discovering: bool = False,
+) -> None:
+    """devices: (mac, alias, connected)。每个设备的 info 各写一个文件，避免在 stub 里解析。"""
+    show = box.home / "bt-show"
+    show.write_text(
+        "Controller XX\n"
+        f"\tPowered: {'yes' if powered else 'no'}\n"
+        f"\tDiscovering: {'yes' if discovering else 'no'}\n"
+        "\tPairable: no\n\tDiscoverable: no\n"
+    )
+    listing = box.home / "bt-devices"
+    listing.write_text("".join(f"Device {mac} {alias}\n" for mac, alias, _ in devices))
+    for mac, alias, connected in devices:
+        (box.home / f"bt-{mac.replace(':', '')}").write_text(
+            f"Device {mac}\n\tName: {alias}\n\tAlias: {alias}\n"
+            f"\tPaired: yes\n\tConnected: {'yes' if connected else 'no'}\n"
+        )
+    script(
+        "bluetoothctl",
+        f"""case "$1" in
+  show) cat {show} ;;
+  devices) cat {listing} ;;
+  info)
+    f={box.home}/bt-$(printf '%s' "$2" | tr -d ':')
+    [ -f "$f" ] && cat "$f" || exit 1
+    ;;
+esac
+printf 'bluetoothctl %s\\n' "$*" >> {box.calls}
+""",
+    )
+
+
+def test_status_when_powered_off(script, run, box: Sandbox):
+    bluetoothctl_stub(script, box, powered=False, devices=[])
+    r = run("plugin", "run", "bluetooth", "--status").assert_rc(0)
+    assert r.out.strip() == OFF, r
+
+
+def test_status_when_on_but_nothing_connected(script, run, box: Sandbox):
+    bluetoothctl_stub(script, box, powered=True, devices=[("AA:BB:CC:DD:EE:01", "耳机", False)])
+    r = run("plugin", "run", "bluetooth", "--status").assert_rc(0)
+    assert r.out.strip() == ON_IDLE, r
+
+
+def test_status_lists_connected_devices(script, run, box: Sandbox):
+    bluetoothctl_stub(
+        script,
+        box,
+        powered=True,
+        devices=[
+            ("AA:BB:CC:DD:EE:01", "耳机", True),
+            ("AA:BB:CC:DD:EE:02", "键盘", False),
+            ("AA:BB:CC:DD:EE:03", "鼠标", True),
+        ],
+    )
+    r = run("plugin", "run", "bluetooth", "--status").assert_rc(0)
+    assert r.out.strip() == f"{ON_IDLE} 耳机,鼠标", r
+
+
+def test_status_does_not_read_config(script, run, box: Sandbox):
+    """--status 是 10 秒一次的轮询路径，不许在这条路上读配置/起子进程做重活。
+
+    这里用「配置里有非法值时 status 仍然正常」间接锁定：它压根没读那几个键。
+    """
+    box.write_conf("bluetooth_scan_seconds=not-a-number\n")
+    bluetoothctl_stub(script, box, powered=True, devices=[])
+    run("plugin", "run", "bluetooth", "--status").assert_rc(0)
+
+
+def test_missing_bluetoothctl_refuses_to_run(run, box: Sandbox):
+    """requires=bluetoothctl：没装就明确拒绝，而不是跑一半报错。"""
+    r = run("plugin", "run", "bluetooth", "--status", env=box.bare_env("bluetoothctl")).assert_rc(1)
+    assert "缺依赖" in r.out + r.err, r

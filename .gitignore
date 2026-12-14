@@ -4,3 +4,14 @@ __pycache__/
 # 预览缓存与沙盒试跑产物（正式产物落 XDG，不该出现在仓库里）
 .omakase-sandbox/
 .ruff_cache/
+.pytest_cache/
+# IDE 用的本地 python 环境（VS Code 的 Python 扩展要一个装了 pytest 的解释器）
+.venv/
+
+# pytest-benchmark 的基线（`./tests/run perf --benchmark-save=local` 生成）
+.benchmarks/
+
+# 覆盖率产物（pytest-cov / coverage.py 每次跑都会重新生成）
+.coverage
+.coverage.*
+htmlcov/

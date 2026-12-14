@@ -1,0 +1,44 @@
+"""doctor 的依赖清单：三列格式、--missing 是子集、退出码只看 core。
+
+全部用模块级共享沙盒：`doctor deps` 只读探测，一条 0.4 秒，五条用例重复跑就是两秒。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def deps(run_shared) -> list[str]:
+    """`doctor deps` 的完整清单（一次调用，多条用例共用）。"""
+    return run_shared("doctor", "deps").assert_rc(0).out_lines
+
+
+@pytest.fixture(scope="module")
+def missing(run_shared) -> list[str]:
+    return run_shared("doctor", "deps", "--missing").out_lines
+
+
+def test_each_dependency_has_three_columns(deps: list[str]):
+    bad = [line for line in deps if line.count("\t") != 2]
+    assert not bad, bad
+
+
+def test_core_dependency_with_bash_present(deps: list[str]):
+    assert "bash\tcore\tpresent" in "\n".join(deps)
+
+
+def test_missing_is_subset_of_full_list(deps: list[str], missing: list[str]):
+    assert set(missing) <= set(deps), sorted(set(missing) - set(deps))
+    assert not [line for line in missing if "\tpresent" in line], missing
+
+
+def test_exit_code_depends_on_core_only(run_shared, missing: list[str]):
+    core_missing = [line for line in missing if line.split("\t")[1:2] == ["core"]]
+    expected = 1 if core_missing else 0
+    assert run_shared("doctor", "deps", "--missing").rc == expected, core_missing
+
+
+@pytest.mark.parametrize("argv", [("doctor", "deps", "watch"), ("doctor", "deps", "--bogus")])
+def test_extra_positional_is_usage_error(run_shared, argv: tuple[str, ...]):
+    run_shared(*argv).assert_rc(1)

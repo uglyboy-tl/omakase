@@ -1,0 +1,156 @@
+"""电源动作与屏保服务：dry-run 不动手、动作到命令的映射、D-Bus 后端选择。
+
+后端全部是 stub：这套用例永远不该真的关机或注销。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from support.omakase import Sandbox
+
+ACTIONS = ["shutdown", "reboot", "bios", "suspend", "hibernate", "logout", "lock"]
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_dry_run_only_prints(run, box: Sandbox, action: str):
+    r = run("power", action, env={"OMAKASE_DRY_RUN": "1"}).assert_rc(0)
+    assert r.err.strip() == f"[dry-run] power {action}", r
+    assert box.called() == [], f"dry-run 不该调用任何命令：{box.called()}"
+
+
+@pytest.mark.parametrize(
+    "action,expected",
+    [
+        ("shutdown", "systemctl poweroff"),
+        ("reboot", "systemctl reboot"),
+        ("suspend", "systemctl suspend"),
+        ("hibernate", "systemctl hibernate"),
+        ("bios", "systemctl reboot --firmware-setup"),
+    ],
+)
+def test_action_mapping(run, box: Sandbox, action: str, expected: str):
+    run("power", action, env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
+    assert expected in " | ".join(box.called()), box.called()
+
+
+def test_logout_prefers_logind_session(run, box: Sandbox):
+    env = {"OMAKASE_DRY_RUN": "0", "XDG_SESSION_ID": "7"}
+    run("power", "logout", env=env).assert_rc(0)
+    assert "loginctl terminate-session 7" in " | ".join(box.called()), box.called()
+
+
+@pytest.mark.parametrize(
+    "argv,rc",
+    [
+        (("power", "nope"), 1),
+        (("power", "shutdown", "extra"), 1),
+        (("power", "--help"), 0),
+        (("power", "screensaver", "--bogus"), 1),
+    ],
+)
+def test_power_cli_arguments(run, argv: tuple[str, ...], rc: int):
+    run(*argv).assert_rc(rc)
+
+
+def test_dry_run_flag_on_subcommand(run):
+    r = run("power", "shutdown", "--dry-run", env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
+    assert r.err.strip() == "[dry-run] power shutdown", r
+
+
+# --- 屏保：D-Bus 后端 ---------------------------------------------------------
+
+TARGETS = [
+    "org.freedesktop.ScreenSaver",
+    "org.cinnamon.ScreenSaver",
+    "org.gnome.ScreenSaver",
+    "org.mate.ScreenSaver",
+    "org.xfce.ScreenSaver",
+]
+
+START_METHOD = {
+    "org.freedesktop.ScreenSaver": "Activate",
+    "org.gnome.ScreenSaver": "Activate",
+}
+STOP_METHOD = {
+    "org.freedesktop.ScreenSaver": "SimulateUserActivity",
+    "org.gnome.ScreenSaver": "Deactivate",
+}
+
+
+def fake_dbus(script, box: Sandbox, *, active_name: str = "", idle: int = 12) -> None:
+    """NameHasOwner 只对 active_name 回 true，其余调用记进 dbus.log。"""
+    owned = (
+        f"*string:{active_name}*) echo '   boolean true'"
+        if active_name
+        else "nomatch) echo '   boolean true'"
+    )
+    body = f"""
+case "$*" in
+  *NameHasOwner*)
+    case "$*" in
+      {owned} ;;
+      *) echo '   boolean false' ;;
+    esac ;;
+  *GetActiveTime*) echo '   uint32 {idle}' ;;
+  *) printf '%s\\n' "$*" >> {box.home}/dbus.log ;;
+esac
+"""
+    script("dbus-send", body)
+
+
+def test_no_screensaver_service(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box)
+    run("power", "screensaver", "--needed").assert_rc(0)
+    run("power", "screensaver", "--status").assert_rc(1)
+
+
+def test_status_reports_service_and_idle(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    r = run("power", "screensaver", "--status").assert_rc(0)
+    assert "org.freedesktop.ScreenSaver，屏保已激活 12 秒" in r.out, r
+
+
+@pytest.mark.parametrize("target", TARGETS)
+@pytest.mark.parametrize("flag", ["--start", "--lock", "--stop"])
+def test_dbus_method_per_target(script, run, box: Sandbox, target: str, flag: str):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name=target)
+    expected = {
+        "--start": START_METHOD.get(target, "SetActive boolean:true"),
+        "--lock": "Lock",
+        "--stop": STOP_METHOD.get(target, "SetActive boolean:false"),
+    }[flag]
+    run("power", "screensaver", flag).assert_rc(0)
+    log = box.home / "dbus.log"
+    assert f".{expected}" in log.read_text(), log.read_text()
+
+
+def test_needed_sees_running_service(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    run("power", "screensaver", "--needed").assert_rc(1)
+
+
+def test_xscreensaver_takes_precedence(script, run, box: Sandbox):
+    script("pgrep", "exit 0\n")
+    script("xscreensaver-command", f'printf "%s\\n" "$*" >> {box.home}/xsc.log\n')
+    run("power", "screensaver", "--needed").assert_rc(1)
+    for flag, expected in (
+        ("--start", "-activate"),
+        ("--lock", "-lock"),
+        ("--stop", "-deactivate"),
+    ):
+        log = box.home / "xsc.log"
+        log.unlink(missing_ok=True)
+        run("power", "screensaver", flag).assert_rc(0)
+        assert log.read_text().strip() == expected, log.read_text()
+
+
+def test_lock_falls_back_to_screensaver_service(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    run("power", "lock", env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
+    assert "org.freedesktop.ScreenSaver.Lock" in (box.home / "dbus.log").read_text()

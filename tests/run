@@ -1,28 +1,111 @@
 #!/usr/bin/env bash
-# 用例都是纯 assert，不引框架。每个用例自己把 XDG 目录指到临时目录，不碰真实配置。
+# run - 测试的唯一入口。子命令见下；不给子命令 = fix（格式化改过的文件 → 静态检查 → 全部用例）。
+#
+# 默认按「人改完代码」的顺序走：能自动修的先修（格式化），再检查。
+# CI / 别的 agent 要只读，用 `./tests/run check`（或 `--check`），它会因为格式不合规而失败，
+# 绝不会改工作区。
 
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OMAKASE_HOME="$(cd "$here/.." && pwd)"
-export OMAKASE_HOME
+root="$(cd "$here/.." && pwd)"
 
-failed=0
-total=0
-for test_file in "$here"/*-test.sh; do
-  [ -f "$test_file" ] || continue
-  total=$((total + 1))
-  printf '\n== %s ==\n' "$(basename "$test_file")"
-  if ! bash "$test_file"; then
-    printf '!! %s 失败\n' "$(basename "$test_file")" >&2
-    failed=$((failed + 1))
+source "$root/lib/core/import.sh"
+import core/args
+source "$here/support/lint.sh"
+source "$here/support/format.sh"
+source "$here/support/cov.sh"
+
+# 透传给 pytest 的那一层：默认并行，用例之间靠 box 沙盒隔离
+t_pytest() {
+  local -a extra=()
+  [ "$#" -gt 0 ] || extra=(-n auto) # 超时由 tests/pytest.ini 统一给
+  # 只认 .venv：与 VS Code 用同一套版本，避免两边版本漂移导致「IDE 绿、命令行红」
+  if [ ! -x "$root/.venv/bin/pytest" ]; then
+    printf '缺少测试环境 .venv，先跑：\n' >&2
+    printf '  uv venv --python /usr/bin/python3 .venv\n' >&2
+    printf '  uv pip install -r tests/requirements-dev.txt\n' >&2
+    return 1
   fi
-done
+  exec "$root/.venv/bin/pytest" ${extra[@]+"${extra[@]}"} "$@" "$here"
+}
 
-printf '\n%s\n' "-----"
-if [ "$failed" -eq 0 ]; then
-  printf '全部通过（%s 个用例文件）\n' "$total"
-  exit 0
+t_check() {
+  lint_run || return 1
+  t_pytest "$@"
+}
+
+t_lint() { lint_run; }
+
+t_format() {
+  local mode=write a
+  local -a files=()
+  for a in "$@"; do
+    case "$a" in
+      --check | -c) mode=check ;;
+      -*)
+        printf '未知选项: %s\n' "$a" >&2; return 1
+        ;;
+      *) files+=("$a") ;;
+    esac
+  done
+  fmt_run "$mode" ${files[@]+"${files[@]}"}
+}
+
+t_cov() { cov_run "$@"; }
+
+# 性能护栏：必须单核（耗时指标不能被并行干扰），也不混进默认用例
+t_perf() {
+  if [ ! -x "$root/.venv/bin/pytest" ]; then
+    printf '缺少测试环境 .venv，先跑：\n' >&2
+    printf '  uv venv --python /usr/bin/python3 .venv\n' >&2
+    printf '  uv pip install -r tests/requirements-dev.txt\n' >&2
+    return 1
+  fi
+  exec "$root/.venv/bin/pytest" -m perf -n0 --durations=10 "$@" "$here/perf"
+}
+
+# 本地「一把过」：先把改过的文件格式化，再跑 check。默认命令不做这件事，见文件头的说明。
+t_fix() {
+  fmt_run write || return 1
+  t_check "$@"
+}
+
+_register() {
+  args.name "tests/run"
+  args.init "omakase 的测试入口：默认格式化改过的文件 → 静态检查 → 全部用例"
+  args.add_options "EXAMPLE" "check" "只读：静态检查 + 用例（CI 用）"
+  args.add_options "EXAMPLE" "lint" "只做静态检查"
+  args.add_options "EXAMPLE" "pytest -k volume" "只跑用例，参数透传给 pytest"
+  args.add_options "EXAMPLE" "format" "格式化这次改过的文件"
+  args.add_options "EXAMPLE" "perf" "性能护栏：进程数 / 执行命令数 / 耗时烟测"
+  args.add_options "EXAMPLE" "cov --py" "只看 python 子进程覆盖率"
+  args.add_options "ARG" "路径或参数" "不给子命令时当作 pytest 的位置参数"
+
+  args.add_subcommand pytest "跑用例：参数原样透传给 pytest（默认 -n auto）" t_pytest
+  args.add_subcommand lint "静态检查：bash 语法 / shellcheck / shfmt / py 编译 / ruff" t_lint
+  args.add_subcommand format "格式化改过的文件（--check 只检查）" t_format
+  args.add_subcommand cov "覆盖率：bash 行覆盖 + python 子进程覆盖（--bash/--py 只跑一半，约 25 秒）" t_cov
+  args.add_subcommand perf "性能护栏（结构指标 + 比值，机器无关）；A/B 见 tests/README.md" t_perf
+  args.add_subcommand check "只读：静态检查 + 全部用例（CI 用这个）" t_check
+  args.add_subcommand fix "格式化改过的文件，然后跑 check（默认）" t_fix
+}
+
+main() {
+  _register
+  # 没有子命令就是 check；`-h` / `--help` 由 args 自己处理，这里不要截。
+  # 注意：选项必须跟在子命令后面（`./tests/run pytest -k volume`），
+  # 否则会被当成入口自己的选项。
+  # `--check` 是 check 的简写：CI 里写 `./tests/run --check` 更直白
+  case "${1:-}" in --check) set -- check ;; esac
+  args.process "$@"
+  # 没给子命令：位置参数当作 pytest 的路径。
+  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
+  declare -n pos=$(args.args)
+  t_fix ${pos[@]+"${pos[@]}"}
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
 fi
-printf '%s 个用例文件失败（共 %s）\n' "$failed" "$total" >&2
-exit 1

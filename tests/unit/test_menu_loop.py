@@ -1,0 +1,113 @@
+"""菜单底座：选择器调用形状、循环退出语义。
+
+`menu_loop` / `select_ui` 从 CLI 触达要真 rofi 或 pty，所以直接调函数；
+每个用例只跑一圈就取消，不会挂住。
+
+「连选两项 → 用 -selected-row 回到上次位置」这条没做：多轮弹窗要 pty 才稳定
+（见 docs/todo.md）。单轮的选中/取消/退出码语义都已覆盖。
+"""
+
+from __future__ import annotations
+
+from support.fakes import fake_rofi
+
+PRELUDE = 'source "$OMAKASE_HOME/menu/ui.sh"\n'
+
+
+def rofi_echo(box, *answers: str) -> None:
+    """假 rofi：按顺序返回预设行；空行 = 取消（退 1）。"""
+    fake_rofi(box, answers=list(answers), empty_cancels=True)
+
+
+def test_select_ui_returns_chosen_line(sh, script, box):
+    rofi_echo(box, "第二个")
+    out = sh(
+        f'{PRELUDE}SELECTOR_UI=gui\nprintf "%s" "$(select_ui -p 提示 -d "第一个\\n第二个")"',
+        env={"DISPLAY": ":0"},
+    ).assert_rc(0)
+    assert out.out == "第二个", out
+
+
+def test_select_ui_passes_prompt_and_data_to_rofi(sh, script, box):
+    rofi_echo(box, "")
+    sh(
+        f'{PRELUDE}SELECTOR_UI=gui\nselect_ui -p 选一项 -d "甲\\n乙"',
+        env={"DISPLAY": ":0"},
+    ).assert_rc(1)
+    call = next(c for c in box.called() if c.startswith("rofi"))
+    assert "-p" in call and "选一项" in call, call
+
+
+def test_select_ui_treats_cancel_as_failure(sh, script, box):
+    rofi_echo(box)
+    sh(f"{PRELUDE}SELECTOR_UI=gui\nselect_ui -p 提示 -d 甲", env={"DISPLAY": ":0"}).assert_rc(1)
+
+
+def test_select_ui_tui_uses_fzf(sh, script, box):
+    queue = box.home / "fzf-q"
+    queue.write_text("甲\n")
+    seen = box.home / "fzf-n"
+    script(
+        "fzf",
+        f"""n=$(cat {seen} 2> /dev/null || echo 0)
+printf '%s\\n' "$n" > {seen}
+printf 'fzf %s\\n' "$*" >> {box.calls}
+[ "$n" = 0 ] || exit 1
+cat {queue}
+""",
+    )
+    out = sh(
+        f'{PRELUDE}SELECTOR_UI=tui\nprintf "%s" "$(select_ui -p 提示 -d "甲\\n乙")"',
+        env={"DISPLAY": ""},
+    ).assert_rc(0)
+    assert out.out == "甲", out
+    assert any(c.startswith("fzf") for c in box.called()), box.called()
+    assert not [c for c in box.called() if c.startswith("rofi")], "tui 模式不该碰 rofi"
+
+
+def test_select_ui_reports_when_no_backend(sh, box):
+    r = sh(
+        f"{PRELUDE}SELECTOR_UI=gui\nselect_ui -p 提示 -d 甲",
+        env={"DISPLAY": "", **box.bare_env("rofi", "fzf")},
+    ).assert_rc(1)
+    assert "没有可用的界面" in r.err, r
+
+
+def test_menu_loop_empty_page_is_not_an_error(sh, script, box):
+    rofi_echo(box)
+    r = sh(
+        f"{PRELUDE}items() {{ :; }}\nhandler() {{ :; }}\nSELECTOR_UI=gui\nmenu_loop 设置 items handler",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(2)
+    assert "没有任何可选项" in r.err, r
+
+
+def test_menu_loop_propagates_handler_failure(sh, script, box):
+    rofi_echo(box, "甲")
+    r = sh(
+        f'{PRELUDE}items() {{ printf "%s\\n" 甲; }}\nhandler() {{ return 3; }}\n'
+        "SELECTOR_UI=gui\nmenu_loop 提示 items handler",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(3)
+    assert r.rc == 3, r
+
+
+def test_menu_loop_root_exits_zero_on_exit_all(sh, script, box):
+    """子页返回 MENU_EXIT_ALL 表示「退出整个菜单栈」，根菜单把它翻成 0。"""
+    rofi_echo(box, "甲")
+    r = sh(
+        f'{PRELUDE}items() {{ printf "%s\\n" 甲; }}\nhandler() {{ return $MENU_EXIT_ALL; }}\n'
+        "SELECTOR_UI=gui\nmenu_loop 提示 items handler --root",
+        env={"DISPLAY": ":0"},
+    )
+    assert r.rc == 0, r
+
+
+def test_menu_loop_non_root_reraises_exit_all(sh, script, box):
+    rofi_echo(box, "甲")
+    r = sh(
+        f'{PRELUDE}items() {{ printf "%s\\n" 甲; }}\nhandler() {{ return $MENU_EXIT_ALL; }}\n'
+        "SELECTOR_UI=gui\nmenu_loop 提示 items handler",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(10)
+    assert r.rc == 10, r

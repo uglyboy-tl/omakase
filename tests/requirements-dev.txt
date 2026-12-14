@@ -1,0 +1,13 @@
+# 测试环境的唯一来源（VS Code 的 Python 扩展和命令行都用它）。
+# 扩展执行测试的链路是 `python ~/.vscode/.../vscode_pytest/run_pytest_script.py`，
+# 必须有装了 pytest 的解释器，所以这些依赖要真的装进 .venv。
+#
+#   uv venv --python /usr/bin/python3 .venv
+#   uv pip install -r tests/requirements-dev.txt
+pytest
+pytest-xdist
+pytest-timeout
+ruff
+pytest-benchmark
+# `./tests/run cov --py`：测 lib/python 子进程的覆盖率
+coverage

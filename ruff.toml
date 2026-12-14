@@ -7,4 +7,4 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I"]
 
 [lint.isort]
-known-first-party = ["ansi_parse", "image_cache"]
+known-first-party = ["ansi_parse", "image_cache", "support"]
