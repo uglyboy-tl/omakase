@@ -19,6 +19,26 @@
 
 - [ ] doctor 补一条：polybar 的 `modules-left/center/right` 里引用的模块，是否都有 `[module/名字]` 定义。要递归展开 `include-file`（`~/.config/polybar/*.ini` → `modules/*.ini` + 仓库 `plugins/polybar.ini`），缺定义时 polybar 报 module not found。比现有的 `include-file` 目标存在性检查多一层。
 
+## 主题渲染性能（`themes/render.sh`）
+
+换主题约 116ms、同主题短路约 53ms（`ui-theme nord`，沙盒、rofi 秒退）；继续压的空间：
+
+- [ ] 18 个 `sed` 并行（19ms）→ 单个 `awk` 进程（实测 4.5ms）。前提是配一条「awk 与 sed
+      输出逐字节一致」的金标准测试（18 个模板里 17 个已一致，`rxvt-colors` 只差结尾换行）。
+- [ ] `plugin paths --all render.conf`（19ms）与 `config`（10ms）用 `lib/core/cache.sh` 做
+      30–60s TTL，插件 enable/disable 时清；短路路径也吃这两块。
+- [ ] `render_sed_script`（7–9ms）磁盘缓存：键 = colors.toml 元数据 + 字体/尺寸/图标/圆角。
+- [ ] 签名（6ms）已在渲染路径放后台；短路路径没有可重叠的活，只能换成元数据签名
+      （6→3ms），但那把语义退化成「信 mtime」，暂不做。
+
+## 其它入口的性能（审计出、待判断）
+
+已进 `tests/perf/budgets.txt` 监控，是否优化/删除待定。发现的问题：
+
+- [ ] `volume up` / `brightness up` 的后端降级链在「后端存在但输出为空」时会把 4 个后端都试一遍；
+      真实环境少见，暂不动。
+- [ ] `ui-keys`（32ms）与 `menu keys`（72ms）是交互最慢的两处：python 过滤 + sxhkd 各一次，暂无可省。
+
 ## 测试体系
 
 - [ ] 把 `lib/doctor.sh` 换 python 的判据（不满足就别换）：它吃同层 bash 的私有状态（`plugin_scan_dirs` 的
