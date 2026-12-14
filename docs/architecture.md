@@ -31,7 +31,9 @@ defaults/   配置默认值与默认键位片段    vendor/   第三方代码   
 其余（`menu` `notify` `clipboard` `config` `screenshot` `volume` `brightness` `power`）
 是人和插件都会用的东西。清单永远以 `omakase --help` 为准。
 
-约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）；
+约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）。
+界面每次渲染都要的数据（如每行的预览图路径）必须有批量查询能力（`--preview all`），
+不要为了省进程让 `menu/` 去拼 data 目录——那会把界面层焊在数据布局上；
 顶层只留 `-h` `-v`。退出码：0 成功 / 1 用法或参数错误 / 2 语义上正常的「无事可做」。
 
 ## 能力层 `lib/api/`

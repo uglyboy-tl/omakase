@@ -221,8 +221,9 @@ render_file() { # <colors.toml> <模板> <输出> [sed 脚本]
 
 # 只处理已安装的应用（除 render.conf 标了 always 的）；先全部渲染到暂存目录，全部成功再统一提交
 render_theme() {
-  local theme="$1" app tmpl out reload flags dest tmp stage colors tpl_path
-  local -a dests=() staged=()
+  local theme="$1" app tmpl out reload flags dest tmp stage colors tpl_path d
+  local -a dests=() staged=() dest_dirs=()
+  local -A stage_sub=() # 目标目录 → 暂存子目录名（提交时一目录一次 mv）
 
   if ! colors="$(theme_dir "$theme")/colors.toml" || [ ! -f "$colors" ]; then
     printf '主题不存在：%s\n' "$theme" >&2
@@ -245,7 +246,12 @@ render_theme() {
     [ -n "$out" ] || continue
     [[ ",$flags," == *",always,"* ]] || command -v "$app" > /dev/null 2>&1 || continue
     dest="$(render_dest "$out")"
-    tmp="$stage/${dest//\//_}"
+    d="${dest%/*}"
+    if [ -z "${stage_sub[$d]:-}" ]; then
+      stage_sub[$d]="$(printf '%03d' "${#dest_dirs[@]}")"
+      dest_dirs+=("$d")
+    fi
+    tmp="$stage/${stage_sub[$d]}/${dest##*/}"
     if ! tpl_path="$(render_template_path "$tmpl")"; then
       printf '模板不存在：%s\n' "$tmpl" >&2
       rm -rf "$stage"
@@ -261,7 +267,14 @@ render_theme() {
     return 1
   fi
 
-  # 各目标互不依赖，并行渲染到暂存目录；每个 render_file 是一次 sed 进程，串行要 14 轮
+  # 签名只读输入（模板/调色板/代码），与渲染无依赖：先起后台任务，渲染完再收
+  local sig_file sig_pid=""
+  if sig_file="$(mktemp)"; then
+    (render_signature "$theme" > "$sig_file") &
+    sig_pid=$!
+  fi
+
+  # 各目标互不依赖，并行渲染到暂存目录（串行要几十轮 sed）
   local -a pids=()
   local i failed=0
   for i in "${!dests[@]}"; do
@@ -276,15 +289,24 @@ render_theme() {
     return 1
   fi
 
-  local d
-  for i in "${!dests[@]}"; do
-    d="${dests[$i]}"
+  # 目标目录一次建好：省掉每个目标一次 mkdir 的 fork
+  local -a missing=()
+  for d in "${dest_dirs[@]}"; do
+    [ -d "$d" ] || missing+=("$d")
+  done
+  [ "${#missing[@]}" -eq 0 ] || mkdir -p "${missing[@]}" || {
+    rm -rf "$stage"
+    return 1
+  }
+  # 备份逐个做（判定的是目标文件），提交按目录批量 mv：每个文件仍是原子 rename
+  for d in "${dests[@]}"; do
     if ! _render_backup "$d"; then
       rm -rf "$stage"
       return 1
     fi
-    [ -d "${d%/*}" ] || mkdir -p "${d%/*}"
-    mv -f "${staged[$i]}" "$d" || {
+  done
+  for d in "${dest_dirs[@]}"; do
+    mv -f "$stage/${stage_sub[$d]}"/* "$d"/ 2> /dev/null || {
       rm -rf "$stage"
       return 1
     }
@@ -292,13 +314,39 @@ render_theme() {
   rm -rf "$stage"
 
   # 记下「这批产物由哪个主题、什么输入渲染」，doctor 用它发现模板改了却没重渲染
-  local sig_dir sig
+  local sig_dir sig=""
+  if [ -n "$sig_pid" ]; then
+    wait "$sig_pid" || true
+    sig="$(< "$sig_file")"
+    rm -f "$sig_file"
+  fi
   sig_dir="$(path.state_dir)"
-  if sig="$(render_signature "$theme")" && [ -n "$sig" ] && mkdir -p "$sig_dir" 2> /dev/null; then
+  if [ -n "$sig" ] && mkdir -p "$sig_dir" 2> /dev/null; then
     _write_state "$sig_dir/render.sig" "$sig"
     _write_state "$sig_dir/render.theme" "$theme"
   fi
   return 0
+}
+
+# 产物已是最新：签名与上次渲染一致，且每个目标文件都在（缺了要能重建）
+render_outputs_current() { # <主题>
+  local state sig app out flags
+  state="$(path.state_dir)"
+  [ -f "$state/render.sig" ] || return 1
+  sig="$(render_signature "$1")" || return 1
+  [ "$sig" = "$(cat "$state/render.sig" 2> /dev/null)" ] || return 1
+  # 目标清单取不到时不能当成「没有需要检查的目标」——那会让 apply 误判成已是最新
+  local list
+  list="$(render_targets)" || return 1
+  [ -n "$list" ] || return 1
+  # 产物都在就不用管应用装没装；只有「该有却没有」时才去问 command -v（每次 fork）
+  local line
+  while IFS='|' read -r app _ out _ flags; do
+    [ -n "$out" ] || continue
+    [ -f "$(render_dest "$out")" ] && continue
+    [[ ",$flags," == *",always,"* ]] || command -v "$app" > /dev/null 2>&1 || continue
+    return 1
+  done <<< "$list"
 }
 
 render_reload() {

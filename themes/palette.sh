@@ -39,17 +39,40 @@ _themes_omakase() {
   printf '%s' "$exe"
 }
 
-# 从 `omakase config` 一次取齐三个注入值。只有渲染路径要调，--list/--current 不碰。
+# 渲染输入 = 配置（算 sed 用）+ 插件渲染声明（render_targets 用）。
+# 两者互不依赖：插件清单在后台取，配置在前台取，总耗时≈较慢的那个；
+# 插件结果落临时文件（后台任务在子 shell 里，进程内变量传不回来）。
+# 函数名沿用 render_config_load：配置是主产物，插件清单是顺带取的。
+_RENDER_INPUT_DIR=""
+_RENDER_PLUGINS_RC=0
+
 render_config_load() {
   [ "$_RENDER_CFG_LOADED" = 1 ] && return 0
+  local dir pid
+  dir="$(mktemp -d)" || return 1
+  _RENDER_INPUT_DIR="$dir"
+  "$(_themes_omakase)" plugin paths --all render.conf > "$dir/plugins" 2> "$dir/plugins.err" &
+  pid=$!
+
   local -a vals=()
   mapfile -t vals < <("$(_themes_omakase)" config ui_font_family ui_font_size nerd_font 2> /dev/null)
+  wait "$pid" || _RENDER_PLUGINS_RC=$?
+
   # 拿不到值就别记成「已加载」，否则后面只会报「字体为空」这种错位的原因
-  [ "${#vals[@]}" -ge 3 ] || return 1
+  if [ "${#vals[@]}" -lt 3 ]; then
+    _render_inputs_cleanup
+    return 1
+  fi
   _RENDER_CFG_LOADED=1
   _RENDER_FONT_FAMILY="${vals[0]:-}"
   _RENDER_FONT_SIZE="${vals[1]:-}"
   _RENDER_FONT_ICON="${vals[2]:-}"
+}
+
+_render_inputs_cleanup() {
+  [ -n "$_RENDER_INPUT_DIR" ] || return 0
+  rm -rf "$_RENDER_INPUT_DIR"
+  _RENDER_INPUT_DIR=""
 }
 
 theme_dir() { # <名字>
@@ -110,7 +133,10 @@ render_targets() {
   local app tmpl out reload flags dir conf plugins_out
   local -a parsed=()
   if [ "$_RENDER_TARGETS_LOADED" = 0 ]; then
-    [ -f "$RENDER_CONF_FILE" ] || return 1
+    [ -f "$RENDER_CONF_FILE" ] || {
+      _render_inputs_cleanup
+      return 1
+    }
     while IFS='|' read -r app tmpl out reload flags; do
       case "$app" in '' | '#'*) continue ;; esac
       parsed+=("$app|$tmpl|$out|$reload|$flags")
@@ -118,7 +144,14 @@ render_targets() {
 
     # 插件自带的产物声明：模板列写相对插件目录的文件名，这里补成绝对路径。
     # 第一方常驻，第三方要已启用，否则拿掉插件后旧产物还会被重建
-    if ! plugins_out="$("$(_themes_omakase)" plugin paths --all render.conf 2>&1)"; then
+    if [ -n "$_RENDER_INPUT_DIR" ]; then
+      if [ "${_RENDER_PLUGINS_RC:-0}" -ne 0 ]; then
+        printf '错误: 取插件渲染清单失败，插件产物不会重建：%s\n' "$(cat "$_RENDER_INPUT_DIR/plugins.err" 2> /dev/null)" >&2
+        _render_inputs_cleanup
+        return 1
+      fi
+      plugins_out="$(< "$_RENDER_INPUT_DIR/plugins")"
+    elif ! plugins_out="$("$(_themes_omakase)" plugin paths --all render.conf 2>&1)"; then
       printf '错误: 取插件渲染清单失败，插件产物不会重建：%s\n' "$plugins_out" >&2
       return 1
     fi
@@ -135,6 +168,8 @@ render_targets() {
     # 全部成功才记缓存：半份结果会让后续调用以为已经算过
     _RENDER_TARGETS=("${parsed[@]}")
     _RENDER_TARGETS_LOADED=1
+    # 插件清单已经读进来了，临时目录用完就删（配置值也早已存进变量）
+    _render_inputs_cleanup
   fi
   [ "${#_RENDER_TARGETS[@]}" -gt 0 ] || return 0
   printf '%s\n' "${_RENDER_TARGETS[@]}"

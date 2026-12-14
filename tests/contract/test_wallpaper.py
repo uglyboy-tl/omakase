@@ -50,6 +50,15 @@ def test_current_and_list(run, walls):
     assert run("ui-wallpaper", "--list", env=env).out_lines == ["evening", "nohour"]
 
 
+def test_previews_lists_styles_with_paths(run, walls):
+    """菜单图标列靠一次调用取全；没有图的风格不出现在列表里。"""
+    env = {"WALLPAPER_DIR": walls["dir"]}
+    r = run("ui-wallpaper", "--preview", "all", env=env).assert_rc(0).assert_no_crash()
+    rows = dict(line.split("\t") for line in r.out_lines if "\t" in line)
+    assert rows.get("evening") == walls["preview"], rows
+    assert "nohour" not in rows, rows
+
+
 def test_preview_takes_noon_image(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"]}
     assert run("ui-wallpaper", "--preview", "evening", env=env).out == walls["preview"]

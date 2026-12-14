@@ -16,7 +16,7 @@ omakase doctor
 
 ```
 omakase menu           设置菜单
-omakase ui-theme       换主题      --list / --current / --preview <名>
+omakase ui-theme       换主题      --list / --current / --preview <名|all>（all 为保留值）
 omakase ui-wallpaper   换壁纸风格  --refresh 按当前时段重设
 omakase ui-terminal-font 换终端等宽字体
 omakase ui-keys        快捷键一览

@@ -189,16 +189,26 @@ wallpaper_refresh() {
   wallpaper_set_image "$style"
 }
 
+# 一次进程返回全部「风格<TAB>预览图」
+wallpaper_previews() {
+  local style path
+  while IFS= read -r style; do
+    path="$(wallpaper_preview "$style")"
+    [ -n "$path" ] && printf '%s\t%s\n' "$style" "$path"
+  done < <(wallpaper_list)
+}
+
 wallpaper_cli() {
   args.init "换壁纸：--list 列风格、--current 看当前、给风格名直接换"
   args.add_options "list" "l" "列出风格，一行一个"
   args.add_options "current" "c" "打印当前风格"
-  args.add_options "preview" "p" "打印某个风格预览图的路径" "VALUE"
+  args.add_options "preview" "p" "打印某个风格预览图的路径；给 all 列出全部（风格<TAB>路径）" "VALUE"
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
   args.add_options "ARG" "风格名" "要切换到的壁纸风格"
   args.process "$@"
   # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
   declare -n pos=$(args.args)
+  local preview_arg
   if args.has "-l" "--list"; then
     wallpaper_list
     return 0
@@ -208,7 +218,12 @@ wallpaper_cli() {
     return 0
   fi
   if args.has "-p" "--preview"; then
-    wallpaper_preview "$(args.get "-p" "--preview")"
+    preview_arg="$(args.get "-p" "--preview")"
+    if [ "$preview_arg" = all ]; then
+      wallpaper_previews
+    else
+      wallpaper_preview "$preview_arg"
+    fi
     return 0
   fi
   if args.has "-r" "--refresh"; then

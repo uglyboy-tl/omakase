@@ -21,6 +21,20 @@ _theme_state_file() {
 
 theme_list() { theme_names; }
 
+# 一次进程返回全部「名字<TAB>预览图」。路径判断内联而不是调 theme_preview：
+# 每个主题一次命令替换 = 一次 fork（10 个主题就是 10ms），规则与 theme_preview 一致。
+theme_previews() {
+  local name path
+  while IFS= read -r name; do
+    for path in "$THEMES_USER_DIR/colors/$name/preview.jpg" "$COLORS_DIR/$name/preview.jpg"; do
+      if [ -f "$path" ]; then
+        printf '%s\t%s\n' "$name" "$path"
+        break
+      fi
+    done
+  done < <(theme_names)
+}
+
 theme_current() {
   _theme_state_file
   [ -f "$THEME_STATE_FILE" ] && cat "$THEME_STATE_FILE"
@@ -39,6 +53,10 @@ theme_apply() {
     return 1
   fi
   render_config_load || return 1
+  # 已经是当前主题且输入没变、产物齐全：重渲染与重载都没有意义
+  if [ "$(theme_current)" = "$theme" ] && render_outputs_current "$theme"; then
+    return 0
+  fi
   render_theme "$theme" || return 1
   _theme_state_file
   # THEME_STATE_FILE 可被外部覆盖成相对名，没有目录部分时不 mkdir（dirname 会返回 .）
@@ -55,11 +73,12 @@ theme_cli() {
   args.init "换主题：--list 列主题、--current 看当前、给主题名直接换"
   args.add_options "list" "l" "列出主题，一行一个"
   args.add_options "current" "c" "打印当前主题"
-  args.add_options "preview" "p" "打印某个主题预览图的路径" "VALUE"
+  args.add_options "preview" "p" "打印某个主题预览图的路径；给 all 列出全部（名字<TAB>路径）" "VALUE"
   args.add_options "ARG" "主题名" "要切换到的主题"
   args.process "$@"
   # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
   declare -n pos=$(args.args)
+  local preview_arg
   if args.has "-c" "--current"; then
     theme_current
     return 0
@@ -69,7 +88,12 @@ theme_cli() {
     return 0
   fi
   if args.has "-p" "--preview"; then
-    theme_preview "$(args.get "-p" "--preview")"
+    preview_arg="$(args.get "-p" "--preview")"
+    if [ "$preview_arg" = all ]; then
+      theme_previews
+    else
+      theme_preview "$preview_arg"
+    fi
     return 0
   fi
   if [ "${#pos[@]}" -gt 0 ]; then
