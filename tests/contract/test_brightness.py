@@ -5,6 +5,7 @@ ddcutil / brightnessctl / xbacklight 全是 stub（这台机器上有真的 ddcu
 
 from __future__ import annotations
 
+import os
 import time
 
 from support.omakase import Sandbox
@@ -13,13 +14,15 @@ SESSION = {"DISPLAY": ":0"}
 
 
 def state_file(box: Sandbox):
-    return box.state / "omakase" / "brightness" / "current"
+    return box.cache / "omakase" / "brightness" / "current"
 
 
 def save_state(box: Sandbox, percent: int, *, age: int = 0) -> None:
     path = state_file(box)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{percent} {int(time.time()) - age}")
+    path.write_text(str(percent))
+    ts = int(time.time()) - age
+    os.utime(path, (ts, ts))
 
 
 def ddc_stub(script, box: Sandbox, *, percent: int = 60, fail: bool = False) -> None:
@@ -48,7 +51,9 @@ def wait_for_call(box: Sandbox, needle: str, timeout: float = 5.0) -> str:
 def test_ddcutil_is_preferred(run, box: Sandbox, script):
     ddc_stub(script, box, percent=60)
     assert run("brightness", "get").assert_rc(0).out == "60"
-    assert state_file(box).read_text().startswith("60 "), "读到值要写缓存"
+    assert state_file(box).read_text() == "60", "读到值要写缓存"
+    calls = [call for call in box.called() if "getvcp" in call]
+    assert len(calls) == 1, calls  # 探测读到的值要复用，不能同一次操作读两遍硬件
 
 
 def test_fresh_cache_skips_the_i2c_probe(run, box: Sandbox, script):
@@ -69,7 +74,7 @@ def test_step_up_writes_state_and_osd(run, box: Sandbox, script):
     ddc_stub(script, box, percent=60)
     save_state(box, 60)
     run("brightness", "up", env=SESSION).assert_rc(0)
-    assert state_file(box).read_text().startswith("65 "), state_file(box).read_text()
+    assert state_file(box).read_text() == "65", state_file(box).read_text()
     osd = [call for call in box.called() if call.startswith("notify-send")]
     assert osd and "int:value:65" in osd[-1], box.called()
     wait_for_call(box, "ddcutil --display") if False else wait_for_call(box, "setvcp 10 + 5")
@@ -79,11 +84,11 @@ def test_step_is_clamped_at_100_and_0(run, box: Sandbox, script):
     ddc_stub(script, box, percent=98)
     save_state(box, 98)
     run("brightness", "up", env=SESSION).assert_rc(0)
-    assert state_file(box).read_text().startswith("100 ")
+    assert state_file(box).read_text() == "100"
     ddc_stub(script, box, percent=3)
     save_state(box, 3)
     run("brightness", "down", env=SESSION).assert_rc(0)
-    assert state_file(box).read_text().startswith("0 ")
+    assert state_file(box).read_text() == "0"
 
 
 def test_step_comes_from_config(run, box: Sandbox, script):
@@ -105,7 +110,7 @@ def test_brightnessctl_fallback(run, box: Sandbox, script):
     script(
         "brightnessctl",
         f"""case "$1" in
-  -m | --machine-readable) printf 'intel_backlight,backlight,100,75%%\\n' ;;
+  -m | --machine-readable) printf 'intel_backlight,backlight,75,75%%,100\\n' ;;
 esac
 printf 'brightnessctl %s\\n' "$*" >> {box.calls}
 """,
