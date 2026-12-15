@@ -8,7 +8,11 @@ import core/path core/console
 OMAKASE_LOG_DIR="${OMAKASE_LOG_DIR:-}"
 
 _log_dir() {
-  [ -n "$OMAKASE_LOG_DIR" ] || OMAKASE_LOG_DIR="$(path.log_dir)"
+  [ -n "$OMAKASE_LOG_DIR" ] || {
+    # path.log_dir 同进程调用：它内部用 `: ${VAR:=}` 设好 SCRIPT_LOG_DIR，不 fork
+    path.log_dir > /dev/null
+    OMAKASE_LOG_DIR="$SCRIPT_LOG_DIR"
+  }
 }
 
 log.path() {
@@ -18,9 +22,12 @@ log.path() {
 
 # 脚本被键位或 polybar 拉起时 stdout 往往是一个已关闭的管道，直接写会 EPIPE（`set -e` 下直接中断）。
 log.redirect() {
+  # 文件名用展开取，不 fork basename（菜单每打开一页都走这里）；显式传的 <名字> 也按同样规则去路径与 .sh
+  local name="${1:-${0:-script}}" file
+  name="${name##*/}"
+  name="${name%.sh}"
   _log_dir
-  local name="${1:-$(basename "${0:-script}" .sh)}" file
-  file="$(log.path "$name")"
+  file="$OMAKASE_LOG_DIR/$name.log"
   log.trim "$file"
   console.epipe.init "$file"
 }

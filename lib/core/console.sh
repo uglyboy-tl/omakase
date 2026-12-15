@@ -24,6 +24,6 @@ console.epipe.init() { # <日志文件>
   [ -t 1 ] && return 0
   # 显式重定向到普通文件时不抢调用方的输出
   [ -f /dev/stdout ] && return 0
-  mkdir -p "${1%/*}" 2>/dev/null
+  [ -d "${1%/*}" ] || mkdir -p "${1%/*}" 2> /dev/null
   exec >> "$1" 2>&1
 }

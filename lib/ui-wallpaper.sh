@@ -191,10 +191,11 @@ wallpaper_refresh() {
 
 # 一次进程返回全部「风格<TAB>预览图」
 wallpaper_previews() {
-  local style path
+  local style
   while IFS= read -r style; do
-    path="$(wallpaper_preview "$style")"
-    [ -n "$path" ] && printf '%s\t%s\n' "$style" "$path"
+    _wallpaper_style_dir "$style" || continue
+    _wallpaper_image "$_WALLPAPER_STYLE_DIR" 12 || continue
+    printf '%s\t%s\n' "$style" "$_WALLPAPER_IMAGE"
   done < <(wallpaper_list)
 }
 

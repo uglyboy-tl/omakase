@@ -42,15 +42,38 @@ usage.section() {
   console.stdout "$1:"
 }
 
+# 把关联数组的键按字典序排进调用方的数组。
+# 小表（选项/例子/注意，通常 ≤ 5 条）用纯 bash 插入排序：一次 `$( printf | sort )` 要起
+# 两个进程（≈1ms），比排几条还贵；大表（子命令 20+）还是交给 sort——bash 的比较循环
+# 每条要十几条命令，条目一多反而亏。
+usage.sort_keys() { # <关联数组名> <输出数组名>
+  local -n _src="$1"
+  local -n _dst="$2"
+  [ "${#_src[@]}" -gt 8 ] && {
+    mapfile -t _dst < <(printf '%s\n' "${!_src[@]}" | sort)
+    return 0
+  }
+  local i j tmp
+  _dst=("${!_src[@]}")
+  for ((i = 1; i < ${#_dst[@]}; i++)); do
+    tmp="${_dst[$i]}"
+    for ((j = i - 1; j >= 0; j--)); do
+      [[ ${_dst[$j]} > $tmp ]] || break
+      _dst[$((j + 1))]="${_dst[$j]}"
+    done
+    _dst[$((j + 1))]="$tmp"
+  done
+}
+
 usage.section.items() { # <关联数组名>：左列按字符数补宽（键都是 ASCII），按名字排序
   local -n items="$1"
   local -i width=0
   local key
-  local -a keys
-  for key in "${!items[@]}"; do
+  local -a keys=()
+  usage.sort_keys "$1" keys
+  for key in "${keys[@]}"; do
     (( ${#key} > width )) && width=${#key}
   done
-  mapfile -t keys < <(printf '%s\n' "${!items[@]}" | sort)
   for key in "${keys[@]}"; do
     printf '  %-*s  %s\n' "$width" "$key" "${items[$key]}"
   done
@@ -79,11 +102,10 @@ usage.show() { # <选项表> <参数表> <示例表> <提示表>
   [[ $(array.len "$3") -gt 0 ]] && { usage.section "例子"; usage.section.items "$3"; }
   if [[ $(array.len "$4") -gt 0 ]]; then
     # NOTICE 只存文本（键即内容）：排序后逐条输出，顺序固定
-    local -n notices="$4"
     local notice
-    local -a notice_list
+    local -a notice_list=()
     usage.section "注意"
-    mapfile -t notice_list < <(printf '%s\n' "${!notices[@]}" | sort)
+    usage.sort_keys "$4" notice_list
     for notice in "${notice_list[@]}"; do console.stdout "  $notice"; done
   fi
   [[ -z $_ARGS_CURRENT_SUBCOMMAND ]] && usage.footer
