@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from support.fakes import fake_rofi
 from support.omakase import Sandbox
 
 OFF = "\uf294"
@@ -90,7 +91,7 @@ def test_status_lists_connected_devices(script, run, box: Sandbox):
 
 
 def test_status_spawns_independent_of_device_count(script, run, box: Sandbox):
-    """每 10 秒的轮询路径：bluetoothctl 调用数必须与设备数无关（用 bluez 的属性过滤）。"""
+    """每 10 秒的轮询路径：bluetoothctl 调用数必须与设备数无关（show + Connected 共 2 次）。"""
     devices = [(f"AA:BB:CC:DD:EE:0{i}", f"设备{i}", i % 2 == 0) for i in range(1, 6)]
     bluetoothctl_stub(script, box, powered=True, devices=devices)
     run("plugin", "run", "bluetooth", "--status").assert_rc(0)
@@ -98,8 +99,31 @@ def test_status_spawns_independent_of_device_count(script, run, box: Sandbox):
     assert calls == [
         "bluetoothctl show",
         "bluetoothctl devices Connected",
-        "bluetoothctl devices",
     ], calls
+
+
+def test_menu_queries_show_and_device_filters_once(script, run, box: Sandbox):
+    """点开菜单：适配器四个状态共用一次 show，设备列表直接读 Paired，不再重复 devices。"""
+    bluetoothctl_stub(
+        script,
+        box,
+        powered=True,
+        devices=[
+            ("AA:BB:CC:DD:EE:01", "耳机", True),
+            ("AA:BB:CC:DD:EE:02", "键盘", False),
+        ],
+    )
+    items = fake_rofi(box)
+    run("plugin", "run", "bluetooth", env={"DISPLAY": ":0"}).assert_rc(0)
+    calls = [call for call in box.called() if call.startswith("bluetoothctl")]
+    assert calls == [
+        "bluetoothctl show",
+        "bluetoothctl devices Connected",
+        "bluetoothctl devices Paired",
+    ], calls
+    menu = items.read_text()
+    assert "✓ 耳机" in menu and "  键盘" in menu, menu
+    assert "适配器：关闭" in menu and "扫描：10 秒" in menu, menu
 
 
 def test_status_does_not_read_config(script, run, box: Sandbox):

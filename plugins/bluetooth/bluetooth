@@ -8,10 +8,10 @@ SCAN_SECONDS=""
 
 bt() { bluetoothctl "$@" 2> /dev/null; }
 
-power_on() { bt show | grep -q 'Powered: yes'; }
-discovering() { bt show | grep -q 'Discovering: yes'; }
-pairable() { bt show | grep -q 'Pairable: yes'; }
-discoverable() { bt show | grep -q 'Discoverable: yes'; }
+# 一次 `show` 读进 _BT_SHOW，菜单里四个属性就不必各跑一次 bluetoothctl
+_BT_SHOW=""
+show_load() { _BT_SHOW="$(bt show || true)"; }
+show_has() { [[ $'\n'"$_BT_SHOW"$'\n' =~ $'\n'[[:space:]]*"$1":\ yes$'\n' ]]; }
 
 device_flag() { bt info "$1" | grep -q "^[[:space:]]*$2: yes"; }
 
@@ -20,29 +20,26 @@ _BT_INFO=""
 device_info_load() { _BT_INFO="$(bt info "${1:-}")"; }
 device_info_has() { [[ $_BT_INFO == *"${1}: yes"* ]]; }
 
-all_devices() {
-  bt devices | sed -n 's/^Device \([0-9A-Fa-f:]*\) /\1\t/p'
+# <Paired|Connected…> → mac<TAB>name；走 bluez 自带的 `devices <属性>` 过滤，
+# 输出本身已带名字，避免「每台设备一次 info」或再查一次全量 devices
+devices_list() {
+  bt devices "$1" | sed -n 's/^Device \([0-9A-Fa-f:]*\)[[:space:]]*/\1\t/p'
 }
 
-# bluez 自带的属性过滤：一次列出一类设备的 MAC，避免「每台设备一次 info」
-# 依赖 bluez 的 `devices <属性>` 过滤（bluetoothctl 5.x 起支持）；不支持时只会列出空集合
-devices_with() { # <Paired|Connected|Trusted…>
-  bt devices "$1" | sed -n 's/^Device \([0-9A-Fa-f:]*\).*/\1/p'
-}
-
-action_power() { if power_on; then bt power off; else bt power on; fi; }
+# 下面几个 action 用调用方已 load 的 _BT_SHOW 判断当前态，点一下就少一次 bluetoothctl
+action_power() { if show_has Powered; then bt power off; else bt power on; fi; }
 
 action_scan() {
-  if discovering; then
+  if show_has Discovering; then
     bt scan off
   else
     bt --timeout "$SCAN_SECONDS" scan on
   fi
 }
 
-action_pairable() { if pairable; then bt pairable off; else bt pairable on; fi; }
+action_pairable() { if show_has Pairable; then bt pairable off; else bt pairable on; fi; }
 
-action_discoverable() { if discoverable; then bt discoverable off; else bt discoverable on; fi; }
+action_discoverable() { if show_has Discoverable; then bt discoverable off; else bt discoverable on; fi; }
 
 action_connect() {
   if device_flag "$1" Connected; then bt disconnect "$1"; else bt connect "$1"; fi
@@ -125,51 +122,50 @@ device_menu() {
 
 main_menu() {
   local items=() actions=() choice idx act mac name mark
-  local -A connected=() paired=()
+  local -A connected=()
 
   while true; do
     items=()
     actions=()
-    # 属性集合各查一次（bluez 自带过滤），与设备数无关
+    show_load
+    # 属性集合各查一次（bluez 自带过滤），与设备数无关；菜单用 Paired 结果直接拿名字
     connected=()
-    paired=()
-    while read -r mac; do [ -n "$mac" ] && connected[$mac]=1; done < <(devices_with Connected)
-    while read -r mac; do [ -n "$mac" ] && paired[$mac]=1; done < <(devices_with Paired)
+    while IFS=$'\t' read -r mac _; do [ -n "$mac" ] && connected[$mac]=1; done < <(devices_list Connected)
 
     while IFS=$'\t' read -r mac name; do
-      [ -n "${paired[$mac]:-}" ] || continue
+      [ -n "$mac" ] || continue
       mark="  "
       [ -n "${connected[$mac]:-}" ] && mark="✓ "
       items+=("$mark$name  ($mac)")
       actions+=("device:$mac")
-    done < <(all_devices)
+    done < <(devices_list Paired)
 
     [ "${#items[@]}" -eq 0 ] && items+=("（无设备）") && actions+=("noop")
     items+=("$DIVIDER")
     actions+=("noop")
 
-    if power_on; then
+    if show_has Powered; then
       items+=("适配器：关闭")
       actions+=("power")
     else
       items+=("适配器：开启")
       actions+=("power")
     fi
-    if discovering; then
+    if show_has Discovering; then
       items+=("扫描：停止")
       actions+=("scan")
     else
       items+=("扫描：${SCAN_SECONDS} 秒")
       actions+=("scan")
     fi
-    if pairable; then
+    if show_has Pairable; then
       items+=("可配对：关")
       actions+=("pairable")
     else
       items+=("可配对：开")
       actions+=("pairable")
     fi
-    if discoverable; then
+    if show_has Discoverable; then
       items+=("可被发现：关")
       actions+=("discoverable")
     else
@@ -195,20 +191,17 @@ main_menu() {
 
 status() {
   local mac name out=() connected=0
-  local -A linked=()
-  if ! power_on; then
+  show_load
+  if ! show_has Powered; then
     printf '\uf294\n'
     return 0
   fi
-  # 三次 bluetoothctl 与设备数无关；按每设备 info 会随设备数线性变慢
-  while read -r mac; do
-    [ -n "$mac" ] && linked[$mac]=1
-  done < <(devices_with Connected)
+  # 两次 bluetoothctl 与设备数无关；Connected 的输出自带名字，不用再查全量 devices
   while IFS=$'\t' read -r mac name; do
-    [ -n "${linked[$mac]:-}" ] || continue
+    [ -n "$mac" ] || continue
     out+=("$name")
     connected=$((connected + 1))
-  done < <(all_devices)
+  done < <(devices_list Connected)
   if [ "$connected" -eq 0 ]; then
     printf '\uf293\n'
   else
