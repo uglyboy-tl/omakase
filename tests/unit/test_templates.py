@@ -48,6 +48,13 @@ def test_rofi_templates_import_base():
     assert not missing, missing
 
 
+def test_rofi_menu_uses_tab_stops_for_keys_columns():
+    """快捷键页靠 element-text 的 tab-stops 对齐 TSV，不依赖字体或宽度补空格。"""
+    text = (TEMPLATES / "rofi" / "menu.rasi.tpl").read_text()
+    assert "tab-stops:" in text
+    assert "[ 280px, 520px, 960px ]" in text
+
+
 def test_plugin_templates_import_base():
     missing = []
     for path in (REPO_ROOT / "plugins").glob("*/*.rasi.tpl"):

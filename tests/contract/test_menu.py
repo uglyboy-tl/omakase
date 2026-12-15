@@ -103,8 +103,8 @@ def test_plugins_page_empty_does_not_hang(run, box: Sandbox, cancel):
 def test_toggles_page_lists_plugin_toggles(run, box: Sandbox, cancel):
     run("menu", "toggles", env={"DISPLAY": ":0"}).assert_rc(0)
     items = cancel.read_text()
-    # 仓库里的 dunst-pause / polybar-float 都有 toggle
-    assert "免打扰" in items, items
+    # 仓库里的 dunst-pause / polybar-float 都有 toggle；GUI 用空列跳过前两个停靠点，状态靠第三停靠点右对齐
+    assert any(line == "免打扰\t\t\t关" for line in items.splitlines()), items
 
 
 def test_keys_page_shows_framework_labels(run, box: Sandbox, cancel):
@@ -114,6 +114,43 @@ def test_keys_page_shows_framework_labels(run, box: Sandbox, cancel):
     env = {"DISPLAY": ":0", "SXHKD_CONF_DIR": str(sxhkd)}
     run("menu", "keys", env=env).assert_rc(0)
     assert "设置菜单" in cancel.read_text()
+
+
+def test_keys_page_gui_passes_raw_tsv_to_rofi(run, box: Sandbox, cancel):
+    """GUI 的列对齐交给 rofi 主题 tab-stops：候选行保持 TAB 分隔的原样 TSV。"""
+    sxhkd = box.home / "sxhkd"
+    sxhkd.mkdir()
+    (sxhkd / "sxhkdrc").write_text("super + semicolon\n\tomakase menu --gui\n")
+    env = {"DISPLAY": ":0", "SELECTOR_UI": "gui", "SXHKD_CONF_DIR": str(sxhkd)}
+    run("menu", "keys", env=env).assert_rc(0)
+    assert "Super + ;\t设置菜单\tomakase menu --gui" in cancel.read_text()
+
+
+def test_keys_page_gui_rejects_custom_input(run, box: Sandbox):
+    """rofi 允许输入候选外的自定义行：快捷键页只能执行候选里的命令。"""
+    sxhkd = box.home / "sxhkd"
+    sxhkd.mkdir()
+    (sxhkd / "sxhkdrc").write_text("super + semicolon\n\tomakase menu --gui\n")
+    marker = box.home / "custom-ran"
+    fake_rofi(box, answers=[f"touch {marker}"])
+    env = {"DISPLAY": ":0", "SELECTOR_UI": "gui", "SXHKD_CONF_DIR": str(sxhkd)}
+    run("menu", "keys", env=env).assert_rc(0)
+    time.sleep(0.2)
+    assert not marker.exists(), "自定义输入被当成命令执行了"
+
+
+def test_keys_page_tui_passes_aligned_rows_to_fzf(run, box: Sandbox, script):
+    """终端不认 rofi 的 tab-stops：TUI 候选行仍需按显示宽度补空格。"""
+    sxhkd = box.home / "sxhkd"
+    sxhkd.mkdir()
+    (sxhkd / "sxhkdrc").write_text("super + semicolon\n\tomakase menu --gui\n")
+    rows = box.home / "fzf-rows"
+    script("fzf", f"cat > {rows}\nexit 1\n")
+    env = {"DISPLAY": ":0", "SXHKD_CONF_DIR": str(sxhkd)}
+    run("menu", "keys", "--tui", env=env).assert_rc(0)
+    got = rows.read_text()
+    assert "设置菜单" in got
+    assert "\t" not in got, repr(got)
 
 
 def test_about_page_prints_without_rofi(run, box: Sandbox, cancel):
@@ -162,6 +199,16 @@ def test_plugins_page_runs_picked_plugin(run, box: Sandbox, pick):
     }
     run("menu", "plugins", env=env).assert_rc(0)
     assert marker.is_file(), box.called()
+
+
+def test_toggles_page_tui_keeps_inline_status(run, box: Sandbox, script):
+    """TUI 不认 tab-stops：开关状态仍用行内冒号，不用 TAB 冒充两列。"""
+    rows = box.home / "fzf-rows"
+    script("fzf", f"cat > {rows}\nexit 1\n")
+    run("menu", "toggles", "--tui", env={"DISPLAY": ":0"}).assert_rc(0)
+    got = rows.read_text()
+    assert "免打扰：关" in got
+    assert "\t" not in got, repr(got)
 
 
 def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
@@ -234,8 +281,27 @@ def test_no_selector_available_reports_clearly(run, box: Sandbox):
     assert "没有可用的界面" in r.err, r
 
 
+def test_keys_page_tui_runs_selected_command(run, box: Sandbox, script):
+    """TUI 的显示行和对齐命令来自同一次 ui-keys --align，选中仍需执行原始命令列。"""
+    sxhkd = box.home / "sxhkd"
+    (sxhkd / "conf.d").mkdir(parents=True)
+    (sxhkd / "sxhkdrc").write_text("super + k\n\tomakase notify -e 选中TUI\n")
+    script("fzf", "head -n1\n")
+    run(
+        "menu",
+        "keys",
+        "--tui",
+        env={"DISPLAY": ":0", "SXHKD_CONF_DIR": str(sxhkd)},
+    ).assert_rc(0)
+    for _ in range(40):
+        if any("选中TUI" in call for call in box.called()):
+            break
+        time.sleep(0.05)
+    assert any("选中TUI" in call for call in box.called()), box.called()
+
+
 def test_keys_page_runs_selected_command(run, box: Sandbox):
-    """选中一行后要执行**原始行**的第 3 列：对齐后的显示行不带 TAB，映射错就会执行错命令。"""
+    """选中一行后要执行第 3 列：GUI 直接拿原始 TSV 行，取错列就会执行错命令。"""
     sxhkd = box.home / "sxhkd"
     (sxhkd / "conf.d").mkdir(parents=True)
     # 用框架自己的键位（KEYS_LABEL 里有标签），命令借 notify 的 stub 留痕

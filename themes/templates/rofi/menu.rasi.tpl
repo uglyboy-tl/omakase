@@ -67,6 +67,8 @@ element-text {
   background-color: inherit;
   text-color:       inherit;
   padding: 8px 8px;
+  /* 快捷键页用前两个停靠点对齐三列；第二个停靠点留空给开关页：状态靠第三个停靠点右对齐 */
+  tab-stops:        [ 280px, 520px, 960px ];
 }
 
 element selected {

@@ -1,6 +1,6 @@
 """python 小工具：sxhkd 花括号展开、TSV 宽度对齐。
 
-`column_align` 是模块级脚本，只能喂 stdin；`sxhkd_shortcuts` 有 `main()`，
+`keys.py` 现在一个文件管三种模式：raw（doctor/单测）、`--rows`、`--align`；
 纯函数（`expand` / `iter_entries`）直接 import 测，命令行行为另外验一遍。
 """
 
@@ -30,7 +30,7 @@ def sxhkdrc(box: Sandbox) -> str:
 
 
 def test_expands_braces_line_by_line(py, sxhkdrc):
-    r = py("sxhkd_shortcuts.py", sxhkdrc).assert_rc(0)
+    r = py("keys.py", sxhkdrc).assert_rc(0)
     rows = [line.split("\t", 1)[1] for line in r.out_lines]
     assert len(rows) == 7, r.out  # 1 条普通 + 3 条音量 + 3 条桌面
     assert "XF86AudioRaiseVolume\tomakase volume up" in rows
@@ -40,7 +40,7 @@ def test_expands_braces_line_by_line(py, sxhkdrc):
 
 def test_expand_is_importable_and_aligned(py_lib):
     """组数一致时按键位顺序对齐；这是 expand 的核心约定，直接调函数。"""
-    import sxhkd_shortcuts as sx
+    import keys as sx
 
     pairs = list(sx.expand("super + {1,2}", "foo {a,b}"))
     assert pairs == [("super + 1", "foo a"), ("super + 2", "foo b")]
@@ -62,14 +62,60 @@ def test_expand_is_importable_and_aligned(py_lib):
 def test_lopsided_brace_groups_wrap(py, box: Sandbox, key: str, cmd: str, expected: list[str]):
     path = box.home / "lopsided.sxhkd"
     path.write_text(f"{key}\n\t{cmd}\n")
-    r = py("sxhkd_shortcuts.py", str(path)).assert_rc(0).assert_no_crash()
+    r = py("keys.py", str(path)).assert_rc(0).assert_no_crash()
     rows = [line.split("\t", 1)[1] for line in r.out_lines]
     assert rows == expected
 
 
+def test_keys_rows_meta_protocol_dedupes_and_prettifies(py, box: Sandbox):
+    conf = box.home / "keys.sxhkd"
+    conf.write_text("super + {a,b}\n\tfoo {1,2}\nsuper + a\n\tdup\n")
+    meta = f"F\t{conf}\t插件名\nF\t/missing/file\t别的\nL\tsuper + a\t框架标签\nD\tsuper\tSuper\n"
+    r = py("keys.py", "--rows", env={"_KEYS_META": meta})
+    assert r.rc == 0, r
+    assert r.out_lines == [
+        "Super + a\t框架标签\tfoo 1",
+        "Super + b\t插件名\tfoo 2",
+    ]
+    assert "keys:" in r.err
+    all_rows = py("keys.py", "--rows", "--all", env={"_KEYS_META": meta}).out_lines
+    assert len(all_rows) == 2, all_rows
+
+
+def test_keys_rows_align_appends_hidden_command(py, box: Sandbox):
+    conf = box.home / "keys.sxhkd"
+    conf.write_text("super + {a,b}\n\tfoo {1,2}\n")
+    meta = f"F\t{conf}\t插件名\nD\tsuper\tSuper\n"
+    rows = py("keys.py", "--rows", "--align", env={"_KEYS_META": meta}).out_lines
+    assert len(rows) == 2, rows
+    displays = [line.split("\x1f")[0] for line in rows]
+    assert all("\t" not in display for display in displays), rows
+    assert displays[0].startswith("Super + a") and "  foo 1" in displays[0], displays
+    assert [line.split("\x1f")[-1] for line in rows] == ["foo 1", "foo 2"], rows
+
+
+def test_keys_rows_align_keeps_tabs_inside_command(py, box: Sandbox):
+    conf = box.home / "keys-tab.sxhkd"
+    conf.write_text("super + t\n\tfoo\tbar\n")
+    rows = py("keys.py", "--rows", "--align", env={"_KEYS_META": f"F\t{conf}\t插件名\n"}).out_lines
+    assert len(rows) == 1, rows
+    display, cmd = rows[0].split("\x1f")
+    assert cmd == "foo\tbar", rows
+    assert "foo\tbar" in display, rows
+
+
+def test_keys_rows_warns_on_malformed_meta(py, box: Sandbox):
+    conf = box.home / "keys.sxhkd"
+    conf.write_text("super + a\n\tfoo\n")
+    meta = f"F\t{conf}\t插件名\nBROKEN\nF\t{conf}\ttoo\tmany\n"
+    r = py("keys.py", "--rows", env={"_KEYS_META": meta}).assert_rc(0)
+    assert "元数据第 2 行格式错误" in r.err
+    assert "元数据第 3 行格式错误" in r.err
+
+
 def test_column_align_matches_display_width(py):
     rows = ["a\t中文\tx", "bbbb\tdddd\ty"]
-    r = py("column_align.py", stdin="\n".join(rows) + "\n").assert_rc(0)
+    r = py("keys.py", "--align", stdin="\n".join(rows) + "\n").assert_rc(0)
     lines = r.out_lines
     assert len(lines) == 2
     # 「a」补到 bbbb 的 4 列宽，「中文」按 2 列宽补到 4
@@ -78,6 +124,6 @@ def test_column_align_matches_display_width(py):
 
 
 def test_column_align_empty_input_is_ok(py):
-    r = py("column_align.py", stdin="")
+    r = py("keys.py", "--align", stdin="")
     r.assert_rc(0)
     assert r.out == ""

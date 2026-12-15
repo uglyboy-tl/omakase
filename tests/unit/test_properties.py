@@ -22,7 +22,7 @@ if str(PY_LIB) not in sys.path:
 
 ansi_parse = importlib.import_module("ansi_parse")
 ansi_to_pango = importlib.import_module("ansi_to_pango")
-sxhkd_shortcuts = importlib.import_module("sxhkd_shortcuts")
+keys_tool = importlib.import_module("keys")
 
 _CALENDAR_DIR = PY_LIB.parents[1] / "plugins" / "calendar"
 if str(_CALENDAR_DIR) not in sys.path:
@@ -68,7 +68,7 @@ def test_column_align_keeps_line_count(rows: list[tuple[str, str]]):
     stdin = "".join(f"{key}\t{desc}\n" for key, desc in rows)
     # 用字节管道：文本模式会把 \r 规整成 \n，行数就对不上了
     done = subprocess.run(
-        [sys.executable, str(PY_LIB / "column_align.py")],
+        [sys.executable, str(PY_LIB / "keys.py"), "--align"],
         input=stdin.encode(),
         capture_output=True,
     )
@@ -107,7 +107,7 @@ def test_sxhkd_entry_count_matches_key_lines(lines: list[str]):
         for line in lines
         if line.strip() and not line.strip().startswith("#") and line[:1] not in (" ", "\t")
     )
-    entries = list(sxhkd_shortcuts.iter_entries(lines))
+    entries = list(keys_tool.iter_entries(lines))
     assert len(entries) == expected
     assert all(key for key, _ in entries)
 

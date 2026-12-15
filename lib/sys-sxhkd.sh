@@ -7,10 +7,16 @@ import core/args core/path log
 SXHKD_CONF_DIR="${SXHKD_CONF_DIR:-${SXHKD_DIR:-$XDG_CONFIG_HOME/sxhkd}}"
 
 # 按 sxhkd 的加载顺序打印绝对路径：sxhkdrc -> conf.d/*.sxhkd -> *.conf
+# 同时填充 SXHKD_CONF_FILES，同进程取值可写 `sxhkd_conf_files > /dev/null` 后读数组（不 fork）
+declare -ga SXHKD_CONF_FILES=()
 sxhkd_conf_files() {
+  SXHKD_CONF_FILES=()
   local f
   for f in "$SXHKD_CONF_DIR/sxhkdrc" "$SXHKD_CONF_DIR"/conf.d/*.sxhkd "$SXHKD_CONF_DIR"/*.conf; do
-    [ -f "$f" ] && printf '%s\n' "$f"
+    [ -f "$f" ] && {
+      SXHKD_CONF_FILES+=("$f")
+      printf '%s\n' "$f"
+    }
   done
   return 0
 }

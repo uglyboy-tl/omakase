@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# menu-toggles.sh - 开关页：列出「标签：开/关」，选中即翻转
+# menu-toggles.sh - 开关页：列出「标签<TAB><空><TAB><空><TAB>开/关」（GUI 靠 rofi tab-stops 分列），选中即翻转
 
 set -euo pipefail
 
@@ -11,7 +11,13 @@ toggle_items() {
   local key label state
   while IFS=$'\t' read -r key label state; do
     case "$state" in 1) state=开 ;; *) state=关 ;; esac
-    printf '%s：%s\n' "$label" "$state"
+    if [ "${SELECTOR_UI:-}" = gui ]; then
+      # 前两个停靠点留空，状态靠第三个停靠点（960px）右对齐
+      printf '%s\t\t\t%s\n' "$label" "$state"
+    else
+      # 终端不认 rofi 的 tab-stops：TUI 用行内分隔符，不做假分列
+      printf '%s：%s\n' "$label" "$state"
+    fi
   done < <(omakase plugin toggle --list)
 }
 

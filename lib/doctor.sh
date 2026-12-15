@@ -259,7 +259,7 @@ doctor_wiring() {
     # 框架标签指向的键位已经不在任何 sxhkd 配置里：菜单会列出按了没反应的快捷键
     # sxhkd 支持花括号展开（XF86Audio{RaiseVolume,LowerVolume}），必须用展开后的键位比
     local parsed="" key
-    parsed="$("$SXHKD_CMD" "${confs[@]}" 2> /dev/null)" || parsed=""
+    parsed="$("$KEYS_CMD" "${confs[@]}" 2> /dev/null)" || parsed=""
     if [ -z "$parsed" ]; then
       printf '  - 解析不出 sxhkd 键位（缺 python3 或脚本报错），跳过标签检查\n'
     else
@@ -563,12 +563,9 @@ doctor_state() {
 
 doctor_paths() {
   local state_home config_dir cache_dir
-  path.state_dir > /dev/null
-  state_home="$SCRIPT_STATE_DIR"
-  path.config_dir > /dev/null
-  config_dir="$SCRIPT_CONFIG_DIR"
-  path.cache_dir > /dev/null
-  cache_dir="$SCRIPT_CACHE_DIR"
+  path.state_dir state_home
+  path.config_dir config_dir
+  path.cache_dir cache_dir
   printf 'omakase %s\n\n路径\n' "$(version_read)"
   printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
   printf '  %s 产物目录      %s\n' "$(_dir_mark "$config_dir")" "$config_dir"
@@ -820,11 +817,12 @@ doctor_themes() {
     _note "仓库里没有调色板，跳过用户主题的缺键检查"
     return 0
   }
-  path.config_dir > /dev/null
+  local config_dir
+  path.config_dir config_dir
   local -a ref_keys=()
   mapfile -t ref_keys < <(
     grep -rhoE '\{\{ [a-z0-9_]+ \}\}' "$TEMPLATES_DIR" "$THEMES_USER_DIR/templates" \
-      "$OMAKASE_HOME"/plugins/*/*.tpl "$SCRIPT_CONFIG_DIR"/plugins/*/*.tpl 2> /dev/null |
+      "$OMAKASE_HOME"/plugins/*/*.tpl "$config_dir"/plugins/*/*.tpl 2> /dev/null |
       sed 's/[{} ]//g' | sort -u
   )
   local key keys=""

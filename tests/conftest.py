@@ -112,7 +112,7 @@ def sh(box: Sandbox):
 
 @pytest.fixture
 def py(box: Sandbox):
-    """跑 lib/python/ 下当命令用的脚本：`py("column_align.py", stdin="a\tb")`。"""
+    """跑 lib/python/ 下当命令用的脚本：`py("keys.py", "--align", stdin="a\tb")`。"""
 
     def _py(script: str, *argv: str, stdin: str = "", env: dict[str, str] | None = None):
         return run_py(box, script, *argv, stdin=stdin, extra_env=env)

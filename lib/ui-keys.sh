@@ -3,7 +3,7 @@
 
 import core/args sys-sxhkd plugin/common
 
-SXHKD_CMD="$OMAKASE_HOME/lib/python/sxhkd_shortcuts.py"
+KEYS_CMD="$OMAKASE_HOME/lib/python/keys.py"
 
 # 框架自己的键位说明；插件的键位不写在这里（标签用插件自己的 name）
 declare -gA KEYS_LABEL=(
@@ -24,64 +24,57 @@ declare -gA KEYS_LABEL=(
 declare -gA KEYS_DISPLAY=([super]="Super" [alt]="Alt" [ctrl]="Ctrl" [shift]="Shift" [semicolon]=";" [Print]="PrtSc")
 
 KEYS_SHOW_ALL=0
-
-# 结果写 _KEYS_PRETTY（不 echo，避免每行 fork）
-_KEYS_PRETTY=""
-_keys_prettify() {
-  local key="$1" word out=""
-  for word in $key; do
-    out+="${KEYS_DISPLAY[$word]:-$word} "
-  done
-  _KEYS_PRETTY="${out% }"
-}
+KEYS_ALIGN=0
 
 # 键位来源：sxhkd 实际加载的配置（无标签）+ 第一方/已启用插件的静态键位片段（带插件名）
 # 输出 file<TAB>label
 _keys_files() {
-  local f
-  while IFS= read -r f; do printf '%s\t\n' "$f"; done < <(sxhkd_conf_files)
-  local dir line name
-  while IFS=$'\t' read -r _ dir; do
+  local f dir line name
+  sxhkd_conf_files > /dev/null
+  for f in "${SXHKD_CONF_FILES[@]}"; do printf '%s\t\n' "$f"; done
+  plugin_active_dirs > /dev/null
+  for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
     [ -f "$dir/bindings.sxhkd" ] || continue
     name=""
     while IFS= read -r line; do
       case "$line" in
         name=*)
           name="${line#name=}"
+          name="${name//$'\t'/ }"
           break
           ;;
       esac
     done < "$dir/plugin.conf"
     printf '%s\t%s\n' "$dir/bindings.sxhkd" "$name"
-  done < <(plugin_active_dirs)
+  done
 }
 
-# 同一键位取首次出现（即 sxhkd 加载顺序）
+# 同一键位取首次出现（即 sxhkd 加载顺序）；解析/去重/标签/美化交给一次 Python 引擎
 keys_rows() {
-  local file key cmd label
-  local -A seen=() file_label=()
-  local -a files=()
+  local file label key word meta="" has_files=0
   while IFS=$'\t' read -r file label; do
-    files+=("$file")
-    [ -n "$label" ] && file_label["$file"]="$label"
+    has_files=1
+    printf -v meta '%sF\t%s\t%s\n' "$meta" "$file" "$label"
   done < <(_keys_files)
-  [ "${#files[@]}" -gt 0 ] || return 0
-
-  while IFS=$'\t' read -r file key cmd; do
-    [ -n "$key" ] || continue
-    [ -n "${seen[$key]:-}" ] && continue
-    seen["$key"]=1
-    label="${KEYS_LABEL[$key]:-${file_label[$file]:-}}"
-    [ -n "$label" ] || [ "$KEYS_SHOW_ALL" = 1 ] || continue
-    _keys_prettify "$key"
-    printf '%s\t%s\t%s\n' "$_KEYS_PRETTY" "$label" "$cmd"
-  done < <("$SXHKD_CMD" "${files[@]}")
+  [ "$has_files" = 1 ] || return 0
+  for key in "${!KEYS_LABEL[@]}"; do
+    printf -v meta '%sL\t%s\t%s\n' "$meta" "$key" "${KEYS_LABEL[$key]}"
+  done
+  for word in "${!KEYS_DISPLAY[@]}"; do
+    printf -v meta '%sD\t%s\t%s\n' "$meta" "$word" "${KEYS_DISPLAY[$word]}"
+  done
+  local -a opts=()
+  [ "$KEYS_SHOW_ALL" = 1 ] && opts+=(--all)
+  [ "$KEYS_ALIGN" = 1 ] && opts+=(--align)
+  _KEYS_META="$meta" python3 "$KEYS_CMD" --rows "${opts[@]}"
 }
 
 keys_cli() {
   args.init "快捷键数据：一行一个「键位<TAB>描述<TAB>命令」"
   args.add_options "all" "" "列出 sxhkd 加载到的全部键位（含用户自己的）"
+  args.add_options "align" "" "按显示宽度对齐前两列，并附带原始命令列（TUI 用）"
   args.process "$@"
   args.has "--all" && KEYS_SHOW_ALL=1
+  args.has "--align" && KEYS_ALIGN=1
   keys_rows
 }
