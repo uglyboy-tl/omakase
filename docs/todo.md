@@ -13,44 +13,6 @@
   - [ ] `_show_colors_file` 直接拼 `$OMAKASE_HOME/themes/colors/<名>/colors.toml`，绕过了 `omakase ui-theme`（全项目唯一一处）
   - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」
 
-- [ ] `lib/core/cache.sh` 已写好但零调用方：三条路径（rm / 改 / cat）已把 fork 压到最低，暂时保留；接入前不要删。
-
-## 其它入口的性能（审计出、待判断）
-
-已进 `tests/perf/budgets.txt` 监控，是否优化/删除待定。主题渲染已收口
-（换主题 42ms / 同主题 26ms，由 `ui-theme <名>` / `<同名>` 预算行守着；不再考虑换引擎语言）。
-发现的问题：
-
-- 菜单组已收口：`menu` 21ms（共享底座）+ 三路并行取数 ~25ms 是下限，theme / wallpaper /
-  terminal-font 都在 46–52ms。菜单里只剩 `menu keys` 的 Python 启动与 `ui-theme` 的全量渲染。
-- [ ] `ui-keys`（32ms）与 `menu keys`（68ms）不是同级实现：后者 = 起一个 `omakase ui-keys` 子进程
-      （32ms）+ `python3 column_align`（12ms）+ 选择器（~8ms，真机 ~30ms）+ 菜单壳（8ms）。
-      `ui-keys` 本身 32ms 里 18.7ms 是 `sxhkd_shortcuts.py`（解释器启动 11ms + 解析 8ms）。
-  - [ ] 单进程对齐不可行：mawk 是字节序（`length` 数字节），本机无 `column`/`gawk`，bash 只数字符不数宽度，
-        CJK 列会错位；`python3 -S` 能省 3.5ms 但会让 column_align 逃出子进程覆盖率记录，不做。
-        可行途径只剩缓存对齐结果（按行哈希，warm ≈2ms），且得由 `ui-keys` 自己提供（menu 不能读
-        cache 目录），大约 10ms。
-  - [ ] 真正的大头是搬走 `sxhkd_shortcuts.py` 的解释器成本（两者都付）：需重写 `{a,b}` 展开，
-        有属性测试兜底，但风险与收益要单独评估。
-- [x] `menu terminal-font` 的样张改批量：`ui-terminal-font --preview all` 一次给出「字体<TAB>路径」
-      （索引文件记路径，不靠目录反查——反查要先算哈希，每家一次 fork），缺的当场并行补一次。
-      `menu terminal-font` warm 133 → 59ms。没有 mtime 校验：样张只在首次生成，重装字体后要删
-      `cache/font-preview` 或递增 `cache_ver` 才会更新——命中一次 `stat` 就会吃掉批量收益。
-- [x] `menu wallpaper` 慢在 `wallpaper_previews` 用 `$( )` 包 `wallpaper_preview`：每个风格一个子 shell
-      （25 套 = 25 次 fork）。两个函数本来就把结果放在 `_WALLPAPER_*`，直接读即可：
-      `--preview all` 93 → 28ms，`menu wallpaper` 120 → 62ms。
-- [ ] `plugin run bluetooth`（71ms / 1100 命令 / 0 次嵌套 boots）：既不后端也不启动，是逐行 bash
-      解析 `bluetoothctl` 输出的循环。改成一次 `awk` 提字段；它在点击路径上，用户能感到。
-- [ ] `volume up` / `brightness up` 的后端降级链在「后端存在但输出为空」时会把 4 个后端都试一遍；
-      真实环境少见，暂不动。
-- [x] 菜单底座 `menu/ui.sh`：`ui_boot` 里最肥的是 `log.redirect`（每页都走）。它有一次
-      `$(basename …)` + `$(log.path …)` + `$(path.log_dir)` 三个 fork，改成纯 bash 展开与
-      同进程取变量（`path.log_dir > /dev/null` 让 `:=` 赋值落到当前 shell）。每页 −2.5ms。
-      剩下的 `core/console.sh` 的 `mkdir -p` 也加了 `[ -d ]` 短路（每页再 −1ms 的 fork，代价 +1 条 bash 命令）。
-      唯一没动的是 `log.trim` 的 `stat`：要省得降低它调用频率，不值。
-- [ ] 归因方法（之后行情变了重判）：绝对 ms 只能排序，要分「我们的循环重」与「外部后端慢」，得看
-      「进程数 / 命令数 / 外部 fork 数」：fork 少而命令多 = bash 循环重；fork 多 = 外部调用。
-
 ## doctor 优化
 
 - [ ] 退出码别靠 `grep '✗'`：改 `_fail`/`_warn` 计数器（标记或颜色一改就静默失效）
@@ -86,10 +48,7 @@
   - [ ] `lib/sys-sxhkd.sh`（守护进程）、`lib/sys-screensaver/service.py`（D-Bus 服务）
   - [ ] `plugins/bluetooth` 的菜单交互（扫描 / 配对 / 连接）
   - [ ] `lib/python/image_cache.py` 的缓存失效路径（不依赖桌面，可纯函数测）
-- [x] `pytest-randomly` 打乱顺序：已接入，seed 随失败输出，可用 `--randomly-seed=<n>` 复现
-- [x] `hypothesis` 属性测试：覆盖 5 个模块后收口（清单与性质见 `tests/unit/test_properties.py`）
 - [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 与 bash 都不到一半；
       `lib/sys-screensaver/service.py` 与 `lib/python/image_preview.py` 几乎为 0，优先补
 - [ ] 属性测试第二批（收益递减，有真实 bug 再补）：`ansi_to_ansi` 往返、`image_cache` 幂等、
       `lib/config.sh` 读任意坏配置不崩
-- [x] **不引入 `hyperfine`**：`pytest-benchmark` 已覆盖热身/多轮/min/基线对比，临时 A/B 才装
