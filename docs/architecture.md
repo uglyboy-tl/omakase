@@ -77,10 +77,11 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
 `$XDG_STATE_HOME/omakase/`（当前值、开关、日志、安装清单）、`$XDG_CACHE_HOME/omakase/`（预览缓存）。
 仓库目录永远只读 —— 所有脚本自定位根目录的前提。
 
-**同进程取值不 fork**：`path.*_dir` 先 `: ${SCRIPT_*_DIR:=…}` 再打印，所以用
-`path.config_dir > /dev/null` 后读 `$SCRIPT_CONFIG_DIR`（`state` / `cache` / `log` 同理）；
-配置值用 `omakase_conf_var <变量> <键>`。不要写 `"$(path.config_dir)/…"` 或 `"$(omakase_conf 键)"`，
+**同进程取值不 fork**：返回单值的公开函数支持末尾可选输出变量（不传仍打印），用
+`path.config_dir <变量>` 直接取目录，`cache.dir` / `cache.path` / `cache.get <ns> <键> <ttl> <变量>`
+同理；配置值用 `omakase_conf_var <变量> <键>`。不要写 `"$(path.config_dir)/…"` 或 `"$(omakase_conf 键)"`，
 那是为一次字符串拼接白起子 shell；打印版只在结果要跨进程或给用户看时用。
+（旧写法 `path.*_dir > /dev/null` 后读 `$SCRIPT_*_DIR` 仍能工作，新代码用输出变量。）
 
 样例：`themes/palette.sh`（路径与配置）、`lib/log.sh`（路径）、`lib/config.sh`（配置）。
 

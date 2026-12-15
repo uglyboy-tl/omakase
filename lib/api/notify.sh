@@ -51,15 +51,18 @@ notify_cli() {
   args.add_options "EXAMPLE" "-e 磁盘快满了" "以错误级别发通知"
   args.add_options "EXAMPLE" "--osd 30 音量" "带进度条的指示条"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   if [ "${#pos[@]}" -eq 0 ]; then
     console.stderr "omakase notify: 缺少要发送的文本（帮助见 omakase help）"
     return 1
   fi
 
   if args.has "--osd"; then
-    notify_osd "$(args.get "--osd")" "${pos[*]}"
+    local osd=""
+    args.get.into osd "--osd" || true
+    notify_osd "$osd" "${pos[*]}"
     return
   fi
 

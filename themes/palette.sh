@@ -10,9 +10,9 @@
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/path
 
-# 同进程求值（只把 echo 重定向掉）拿路径，不开 $( )
-path.config_dir > /dev/null
-path.state_dir > /dev/null
+# 同进程求值拿路径，不开 $( )
+path.config_dir THEMES_CONFIG_DIR
+path.state_dir THEMES_STATE_DIR
 
 # 圆角是设计常量：窗口外框交给 picom，只剩输入栏/菜单项这类窗口内部元素要用它，
 # 和 picom 的 corner-radius 保持同一个值就统一了。
@@ -26,13 +26,13 @@ _RENDER_FONTS_LOADED=0
 
 # 仓库与用户两层：同名主题用户目录整只覆盖仓库那份
 OMAKASE_THEMES_DIR="${OMAKASE_THEMES_DIR:-$OMAKASE_HOME/themes}"
-THEMES_USER_DIR="${THEMES_USER_DIR:-$SCRIPT_CONFIG_DIR/themes}"
+THEMES_USER_DIR="${THEMES_USER_DIR:-$THEMES_CONFIG_DIR/themes}"
 THEMES_USER_DIR="${THEMES_USER_DIR%/}"
 COLORS_DIR="$OMAKASE_THEMES_DIR/colors"
 TEMPLATES_DIR="$OMAKASE_THEMES_DIR/templates"
 RENDER_CONF_FILE="${RENDER_CONF_FILE:-$OMAKASE_THEMES_DIR/render.conf}"
 # shellcheck disable=SC2034  # render.sh 与 cli 消费
-STATE_DIR="$SCRIPT_STATE_DIR"
+STATE_DIR="$THEMES_STATE_DIR"
 
 # 渲染输入里的配置值（字体/尺寸/图标）：进程内读，与 `omakase config` 同一份 config 引擎
 render_fonts_load() {
@@ -153,7 +153,7 @@ render_signature() { # [主题名]
   local -a tpls=("$TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*/*.tpl
     "$THEMES_USER_DIR"/templates/*.tpl "$THEMES_USER_DIR"/templates/*/*.tpl
     "$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf
-    "$SCRIPT_CONFIG_DIR"/plugins/*/*.tpl "$SCRIPT_CONFIG_DIR"/plugins/*/render.conf)
+    "$THEMES_CONFIG_DIR"/plugins/*/*.tpl "$THEMES_CONFIG_DIR"/plugins/*/render.conf)
   local -a palettes=()
   if [ -n "${1:-}" ] && theme_dir "$1"; then
     palettes=("$REPLY/colors.toml")

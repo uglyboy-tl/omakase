@@ -6,10 +6,10 @@ import core/args core/path config api/notify log
 WALLPAPER_DEFAULT_CMD="@feh"
 
 # 图源 / 后端命令按需读配置（不 fork）；状态文件同进程求值。环境变量优先。
-path.state_dir > /dev/null
+path.state_dir WALLPAPER_STATE_DIR
 WALLPAPER_DIR="${WALLPAPER_DIR:-}"
 WALLPAPER_CMD="${WALLPAPER_CMD:-}"
-WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-$SCRIPT_STATE_DIR/wallpaper/current}"
+WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-$WALLPAPER_STATE_DIR/wallpaper/current}"
 
 # 内部结果用变量回传，不用 $( )：这些函数在每次换图时都会走，省一个子 shell 是一个
 _WALLPAPER_STYLE_DIR=""
@@ -207,9 +207,10 @@ wallpaper_cli() {
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
   args.add_options "ARG" "风格名" "要切换到的壁纸风格"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
-  local preview_arg
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
+  local preview_arg=""
   if args.has "-l" "--list"; then
     wallpaper_list
     return 0
@@ -219,7 +220,7 @@ wallpaper_cli() {
     return 0
   fi
   if args.has "-p" "--preview"; then
-    preview_arg="$(args.get "-p" "--preview")"
+    args.get.into preview_arg "-p" "--preview"
     if [ "$preview_arg" = all ]; then
       wallpaper_previews
     else

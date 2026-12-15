@@ -3,18 +3,18 @@
 
 import core/args core/path
 
-# 路径同进程求值（path.*_dir 把结果落到 SCRIPT_*_DIR）：模块级不 fork
-path.config_dir > /dev/null
+# 路径同进程求值（输出变量）：模块级不 fork
+path.config_dir OMAKASE_CONFIG_DIR
 
 OMAKASE_CONF_DEFAULTS_FILE="${OMAKASE_CONF_DEFAULTS_FILE:-${OMAKASE_HOME:-}/defaults/default.conf}"
-OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$SCRIPT_CONFIG_DIR/local.conf}"
+OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$OMAKASE_CONFIG_DIR/local.conf}"
 
 # 加载标记
 declare -g _CONFIG_LOADED=0
 
 # 插件目录的唯一定义处（plugin.sh 直接用这两个值）
 : "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
-: "${OMAKASE_PLUGIN_USER_DIR:=$SCRIPT_CONFIG_DIR/plugins}"
+: "${OMAKASE_PLUGIN_USER_DIR:=$OMAKASE_CONFIG_DIR/plugins}"
 
 # 系统默认值与用户 local.conf 直接 source；插件配置（仓库 + 用户目录）只当数据解析，绝不执行
 _config_load() {
@@ -97,8 +97,9 @@ config_cli() {
   args.add_options "ARG" "键" "配置键名，可给多个"
   args.add_options "EXAMPLE" "ui_font_family volume_step" "一次读多个键"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   if [ "${#pos[@]}" -eq 0 ]; then
     args.show_help >&2
     return 1

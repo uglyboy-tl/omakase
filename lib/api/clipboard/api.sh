@@ -18,17 +18,18 @@ clipboard_put() {
 
 clipboard_cli() {
   plugin_alias_exec clipboard "$@" && return 0
-  local mime src
+  local mime="" src=""
   args.init "把文件内容写进剪贴板"
   args.add_options "type" "t" "内容类型（MIME），默认 text/plain" "VALUE"
   args.add_options "ARG" "file" "源文件；不给就从 stdin 读"
   args.add_options "NOTICE" "不给文件就把 stdin 的内容写进去"
   args.add_options "EXAMPLE" "-t image/png shot.png" "把 PNG 放进剪贴板"
   args.process "$@"
-  mime="$(args.get "-t" "--type")" || mime=text/plain
+  args.get.into mime "-t" "--type" || mime=text/plain
   [ -n "$mime" ] || mime=text/plain
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   src="${pos[0]:-}"
   if [ -n "$src" ] && [ ! -r "$src" ]; then
     console.stderr "omakase clipboard: 读不到文件 $src"

@@ -29,8 +29,9 @@ plugin_paths_cli() {
   args.init "第一方插件里某个文件的 id 与路径"
   args.add_options "ARG" "文件名" "如 bindings.sxhkd"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   local name="${pos[0]:-}"
   [ -n "$name" ] || {
     printf '用法: omakase plugin paths <文件名>\n' >&2

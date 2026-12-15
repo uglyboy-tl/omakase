@@ -1,19 +1,10 @@
 #!/usr/bin/env bash
-# core/console.sh - 输出底座：写一行 + 非交互时的重定向保护
+# core/console.sh - 输出底座：stdout / stderr + 非交互时的重定向保护
 #
 # 取自 bashlet 的 lib/std/console.sh 与 lib/std/console.epipe.sh（MIT），
 # 只留本项目用到的部分（宽度对齐那套没需求，见 docs/architecture.md）。
 
-# 唯一的写入口：<目标> <文本...>，目标是 "-" 走 stdout，其余当作文件追加
-console.line() {
-  if [ "$1" = "-" ]; then
-    printf '%s\n' "${*:2}"
-  else
-    printf '%s\n' "${*:2}" >> "$1"
-  fi
-}
-
-console.stdout() { console.line - "$@"; }
+console.stdout() { printf "%s\n" "$*"; }
 
 console.stderr() { printf '%s\n' "$*" >&2; }
 

@@ -8,8 +8,8 @@ import core/args core/path config api/notify
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
 
 # 样张缓存目录（同进程求值，不 fork）
-path.cache_dir > /dev/null
-FONT_PREVIEW_DIR="$SCRIPT_CACHE_DIR/font-preview"
+path.cache_dir FONT_CACHE_DIR
+FONT_PREVIEW_DIR="$FONT_CACHE_DIR/font-preview"
 FONT_INDEX="$FONT_PREVIEW_DIR/index"
 
 font_require_fontconfig() {
@@ -226,8 +226,9 @@ terminal_font_cli() {
   args.add_options "preview" "p" "打印某个字体样张的图片路径；all 为保留值（批量输出「字体<TAB>路径」）" "VALUE"
   args.add_options "ARG" "字体名" "要切换到的字体"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   font_require_fontconfig || return 1
   if args.has "-l" "--list"; then
     font_list
@@ -239,8 +240,8 @@ terminal_font_cli() {
   fi
   if args.has "-p" "--preview"; then
     font_require_magick || return 1
-    local preview
-    preview="$(args.get "-p" "--preview")"
+    local preview=""
+    args.get.into preview "-p" "--preview"
     if [ "$preview" = all ]; then
       font_previews_all
     else

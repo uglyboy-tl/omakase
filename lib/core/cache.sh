@@ -1,51 +1,66 @@
 #!/usr/bin/env bash
-# core/cache.sh - 通用 TTL 缓存：按「命名空间 + 键」把一段内容存到本地，TTL 内视为新鲜
+# core/cache.sh - 通用 TTL 缓存：按命名空间+键存内容，只做存储与新鲜度判定
 #
-# 取自 bashlet 的 lib/std/cache.sh（MIT），只把 import 路径换成 core/path。
+# 取自 bashlet 的 lib/std/cache.sh（MIT），只把 import 路径换成 core/output、core/path。
 #
 # 只做**存储与新鲜度判定**——「什么时候允许缓存、命中要不要打日志、失败要不要降级用旧值」
 # 是调用方的策略（见 ext/requests.cache 的过期降级、各脚本自己的开关与 TTL 默认值）。
 #
 # 目录走 core/path:path.cache_dir，所以 SCRIPT_CACHE_DIR / XDG_CACHE_HOME 能覆盖；
 # 命名空间落成子目录，互不干扰。键取哈希：优先 sha256sum，取不到退回 cksum。
+# cache.dir/cache.path 支持末尾可选输出变量，cache.get 支持第 4 个；cache.key 输出并写 _CACHE_KEY，
+# cache.path 同时写 _CACHE_PATH；不传变量时打印，内部路径拼装不层层起子 shell。
+# 仅面向文本内容（不含 NUL）；cache.get 保留尾部换行。
 
+import core/output
 import core/path
 
-# [<ns>] → 缓存根目录（或根下的命名空间目录），按需创建；取不到目录返回非 0
-#
-# 不做「根目录取一次就记住」：调用方都是 `$(cache.dir ...)`，命令替换跑在子 shell 里，
-# 函数内的赋值出不来——那个缓存从来就没生效过，留着只会误导。
-cache.dir() {
+_CACHE_DIR=""
+_CACHE_PATH=""
+_CACHE_KEY=""
+
+# 每次重算目录：公开 API 多在 $(...) 子 shell 里调用，缓存赋值回不来
+_cache.resolve_dir() {
 	local dir
-	dir="$(path.cache_dir)" || return 1
+	path.cache_dir dir || return 1
 	[[ -n ${1:-} ]] && dir="$dir/$1"
 	[[ -d $dir ]] || mkdir -p "$dir" 2> /dev/null || return 1
-	printf '%s' "$dir"
+	_CACHE_DIR="$dir"
 }
 
-# <段...> → 定长键（内容相同则键相同；段序不同、段里含分隔符都不会撞）
-cache.key() {
-	# 不走命令替换：bash 的命令替换会丢弃 NUL 并往 stderr 告警，
-	# 分隔符一丢，cache.key a b 与 cache.key ab 就撞成同一个键
-	# 用内建判断，避免为一个哈希函数拖进 std/system
-	if command -v sha256sum > /dev/null 2>&1; then
-		printf '%s\0' "$@" | sha256sum | cut -c1-40
-	else
-		# 没有 sha256sum 时退回 cksum；两段之间补个 -，别把「校验和 + 长度」粘成一个数
-		printf '%s\0' "$@" | cksum | tr -s ' ' '-'
-	fi
-}
-
-# <ns> <键> → 文件路径（顺带创建目录；不判断存在与否）
-cache.path() {
-	local dir key="${2:-}"
-	# 键正常来自上面的哈希函数（定长），但含 / 或 .. 的键会写到自己命名空间外面去
+_cache.resolve_path() {
+	local key="${2:-}"
+	# 键含 / 或 .. 会写到自己命名空间外面去
 	[[ $key != */* && $key != *..* ]] || return 1
-	dir="$(cache.dir "${1:-default}")" || return 1
-	printf '%s/%s' "$dir" "$key"
+	_cache.resolve_dir "${1:-default}" || return 1
+	_CACHE_PATH="$_CACHE_DIR/$key"
 }
 
-# <文件> [<ttl 秒>] → 0=新鲜。文件不存在、ttl 非法或 <=0 都算不新鲜。
+cache.dir() {
+	_cache.resolve_dir "${1:-}" || return 1
+	output.write "${2:-}" "$_CACHE_DIR"
+}
+
+cache.key() {
+	# 命令替换会丢弃 NUL，用内建拼接避免撞键；结果同时写入 _CACHE_KEY
+	local s r n
+	if command -v sha256sum > /dev/null 2>&1; then
+		s="$(printf '%s\0' "$@" | sha256sum)"
+		_CACHE_KEY="${s:0:40}"
+	else
+		# 无 sha256sum 时退回 cksum；用 - 分隔校验和与长度
+		s="$(printf '%s\0' "$@" | cksum)"
+		read -r r n <<< "$s"
+		_CACHE_KEY="$r-$n"
+	fi
+	printf '%s' "$_CACHE_KEY"
+}
+
+cache.path() {
+	_cache.resolve_path "$1" "$2" || return 1
+	output.write "${3:-}" "$_CACHE_PATH"
+}
+
 cache.fresh() {
 	local file="$1" ttl="${2:-0}" mtime
 	[[ -f $file ]] || return 1
@@ -57,11 +72,9 @@ cache.fresh() {
 	((now - mtime < ttl))
 }
 
-# <ns> <键> <内容> → 原子落盘（同目录临时文件 + mv，避免读到半截文件）。写失败返回非 0。
 cache.put() {
-	local f tmp
-	f="$(cache.path "$1" "$2")" || return 1
-	tmp="$f.$$"
+	_cache.resolve_path "$1" "$2" || return 1
+	local f="$_CACHE_PATH" tmp="$_CACHE_PATH.$$"
 	printf '%s' "${3:-}" > "$tmp" 2> /dev/null || {
 		rm -f "$tmp"
 		return 1
@@ -72,17 +85,17 @@ cache.put() {
 	}
 }
 
-# <ns> <键> [<ttl 秒>] → stdout 内容；缺失或过期返回非 0
 cache.get() {
-	local f
-	f="$(cache.path "$1" "$2")" || return 1
-	cache.fresh "$f" "${3:-0}" || return 1
-	printf '%s' "$(<"$f")"
+	_cache.resolve_path "$1" "$2" || return 1
+	local _f="$_CACHE_PATH" _c=""
+	cache.fresh "$_f" "${3:-0}" || return 1
+	# 文本缓存（不含 NUL），内建读文件省 cat；保留尾部换行
+	[[ -r $_f ]] || return 1
+	IFS= read -r -d '' _c < "$_f" || [[ -n $_c || ! -s $_f ]] || return 1
+	output.write "${4:-}" "$_c"
 }
 
-# [<ns>] → 删掉整个命名空间（不给参数就是全部），调试与强制刷新用
 cache.clear() {
-	local dir
-	dir="$(cache.dir "${1:-}")" || return 1
-	rm -rf "$dir"
+	_cache.resolve_dir "${1:-}" || return 1
+	rm -rf "$_CACHE_DIR"
 }

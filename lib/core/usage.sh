@@ -85,22 +85,28 @@ usage.footer() {
 }
 
 usage.show() { # <选项表> <参数表> <示例表> <提示表>
+  local -n _opts_ref=$1
+  local -n _args_ref=$2
+  local -n _examples_ref=$3
+  local -n _notices_ref=$4
+  local _a=${#_ARGS_SUBCOMMANDS_DESC[@]} _b=${#_opts_ref[@]} _c=${#_args_ref[@]}
+  local _d=${#_examples_ref[@]} _e=${#_notices_ref[@]}
   local -i has_sub=0 has_opts=0 has_args=0
-  (( $(array.len "$1") > 0 )) && has_opts=1
-  (( $(array.len "$2") > 0 )) && has_args=1
-  [[ -z $_ARGS_CURRENT_SUBCOMMAND ]] && (( $(array.len _ARGS_SUBCOMMANDS_DESC) > 0 )) && has_sub=1
+  ((_b > 0)) && has_opts=1
+  ((_c > 0)) && has_args=1
+  [[ -z $_ARGS_CURRENT_SUBCOMMAND && $_a -gt 0 ]] && has_sub=1
 
   console.stdout ""
   usage.title
   console.stdout ""
   usage.usage "$has_sub" "$has_opts" "$has_args"
 
-  [[ -z $_ARGS_CURRENT_SUBCOMMAND ]] && [[ $(array.len _ARGS_SUBCOMMANDS_DESC) -gt 0 ]] &&
+  [[ -z $_ARGS_CURRENT_SUBCOMMAND && $_a -gt 0 ]] &&
     { usage.section "子命令"; usage.section.items _ARGS_SUBCOMMANDS_DESC; }
-  [[ $(array.len "$1") -gt 0 ]] && { usage.section "选项"; usage.section.items "$1"; }
-  [[ $(array.len "$2") -gt 0 ]] && { usage.section "参数"; usage.section.items "$2"; }
-  [[ $(array.len "$3") -gt 0 ]] && { usage.section "例子"; usage.section.items "$3"; }
-  if [[ $(array.len "$4") -gt 0 ]]; then
+  [[ $_b -gt 0 ]] && { usage.section "选项"; usage.section.items "$1"; }
+  [[ $_c -gt 0 ]] && { usage.section "参数"; usage.section.items "$2"; }
+  [[ $_d -gt 0 ]] && { usage.section "例子"; usage.section.items "$3"; }
+  if [[ $_e -gt 0 ]]; then
     # NOTICE 只存文本（键即内容）：排序后逐条输出，顺序固定
     local notice
     local -a notice_list=()

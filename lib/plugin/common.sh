@@ -3,17 +3,15 @@
 #
 # 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
 
-# 路径走 core/path，同进程求值（不 fork），尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR
+# 路径走 core/path，同进程求值（不 fork，输出变量回传）
 import core/path
 
-path.config_dir > /dev/null
-path.state_dir > /dev/null
-
-_PLUGIN_CONFIG_DIR="$SCRIPT_CONFIG_DIR"
+path.config_dir _PLUGIN_CONFIG_DIR
+path.state_dir _PLUGIN_STATE_ROOT
 _PLUGIN_REPO_DIR="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
 _PLUGIN_USER_DIR="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$_PLUGIN_CONFIG_DIR/plugins}}"
 _PLUGIN_ENABLED_CONF="${PLUGINS_CONF:-$_PLUGIN_CONFIG_DIR/plugins.conf}"
-_PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$SCRIPT_STATE_DIR/plugins}"
+_PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$_PLUGIN_STATE_ROOT/plugins}"
 _PLUGIN_OUT_POLYBAR="${PLUGINS_POLYBAR_OUT:-$_PLUGIN_CONFIG_DIR/polybar/plugins.ini}"
 _PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}"
 # requires 只应快速返回依赖清单，不做探测/网络/设备查询；超时的当作实现不合规
@@ -174,10 +172,14 @@ plugin_state() {
 }
 
 # 输出 id<TAB>dir：第一方 + 已启用的第三方（装配产物与键位的作用范围）
+# 同时填充 PLUGIN_ACTIVE_DIRS，同进程取值可写 `plugin_active_dirs > /dev/null` 后读数组
+declare -ga PLUGIN_ACTIVE_DIRS=()
 plugin_active_dirs() {
+  PLUGIN_ACTIVE_DIRS=()
   local id dir fp
   while IFS=$'\t' read -r id dir fp _; do
     plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
+    PLUGIN_ACTIVE_DIRS+=("$dir")
     printf '%s\t%s\n' "$id" "$dir"
   done < <(plugin_scan_dirs)
 }

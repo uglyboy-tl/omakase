@@ -35,8 +35,8 @@ plugin_alias_owner() {
   local want="$1" user_dir repo_dir root dir file line id aliases a
   user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-}}"
   if [ -z "$user_dir" ]; then
-    path.config_dir > /dev/null
-    user_dir="$SCRIPT_CONFIG_DIR/plugins"
+    path.config_dir user_dir
+    user_dir="$user_dir/plugins"
   fi
   repo_dir="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
   for root in "$user_dir" "$repo_dir"; do

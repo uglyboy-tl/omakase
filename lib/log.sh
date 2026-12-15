@@ -8,11 +8,7 @@ import core/path core/console
 OMAKASE_LOG_DIR="${OMAKASE_LOG_DIR:-}"
 
 _log_dir() {
-  [ -n "$OMAKASE_LOG_DIR" ] || {
-    # path.log_dir 同进程调用：它内部用 `: ${VAR:=}` 设好 SCRIPT_LOG_DIR，不 fork
-    path.log_dir > /dev/null
-    OMAKASE_LOG_DIR="$SCRIPT_LOG_DIR"
-  }
+  [ -n "$OMAKASE_LOG_DIR" ] || path.log_dir OMAKASE_LOG_DIR
 }
 
 log.path() {
@@ -63,5 +59,5 @@ log.write() {
   [ -d "$OMAKASE_LOG_DIR" ] || mkdir -p "$OMAKASE_LOG_DIR" 2> /dev/null
   if [ -f "$file" ]; then log.trim "$file"; fi
   # 写日志失败（磁盘满 / 权限）不中断调用方：常驻进程因为写不了日志而死掉更糟
-  console.line "$file" "$stamp" "$@" 2> /dev/null || true
+  printf '%s\n' "$stamp${*:+ $*}" >> "$file" 2> /dev/null || true
 }

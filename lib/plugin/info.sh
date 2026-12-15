@@ -38,8 +38,9 @@ plugin_info_cli() {
   args.init "展开一个插件的字段"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   local id="${pos[0]:-}"
   if ! plugin_find "$id"; then
     printf '未知插件：%s\n' "${id:-<空>}" >&2

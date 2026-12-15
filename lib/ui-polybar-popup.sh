@@ -280,8 +280,8 @@ ui_polybar_popup_cli() {
   args.add_options "width" "" "弹窗宽度（px，必填；会写进输出的主题片段）" "VALUE"
   args.process "$@"
 
-  local width
-  width="$(args.get "--width" || true)"
+  local width=""
+  args.get.into width "--width" || true
   case "$width" in
     '' | *[!0-9]*)
       console.stderr "omakase ui-polybar-popup: 需要 --width <px>"

@@ -70,9 +70,10 @@ theme_cli() {
   args.add_options "preview" "p" "打印某个主题预览图的路径；给 all 列出全部（名字<TAB>路径）" "VALUE"
   args.add_options "ARG" "主题名" "要切换到的主题"
   args.process "$@"
-  # shellcheck disable=SC2155 # nameref 拆两句会变成给目标赋值
-  declare -n pos=$(args.args)
-  local preview_arg
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
+  local preview_arg=""
   if args.has "-c" "--current"; then
     theme_current
     return 0
@@ -82,7 +83,7 @@ theme_cli() {
     return 0
   fi
   if args.has "-p" "--preview"; then
-    preview_arg="$(args.get "-p" "--preview")"
+    args.get.into preview_arg "-p" "--preview"
     if [ "$preview_arg" = all ]; then
       theme_previews
     else

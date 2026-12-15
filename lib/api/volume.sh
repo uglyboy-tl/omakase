@@ -101,8 +101,9 @@ volume_cli() {
   args.init "音量：up | down | mute"
   args.add_options "ARG" "动作" "up | down | mute"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   case "${pos[0]:-}" in
     up | down | mute) volume_run "${pos[0]}" ;;
     *)

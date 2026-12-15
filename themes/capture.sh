@@ -6,10 +6,10 @@ set -euo pipefail
 OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 source "$OMAKASE_HOME/lib/core/import.sh"
 import core/path
-path.config_dir > /dev/null
-path.state_dir > /dev/null
+path.config_dir CAPTURE_CONFIG_DIR
+path.state_dir CAPTURE_STATE_DIR
 COLORS_DIR="$OMAKASE_HOME/themes/colors"
-STATE_FILE="$SCRIPT_STATE_DIR/theme/current"
+STATE_FILE="$CAPTURE_STATE_DIR/theme/current"
 
 ALL=0
 FORCE=0
@@ -51,7 +51,7 @@ done
 
 # 显示器相关：仓库默认 + 用户覆盖，环境变量优先级最高（两个 conf 都是本项目的格式，固定路径）
 # shellcheck disable=SC1090
-for f in "$OMAKASE_HOME/themes/capture.conf" "$SCRIPT_CONFIG_DIR/capture.conf"; do
+for f in "$OMAKASE_HOME/themes/capture.conf" "$CAPTURE_CONFIG_DIR/capture.conf"; do
   [ -f "$f" ] && . "$f"
 done
 XOUT="${XOUT:-${capture_output:-}}"

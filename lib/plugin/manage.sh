@@ -146,8 +146,9 @@ plugin_enable_cli() {
   args.init "启用插件：校验 → 写入启用列表 → 重建生成物 → 重载"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   local id="${pos[0]:-}"
   [ -n "$id" ] || {
     printf '用法: omakase plugin enable <id>\n' >&2
@@ -161,8 +162,9 @@ plugin_disable_cli() {
   args.init "停用插件：从启用列表移除 → 重建生成物 → 重载"
   args.add_options "ARG" "id" "插件 id"
   args.process "$@"
-  # shellcheck disable=SC2155
-  declare -n pos=$(args.args)
+  local _args_name
+  args.args _args_name
+  declare -n pos="$_args_name"
   local id="${pos[0]:-}"
   [ -n "$id" ] || {
     printf '用法: omakase plugin disable <id>\n' >&2
