@@ -4,45 +4,39 @@
 # 命令名仍是 `omakase ui-theme`：themes/ 已在目录名里，入口只管分派。
 # 用户目录优先：同名主题整只覆盖仓库那份，不合并键。
 #
-# 分层：cli（入口）→ render.sh（执行）→ palette.sh（声明与路径，doctor 也读这个）
+# 分层：cli（入口与当前值）→ render.sh（执行）→ palette.sh（声明与查询，doctor 也读这个）
 
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
 import core/args core/path
 source "${BASH_SOURCE[0]%/*}/render.sh"
 
-# 状态文件按需解析：模块级 $(path.state_dir) 会让 --list/--preview 也白 fork 一次
-THEME_STATE_FILE="${THEME_STATE_FILE:-}"
+# 当前主题状态文件；可被外部覆盖（测试或自定义 XDG 状态目录）
+THEME_STATE_FILE="${THEME_STATE_FILE:-$STATE_DIR/theme/current}"
 
-_theme_state_file() {
-  [ -n "$THEME_STATE_FILE" ] || THEME_STATE_FILE="$(path.state_dir)/theme/current"
-}
-
-# 仓库与用户两层合并；同名只列一次（谁的生效由 theme_dir 决定）
-
-theme_list() { theme_names; }
-
-# 一次进程返回全部「名字<TAB>预览图」。路径判断内联而不是调 theme_preview：
-# 每个主题一次命令替换 = 一次 fork（10 个主题就是 10ms），规则与 theme_preview 一致。
-theme_previews() {
-  local name path
-  while IFS= read -r name; do
-    for path in "$THEMES_USER_DIR/colors/$name/preview.jpg" "$COLORS_DIR/$name/preview.jpg"; do
-      if [ -f "$path" ]; then
-        printf '%s\t%s\n' "$name" "$path"
-        break
-      fi
-    done
-  done < <(theme_names)
-}
-
-theme_current() {
-  _theme_state_file
-  [ -f "$THEME_STATE_FILE" ] && cat "$THEME_STATE_FILE"
+# 当前主题写进 REPLY（没设过则为空）
+_theme_state_read() {
+  REPLY=""
+  [ -f "$THEME_STATE_FILE" ] && IFS= read -r REPLY < "$THEME_STATE_FILE"
   return 0
 }
 
+theme_current() {
+  _theme_state_read
+  [ -n "$REPLY" ] && printf '%s\n' "$REPLY"
+  return 0
+}
+
+# 一次进程返回全部「名字<TAB>预览图」：走 theme_preview 的 REPLY，不逐主题 fork
+theme_previews() {
+  local name
+  while IFS= read -r name; do
+    theme_preview "$name"
+    [ -n "$REPLY" ] && printf '%s\t%s\n' "$name" "$REPLY"
+  done < <(theme_names)
+}
+
 theme_validate() {
-  theme_dir "${1:-}" > /dev/null
+  theme_dir "${1:-}"
 }
 
 theme_apply() {
@@ -52,13 +46,13 @@ theme_apply() {
     notify_error "主题 '$theme' 不存在，已忽略"
     return 1
   fi
-  render_config_load || return 1
+  render_fonts_load
   # 已经是当前主题且输入没变、产物齐全：重渲染与重载都没有意义
-  if [ "$(theme_current)" = "$theme" ] && render_outputs_current "$theme"; then
+  _theme_state_read
+  if [ "$REPLY" = "$theme" ] && render_outputs_current "$theme"; then
     return 0
   fi
   render_theme "$theme" || return 1
-  _theme_state_file
   # THEME_STATE_FILE 可被外部覆盖成相对名，没有目录部分时不 mkdir（dirname 会返回 .）
   case "$THEME_STATE_FILE" in
     */*) mkdir -p "${THEME_STATE_FILE%/*}" ;;
@@ -84,7 +78,7 @@ theme_cli() {
     return 0
   fi
   if args.has "-l" "--list"; then
-    theme_list
+    theme_names
     return 0
   fi
   if args.has "-p" "--preview"; then
@@ -93,6 +87,7 @@ theme_cli() {
       theme_previews
     else
       theme_preview "$preview_arg"
+      [ -n "$REPLY" ] && printf '%s\n' "$REPLY"
     fi
     return 0
   fi

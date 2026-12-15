@@ -48,7 +48,8 @@ def test_theme_dir_precedence(sh, box: Sandbox):
     user = box.home / "user-themes"
     shutil.copytree(REPO_ROOT / "themes" / "colors" / "nord", user / "colors" / "nord")
     code = f"""{PRELUDE}
-printf '%s|%s' "$(theme_dir nord)" "$(theme_dir gruvbox)"
+theme_dir nord; printf '%s|' "$REPLY"
+theme_dir gruvbox; printf '%s' "$REPLY"
 """
     r = sh(code, env=env).assert_rc(0)
     repo = box.home / "themes" / "colors"
@@ -74,12 +75,13 @@ def test_theme_preview_falls_back_to_repo(sh, box: Sandbox):
     (user / "colors" / "nord").mkdir(parents=True)
     shutil.copy(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml", user / "colors" / "nord")
     code = f"""{PRELUDE}
-printf '%s|' "$(theme_preview nord)" "$(theme_preview nosuch)"
+theme_preview nord; printf '%s|' "$REPLY"
+theme_preview nosuch; printf '%s' "$REPLY"
 """
     r = sh(code, env=env).assert_rc(0)
     # 用户目录那份没有预览图时会回落到仓库同名主题
     repo_nord = box.home / "themes" / "colors" / "nord"
-    assert r.out == f"{repo_nord / 'preview.jpg'}||", r.out
+    assert r.out == f"{repo_nord / 'preview.jpg'}|", r.out
 
 
 def test_user_template_wins(sh, box: Sandbox):
@@ -89,11 +91,12 @@ def test_user_template_wins(sh, box: Sandbox):
     mine = user / "templates" / "rofi" / "base.rasi.tpl"
     mine.write_text("user-template {{ background }}\n")
     code = f"""{PRELUDE}
-printf '%s|' "$(render_template_path rofi/base.rasi.tpl)" "$(render_template_path rofi/viewer.rasi.tpl)"
+render_template_path rofi/base.rasi.tpl; printf '%s|' "$REPLY"
+render_template_path rofi/viewer.rasi.tpl; printf '%s' "$REPLY"
 """
     r = sh(code, env=env).assert_rc(0)
     repo = box.home / "themes" / "templates"
-    assert r.out == f"{mine}|{repo / 'rofi' / 'viewer.rasi.tpl'}|", r.out
+    assert r.out == f"{mine}|{repo / 'rofi' / 'viewer.rasi.tpl'}", r.out
 
 
 def test_missing_key_fails_without_output(sh, box: Sandbox):

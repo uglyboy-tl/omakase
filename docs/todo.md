@@ -15,21 +15,11 @@
 
 - [ ] `lib/core/cache.sh` 已写好但零调用方：三条路径（rm / 改 / cat）已把 fork 压到最低，暂时保留；接入前不要删。
 
-## 主题渲染性能（`themes/render.sh`）
-
-换主题约 116ms、同主题短路约 53ms（`ui-theme nord`，沙盒、rofi 秒退）；继续压的空间：
-
-- [ ] 18 个 `sed` 并行（19ms）→ 单个 `awk` 进程（实测 4.5ms）。前提是配一条「awk 与 sed
-      输出逐字节一致」的金标准测试（18 个模板里 17 个已一致，`rxvt-colors` 只差结尾换行）。
-- [ ] `plugin paths --all render.conf`（19ms）与 `config`（10ms）用 `lib/core/cache.sh` 做
-      30–60s TTL，插件 enable/disable 时清；短路路径也吃这两块。
-- [ ] `render_sed_script`（7–9ms）磁盘缓存：键 = colors.toml 元数据 + 字体/尺寸/图标/圆角。
-- [ ] 签名（6ms）已在渲染路径放后台；短路路径没有可重叠的活，只能换成元数据签名
-      （6→3ms），但那把语义退化成「信 mtime」，暂不做。
-
 ## 其它入口的性能（审计出、待判断）
 
-已进 `tests/perf/budgets.txt` 监控，是否优化/删除待定。发现的问题：
+已进 `tests/perf/budgets.txt` 监控，是否优化/删除待定。主题渲染已收口
+（换主题 42ms / 同主题 26ms，由 `ui-theme <名>` / `<同名>` 预算行守着；不再考虑换引擎语言）。
+发现的问题：
 
 - 菜单组已收口：`menu` 21ms（共享底座）+ 三路并行取数 ~25ms 是下限，theme / wallpaper /
   terminal-font 都在 46–52ms。菜单里只剩 `menu keys` 的 Python 启动与 `ui-theme` 的全量渲染。
@@ -75,7 +65,7 @@
       要彻底断开可给 themes/cli 加 `--names` 子命令，或让 doctor 调 `omakase ui-theme --list`（多一次进程）。
 - [ ] 覆盖率：`omakase doctor` 全量跑（分节 + 退出码），依赖上面几项
 - [ ] 换 python 的判据（不满足就别换）：它吃同层 bash 的私有状态（`plugin_scan_dirs` 的 `_PLUGIN_*`、
-      `render_config_load`、`KEYS_LABEL`），换语言要么重写扫描（两份会漂）要么全走子进程。
+      `render_fonts_load`、`KEYS_LABEL`），换语言要么重写扫描（两份会漂）要么全走子进程。
       判据：当「结构化输出」的比例超过「跑命令」时再翻，例如要并发探 50+ 依赖或出 HTML 报告。
 
 ## setup 优化

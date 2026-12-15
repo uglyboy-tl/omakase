@@ -216,12 +216,12 @@ def test_latency_ratio_across_machines(
 
 
 def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
-    """换主题要真渲染：两套主题交替，别让「同主题短路」把测量变成空转（约 17x `-v`）。"""
+    """换主题要真渲染：两套主题交替，别让「同主题短路」把测量变成空转（约 8x `-v`）。"""
     trace = trace_run(box, ["ui-theme", "dracula"], extra_env={"DISPLAY": ":0"})
     assert trace.result.rc == 0, trace.result
     assert trace.bash_processes <= budgets.THEME.pids, (
         f"全量渲染起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.THEME.pids}）："
-        "每目标一次 sed + 并行，多出来的层会让渲染串行化"
+        "渲染是单进程引擎一次调用，多出来的层会让渲染串行化"
     )
     assert trace.commands <= budgets.THEME.commands, (
         f"全量渲染执行了 {trace.commands} 条命令（上限 {budgets.THEME.commands}）"
@@ -239,6 +239,26 @@ def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
     limit = _ratio_limit(budgets.THEME.ratio, baseline_ms)
     assert ratio <= limit, (
         f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.THEME.ratio, baseline_ms)}）"
+    )
+
+
+def test_theme_same_short_circuit(benchmark, box: Sandbox, baseline_ms: float):
+    """同主题且输入未变：只算签名与检查产物，不重新渲染（约 6x `-v`）。"""
+    run_cli(box, ["ui-theme", "nord"], extra_env={"DISPLAY": ":0"})
+    trace = trace_run(box, ["ui-theme", "nord"], extra_env={"DISPLAY": ":0"})
+    assert trace.result.rc == 0, trace.result
+    assert trace.bash_processes <= budgets.SAME.pids, (
+        f"同主题短路起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.SAME.pids}）"
+    )
+    assert trace.commands <= budgets.SAME.commands, (
+        f"同主题短路执行了 {trace.commands} 条命令（上限 {budgets.SAME.commands}）"
+    )
+    fastest = _measure(benchmark, box, ("ui-theme", "nord"))
+    ratio = fastest / baseline_ms
+    limit = _ratio_limit(budgets.SAME.ratio, baseline_ms)
+    assert ratio <= limit, (
+        f"同主题短路 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.SAME.ratio, baseline_ms)}）："
+        "这条路不该走渲染引擎"
     )
 
 

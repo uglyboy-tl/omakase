@@ -1,357 +1,117 @@
 #!/usr/bin/env bash
 # render.sh - 渲染执行：调色板 + 模板 → 目标文件
 #
-# 声明与路径解析在 palette.sh；这里只负责「上色」与「落盘」。
+# 声明与路径查询在 palette.sh；这里挑「渲染哪些目标」并把整批交给引擎
+# （lib/python/render_theme.py，单进程完成替换/校验/备份/原子替换）。
 
 source "${BASH_SOURCE[0]%/*}/palette.sh"
 
-# 颜色派生规则：colors.toml 只写真值，UI 专用色（暗底、次要文字、accent）在这里算。
-# 表达式：@<键> | scale:<键>:<百分比> | mix:<键A>:<键B>:<B 的权重>，操作数也可写 #rrggbb。
-# scale <100 变暗、>100 变亮；colors.toml 里已声明的同名键优先，派生不覆盖。
-RENDER_DERIVED=(
-  "dark_background=scale:background:80"
-  "darker_background=scale:background:57"
-  "lighter_background=scale:background:130"
-  "dark_foreground=mix:foreground:background:42"
-  "light_foreground=mix:foreground:#ffffff:30"
-  "bright_foreground=mix:foreground:#ffffff:45"
-  "muted=mix:bright_black:foreground:35"
-  "accent=@blue"
-  "orange=mix:red:yellow:50"
-  "selection=@selection_background"
-)
+_RENDER_ENGINE="${BASH_SOURCE[0]%/*}/../lib/python/render_theme.py"
 
-# 十六进制颜色运算，结果写入变量 $1（逐通道 RGB，避免子 shell）
-_render_hex_scale() { # <#rrggbb> <百分比>
-  local hex="${2#\#}" pct="$3" r g b
-  r=$((16#${hex:0:2}))
-  g=$((16#${hex:2:2}))
-  b=$((16#${hex:4:2}))
-  r=$(((r * pct + 50) / 100))
-  g=$(((g * pct + 50) / 100))
-  b=$(((b * pct + 50) / 100))
-  ((r > 255)) && r=255
-  ((g > 255)) && g=255
-  ((b > 255)) && b=255
-  printf -v "$1" '#%02x%02x%02x' "$r" "$g" "$b"
+# 调渲染引擎（单进程）：$1 是 colors.toml，$2 是「模板<TAB>输出」行；注入值走环境变量
+_render_engine() {
+  _RENDER_FONT_FAMILY="$_RENDER_FONT_FAMILY" \
+    _RENDER_FONT_SIZE="$_RENDER_FONT_SIZE" \
+    _RENDER_FONT_ICON="$_RENDER_FONT_ICON" \
+    _RENDER_CORNER_RADIUS="$_RENDER_CORNER_RADIUS" \
+    python3 "$_RENDER_ENGINE" "$1" <<< "$2"
 }
 
-_render_hex_mix() { # <#rrggbb A> <#rrggbb B> <B 的百分比>
-  local ha="${2#\#}" hb="${3#\#}" pct="$4" r g b
-  local ar=$((16#${ha:0:2})) ag=$((16#${ha:2:2})) ab=$((16#${ha:4:2}))
-  local br=$((16#${hb:0:2})) bg=$((16#${hb:2:2})) bb=$((16#${hb:4:2}))
-  r=$(((ar * (100 - pct) + br * pct + 50) / 100))
-  g=$(((ag * (100 - pct) + bg * pct + 50) / 100))
-  b=$(((ab * (100 - pct) + bb * pct + 50) / 100))
-  printf -v "$1" '#%02x%02x%02x' "$r" "$g" "$b"
+# 这个目标在当前机器上要不要处理：标记 `always` 或应用已安装
+_render_wanted() { # <应用> <标记>
+  [[ ",$2," == *",always,"* ]] || command -v "$1" > /dev/null 2>&1
 }
 
-_render_apply_derived() {
-  local -n _vals="$1"
-  local rule name expr op a1 a2 a3 c1 c2
-  for rule in "${RENDER_DERIVED[@]}"; do
-    name="${rule%%=*}"
-    expr="${rule#*=}"
-    [[ -n "${_vals[$name]:-}" ]] && continue
-    op="${expr%%:*}"
-    if [[ "$expr" == @* ]]; then
-      _vals["$name"]="${_vals[${expr#@}]:-}"
-      continue
-    fi
-    IFS=':' read -r op a1 a2 a3 <<< "$expr"
-    case "$op" in
-      scale)
-        [[ -n "${_vals[$a1]:-}" ]] && _render_hex_scale "_vals[$name]" "${_vals[$a1]}" "$a2"
-        ;;
-      mix)
-        c1="$a1"
-        [[ "$c1" != \#* ]] && c1="${_vals[$a1]:-}"
-        c2="$a2"
-        [[ "$c2" != \#* ]] && c2="${_vals[$a2]:-}"
-        [[ -n "$c1" && -n "$c2" ]] && _render_hex_mix "_vals[$name]" "$c1" "$c2" "$a3"
-        ;;
-    esac
-  done
-}
-
-# 转义 sed 替换串里的特殊字符（\ & |），结果写入变量 $1
-_render_escape_var() {
-  local v="$2"
-  v="${v//\\/\\\\}"
-  v="${v//&/\\&}"
-  v="${v//|/\\|}"
-  printf -v "$1" '%s' "$v"
-}
-
-# 生成 sed 替换脚本：colors.toml 的色值 + 派生色 + 注入的字体/圆角。
-# 实测比 bash 内建 `${var//pat/rep}` 逐条替换快一倍（后者每条都要重建整串）。
-render_sed_script() { # <colors.toml>
-  [ -n "$_RENDER_FONT_FAMILY" ] || render_config_load || return 1
-  local colors_file="$1"
-  local -A colors_values
-  local key value
-
-  while IFS='=' read -r key value; do
-    [[ "$key" =~ ^[[:space:]]*[#\;] ]] && continue
-    [[ -z "$key" ]] && continue
-    key="${key//[[:space:]]/}"
-    value="${value//\"/}"
-    # 只取首个 #rrggbb[aa]；行尾的 `# 注释` 在这一步被切掉
-    if [[ "$value" =~ (\#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?) ]]; then
-      colors_values["$key"]="${BASH_REMATCH[1]}"
-    fi
-  done < "$colors_file"
-
-  _render_apply_derived colors_values
-
-  # 非颜色变量：这些值必须跨组件一致，所以由调用方注入而不是写在 colors.toml
-  [ -n "$_RENDER_FONT_FAMILY" ] && colors_values[ui_font_family]="$_RENDER_FONT_FAMILY"
-  [ -n "$_RENDER_FONT_SIZE" ] && colors_values[ui_font_size]="$_RENDER_FONT_SIZE"
-  colors_values[corner_radius]="$_RENDER_CORNER_RADIUS"
-
-  # 图标字体单独配置：界面字体往往不包含 Nerd Font 的私有区码位，用它画图标会得到空白。
-  # 没配就退回界面字体本身，至少不崩。
-  local fam_font
-  fam_font="${colors_values[ui_font_family]:-}"
-  colors_values["font_icon"]="${_RENDER_FONT_ICON:-$fam_font}"
-  if [ -z "${colors_values[font_icon]}" ]; then
-    printf '错误: ui_font_family 与 nerd_font 都为空，无法确定字体\n' >&2
-    return 1
-  fi
-
-  local sed_script="" esc
-  for key in "${!colors_values[@]}"; do
-    value="${colors_values[$key]}"
-    _render_escape_var esc "$value"
-    sed_script+="s|{{ ${key} }}|${esc}|g; "
-    _render_escape_var esc "${value#\#}"
-    sed_script+="s|{{ ${key}_strip }}|${esc}|g; "
-  done
-  printf '%s' "$sed_script"
-}
-
-# 目标存在且不带本项目标记时，先备份成 <目标>.omakase.bak（只留一次）
-_render_backup() {
-  local dest="$1" backup
-  [ -f "$dest" ] || return 0
-  # 产物都不大，整读比 head|grep 两个进程快
-  [[ "$(< "$dest")" == *'generated by omakase'* ]] && return 0
-  backup="$dest.omakase.bak"
-  [ -e "$backup" ] && return 0
-  if cp -p "$dest" "$backup" 2> /dev/null; then
-    printf '已备份原文件: %s\n' "$backup" >&2
-    return 0
-  fi
-  printf '错误: %s 不是本项目生成的，且无法备份，已放弃覆盖\n' "$dest" >&2
-  return 1
-}
-
-# 写状态文件：先写 .tmp 再 rename，避免读到写了一半的内容
-_write_state() { # <文件> <内容>
-  printf '%s\n' "$2" > "$1.tmp" 2> /dev/null && mv -f "$1.tmp" "$1" 2> /dev/null
-}
-
-# 第四个参数是预生成的 sed 脚本（不传就现算）：批量渲染时由 render_theme 算一次传进来，
-# 否则每个目标都要重解析一遍 colors.toml。
-render_file() { # <colors.toml> <模板> <输出> [sed 脚本]
+# 单个目标渲染（模板矩阵测试用）；生产路径走 render_theme 一次渲染整批
+render_file() { # <colors.toml> <模板> <输出>
   if [ $# -lt 3 ]; then
-    echo "用法: render_file <colors.toml> <template.tpl> <output> [sed 脚本]" >&2
+    echo "用法: render_file <colors.toml> <template.tpl> <output>" >&2
     return 1
   fi
-
-  local colors_file="$1"
-  local template_file="$2"
-  local output_file="$3"
-  local sed_script="${4:-}"
-
-  if [ ! -f "$template_file" ]; then
-    echo "错误: 模板文件不存在: $template_file" >&2
-    return 1
-  fi
-
-  if [ -z "$sed_script" ]; then
-    if [ ! -f "$colors_file" ]; then
-      echo "错误: colors.toml 不存在: $colors_file" >&2
-      return 1
-    fi
-    # 失败原因由 render_sed_script 自己报（字体为空、配置有问题各说各的），这里不重复
-    if ! sed_script="$(render_sed_script "$colors_file")"; then
-      return 1
-    fi
-    if [ -z "$sed_script" ]; then
-      echo "错误: colors.toml 中没有找到颜色定义" >&2
-      return 1
-    fi
-  fi
-
-  # 临时文件与目标同目录：先建目录，否则写入就失败。
-  # 没有斜杠时 %/* 返回自身，得回落到当前目录，否则会把文件名建成目录
-  local out_dir="${output_file%/*}"
-  [ "$out_dir" = "$output_file" ] && out_dir="."
-  [ -d "$out_dir" ] || mkdir -p "$out_dir"
-
-  # 原子写入：直接 `sed > $output_file` 在失败时会留下半截配置（对 rofi/polybar 是启动失败）。
-  # 临时名用进程号 + $RANDOM 拼：同进程内唯一，省掉 mktemp + chmod 两个进程。
-  local tmp="${output_file}.$$.$RANDOM.tmp"
-  if ! sed "$sed_script" "$template_file" > "$tmp"; then
-    rm -f "$tmp"
-    echo "错误: 渲染失败: $template_file -> $output_file" >&2
-    return 1
-  fi
-
-  # 校验必须在覆盖目标之前：未定义变量会原样留在输出里。
-  # 先纯 bash 判一次，只有出问题时才 fork grep 去列具体变量名
-  local undefined
-  if [[ "$(< "$tmp")" == *'{{ '* ]]; then
-    undefined="$(grep -o '{{ [a-z0-9_]* }}' "$tmp" 2> /dev/null | sort -u || true)"
-    echo "错误: 模板 $template_file 引用了未定义的变量:" >&2
-    # 变量名含空格，不能直接印 $undefined（会被 IFS 切碎）
-    while IFS= read -r v; do printf '  %s\n' "$v" >&2; done <<< "$undefined"
-    rm -f "$tmp"
-    return 1
-  fi
-
-  if ! _render_backup "$output_file"; then
-    rm -f "$tmp"
-    return 1
-  fi
-
-  mv -f "$tmp" "$output_file"
+  render_fonts_load
+  _render_engine "$1" "$2"$'\t'"$3"
 }
 
-# 只处理已安装的应用（除 render.conf 标了 always 的）；先全部渲染到暂存目录，全部成功再统一提交
+# 只处理已安装的应用（除 render.conf 标了 always 的）；整批交给引擎，失败时目标都不动
 render_theme() {
-  local theme="$1" app tmpl out reload flags dest tmp stage colors tpl_path d
-  local -a dests=() staged=() dest_dirs=()
-  local -A stage_sub=() # 目标目录 → 暂存子目录名（提交时一目录一次 mv）
+  local theme="$1" line app tmpl out reload flags dest colors
+  local -a pairs=()
 
-  if ! colors="$(theme_dir "$theme")/colors.toml" || [ ! -f "$colors" ]; then
+  theme_dir "$theme" || {
     printf '主题不存在：%s\n' "$theme" >&2
     return 1
-  fi
-
-  # 一次算好 sed 脚本：colors.toml 与派生规则对所有目标相同，逐个重算等于重复解析
-  local sed_script
-  if ! sed_script="$(render_sed_script "$colors")"; then
-    return 1
-  fi
-  [ -n "$sed_script" ] || {
-    printf '错误: colors.toml 中没有找到颜色定义\n' >&2
-    return 1
   }
+  colors="$REPLY/colors.toml"
+  render_fonts_load
 
-  stage="$(mktemp -d)" || return 1
-  local -a tpls=()
-  while IFS='|' read -r app tmpl out reload flags; do
-    [ -n "$out" ] || continue
-    [[ ",$flags," == *",always,"* ]] || command -v "$app" > /dev/null 2>&1 || continue
-    dest="$(render_dest "$out")"
-    d="${dest%/*}"
-    if [ -z "${stage_sub[$d]:-}" ]; then
-      stage_sub[$d]="$(printf '%03d' "${#dest_dirs[@]}")"
-      dest_dirs+=("$d")
-    fi
-    tmp="$stage/${stage_sub[$d]}/${dest##*/}"
-    if ! tpl_path="$(render_template_path "$tmpl")"; then
+  render_targets > /dev/null || return 1
+  for line in "${_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r app tmpl out reload flags <<< "$line"
+    _render_wanted "$app" "$flags" || continue
+    render_dest "$out"
+    dest="$REPLY"
+    if ! render_template_path "$tmpl"; then
       printf '模板不存在：%s\n' "$tmpl" >&2
-      rm -rf "$stage"
       return 1
     fi
-    dests+=("$dest")
-    staged+=("$tmp")
-    tpls+=("$tpl_path")
-  done < <(render_targets)
+    pairs+=("$REPLY"$'\t'"$dest")
+  done
+  [ "${#pairs[@]}" -gt 0 ] || return 1
 
-  if [ "${#dests[@]}" -eq 0 ]; then
-    rm -rf "$stage"
-    return 1
-  fi
-
-  # 签名只读输入（模板/调色板/代码），与渲染无依赖：先起后台任务，渲染完再收
-  local sig_file sig_pid=""
-  if sig_file="$(mktemp)"; then
-    (render_signature "$theme" > "$sig_file") &
+  # 签名只读输入（模板/调色板/代码），与渲染无依赖：先起后台任务，渲染完再收。
+  # 直接写到状态目录的临时文件（带 PID 防并发互写）：省掉 mktemp 与单独的 rm
+  local sig_tmp="$STATE_DIR/render.sig.$$.tmp" sig_pid="" pairs_text
+  if [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2> /dev/null; then
+    (render_signature "$theme" > "$sig_tmp") &
     sig_pid=$!
   fi
 
-  # 各目标互不依赖，并行渲染到暂存目录（串行要几十轮 sed）
-  local -a pids=()
-  local i failed=0
-  for i in "${!dests[@]}"; do
-    render_file "$colors" "${tpls[$i]}" "${staged[$i]}" "$sed_script" &
-    pids+=("$!")
-  done
-  for i in "${!pids[@]}"; do
-    wait "${pids[$i]}" || failed=1
-  done
-  if [ "$failed" = 1 ]; then
-    rm -rf "$stage"
-    return 1
-  fi
-
-  # 目标目录一次建好：省掉每个目标一次 mkdir 的 fork
-  local -a missing=()
-  for d in "${dest_dirs[@]}"; do
-    [ -d "$d" ] || missing+=("$d")
-  done
-  [ "${#missing[@]}" -eq 0 ] || mkdir -p "${missing[@]}" || {
-    rm -rf "$stage"
-    return 1
-  }
-  # 备份逐个做（判定的是目标文件），提交按目录批量 mv：每个文件仍是原子 rename
-  for d in "${dests[@]}"; do
-    if ! _render_backup "$d"; then
-      rm -rf "$stage"
-      return 1
+  printf -v pairs_text '%s\n' "${pairs[@]}"
+  if ! _render_engine "$colors" "$pairs_text"; then
+    if [ -n "$sig_pid" ]; then
+      wait "$sig_pid" 2> /dev/null
+      rm -f "$sig_tmp"
     fi
-  done
-  for d in "${dest_dirs[@]}"; do
-    mv -f "$stage/${stage_sub[$d]}"/* "$d"/ 2> /dev/null || {
-      rm -rf "$stage"
-      return 1
-    }
-  done
-  rm -rf "$stage"
-
-  # 记下「这批产物由哪个主题、什么输入渲染」，doctor 用它发现模板改了却没重渲染
-  local sig_dir sig=""
-  if [ -n "$sig_pid" ]; then
-    wait "$sig_pid" || true
-    sig="$(< "$sig_file")"
-    rm -f "$sig_file"
+    return 1
   fi
-  sig_dir="$(path.state_dir)"
-  if [ -n "$sig" ] && mkdir -p "$sig_dir" 2> /dev/null; then
-    _write_state "$sig_dir/render.sig" "$sig"
-    _write_state "$sig_dir/render.theme" "$theme"
+
+  # 记下这批产物的输入指纹，doctor / 短路判据靠它发现「模板改了却没重渲染」
+  if [ -n "$sig_pid" ]; then
+    if wait "$sig_pid" && [ -s "$sig_tmp" ]; then
+      mv -f "$sig_tmp" "$STATE_DIR/render.sig"
+    else
+      rm -f "$sig_tmp"
+    fi
   fi
   return 0
 }
 
 # 产物已是最新：签名与上次渲染一致，且每个目标文件都在（缺了要能重建）
 render_outputs_current() { # <主题>
-  local state sig app out flags
-  state="$(path.state_dir)"
-  [ -f "$state/render.sig" ] || return 1
-  sig="$(render_signature "$1")" || return 1
-  [ "$sig" = "$(cat "$state/render.sig" 2> /dev/null)" ] || return 1
+  local saved line app tmpl out reload flags failed=0
+  [ -f "$STATE_DIR/render.sig" ] || return 1
+  IFS= read -r saved < "$STATE_DIR/render.sig" || saved=""
+  [ "$saved" = "$(render_signature "$1")" ] || return 1
   # 目标清单取不到时不能当成「没有需要检查的目标」——那会让 apply 误判成已是最新
-  local list
-  list="$(render_targets)" || return 1
-  [ -n "$list" ] || return 1
+  render_targets > /dev/null || return 1
+  [ "${#_RENDER_TARGETS[@]}" -gt 0 ] || return 1
   # 产物都在就不用管应用装没装；只有「该有却没有」时才去问 command -v（每次 fork）
-  while IFS='|' read -r app _ out _ flags; do
-    [ -n "$out" ] || continue
-    [ -f "$(render_dest "$out")" ] && continue
-    [[ ",$flags," == *",always,"* ]] || command -v "$app" > /dev/null 2>&1 || continue
-    return 1
-  done <<< "$list"
+  for line in "${_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r app tmpl out reload flags <<< "$line"
+    render_dest "$out"
+    [ -f "$REPLY" ] && continue
+    _render_wanted "$app" "$flags" || continue
+    failed=1
+  done
+  return "$failed"
 }
 
 render_reload() {
-  local app tmpl out reload flags failed=0
+  local line app tmpl out reload flags failed=0
   [ "${OMAKASE_DRY_RUN:-0}" = 1 ] && return 0
-  while IFS='|' read -r app tmpl out reload flags; do
+  render_targets > /dev/null || return 0
+  for line in "${_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r app tmpl out reload flags <<< "$line"
     [ -n "$reload" ] || continue
     command -v "${reload%% *}" > /dev/null 2>&1 || continue
     if ! sh -c "$reload" > /dev/null 2>&1; then
@@ -363,6 +123,6 @@ render_reload() {
           ;;
       esac
     fi
-  done < <(render_targets)
+  done
   return "$failed"
 }
