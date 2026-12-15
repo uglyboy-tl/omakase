@@ -42,6 +42,19 @@ def test_command_weight_stays_within_budget(
     )
 
 
+def _ratio_limit(ratio: float, baseline_ms: float) -> float:
+    """实测倍数 × 比例容差，再加一笔绝对毫秒噪声（见 budgets.NOISE_MS）。"""
+    return ratio * budgets.TOLERANCE + budgets.NOISE_MS / baseline_ms
+
+
+def _limit_note(ratio: float, baseline_ms: float) -> str:
+    """失败信息里把上限的来历写全：判定用的就是这个式子。"""
+    return (
+        f"实测预算 {ratio:g}x × 容差 {budgets.TOLERANCE:g} + "
+        f"{budgets.NOISE_MS:g}ms/{baseline_ms:.1f}ms = {_ratio_limit(ratio, baseline_ms):.2f}x"
+    )
+
+
 def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: float):
     """字体页的样张必须批量拿（`budgets.FONTS`）：退回逐行 worker 时进程与耗时都会线性长。
 
@@ -82,10 +95,10 @@ def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: floa
 
     fastest = _measure(benchmark, box, budgets.FONTS.argv)
     ratio = fastest / baseline_ms
-    limit = budgets.FONTS.ratio * budgets.TOLERANCE
+    limit = _ratio_limit(budgets.FONTS.ratio, baseline_ms)
     assert ratio <= limit, (
-        f"字体页 min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.FONTS.ratio:g}x × "
-        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）：逐行 worker 会让每个字体各起一次完整进程"
+        f"字体页 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.FONTS.ratio, baseline_ms)}）："
+        "逐行 worker 会让每个字体各起一次完整进程"
     )
 
 
@@ -120,10 +133,10 @@ def test_plugin_run_baseline(benchmark, box: Sandbox, baseline_ms: float):
     )
     fastest = _measure(benchmark, box, tuple(argv), env)
     ratio = fastest / baseline_ms
-    limit = budgets.PLUGIN.ratio * budgets.TOLERANCE
+    limit = _ratio_limit(budgets.PLUGIN.ratio, baseline_ms)
     assert ratio <= limit, (
-        f"`plugin run` min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.PLUGIN.ratio:g}x × "
-        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）"
+        f"`plugin run` min {fastest:.0f}ms = {ratio:.1f}x `-v`"
+        f"（{_limit_note(budgets.PLUGIN.ratio, baseline_ms)}）"
     )
 
 
@@ -193,11 +206,11 @@ def test_latency_ratio_across_machines(
     """与 `-v` 的比值：不依赖机器快慢，换机器也能跑。"""
     fastest = _measure(benchmark, box, argv)
     ratio = fastest / baseline_ms
-    limit = max_ratio * budgets.TOLERANCE
+    limit = _ratio_limit(max_ratio, baseline_ms)
     assert ratio <= limit, (
-        f"{argv} 是 `omakase -v` 的 {ratio:.2f}x（实测预算 {max_ratio:g}x × 容差 "
-        f"{budgets.TOLERANCE:g} = {limit:.2f}x，"
-        f"{fastest:.1f}ms vs {baseline_ms:.1f}ms）：先看热路径里是不是多了外部 fork"
+        f"{argv} 是 `omakase -v` 的 {ratio:.2f}x"
+        f"（{_limit_note(max_ratio, baseline_ms)}，{fastest:.1f}ms vs {baseline_ms:.1f}ms）："
+        f"先看热路径里是不是多了外部 fork"
         f"（`find` / `basename` / `omakase` 各算一次）"
     )
 
@@ -223,10 +236,9 @@ def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
     benchmark.pedantic(apply_next, rounds=budgets.THEME_ROUNDS, iterations=1, warmup_rounds=1)
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    limit = budgets.THEME.ratio * budgets.TOLERANCE
+    limit = _ratio_limit(budgets.THEME.ratio, baseline_ms)
     assert ratio <= limit, (
-        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（实测预算 {budgets.THEME.ratio:g}x × "
-        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x）"
+        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.THEME.ratio, baseline_ms)}）"
     )
 
 
@@ -243,8 +255,7 @@ def test_menu_open_latency(benchmark, box: Sandbox, baseline_ms: float):
     )
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    limit = budgets.MENU.ratio * budgets.TOLERANCE
+    limit = _ratio_limit(budgets.MENU.ratio, baseline_ms)
     assert ratio <= limit, (
-        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），实测预算 {budgets.MENU.ratio:g}x × "
-        f"容差 {budgets.TOLERANCE:g} = {limit:.1f}x"
+        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），{_limit_note(budgets.MENU.ratio, baseline_ms)}"
     )
