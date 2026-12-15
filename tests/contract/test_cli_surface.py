@@ -181,3 +181,25 @@ def test_entry_script_survives_empty_environment(cli, repo):
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("omakase "), done.stdout
+
+
+def test_setup_is_self_contained():
+    """安装器要能单独下载执行（curl … | bash）：不 source / import 仓库里的任何文件（含 lib/core）。"""
+    text = (REPO_ROOT / "bin" / "omakase-setup").read_text()
+    assert not re.search(r"^\s*(source|import|\.)\s", text, re.M), (
+        "setup 不该 source/import 外部文件"
+    )
+
+
+def test_setup_help_works_when_piped(repo):
+    """管道执行（没有 BASH_SOURCE 路径）时 --help 不依赖 $0 读到自己。"""
+    script = (REPO_ROOT / "bin" / "omakase-setup").read_text()
+    done = subprocess.run(
+        ["bash", "-s", "--", "--help"],
+        cwd=str(repo),
+        input=script,
+        text=True,
+        capture_output=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "omakase-setup --dry-run" in done.stdout, done.stdout

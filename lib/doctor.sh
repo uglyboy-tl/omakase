@@ -8,8 +8,7 @@ _self="$(readlink -f "${BASH_SOURCE[0]}")"
 source "${_self%/*}/core/import.sh"
 
 import core/args config doctor/config doctor/plugin plugin/alias ui-keys sys-sxhkd ui-wallpaper api/notify api/power/screensaver version
-# themes/ 是独立层：诊断要读它的内部（细粒度函数），只能 source；
-# 配置值用 render_config_load 走 `omakase config`，和入口保持同一条路径。
+# themes/ 是独立层：诊断要读它的内部（细粒度查询），只能 source。
 source "${_self%/*}/../themes/palette.sh"
 unset _self
 
@@ -96,10 +95,13 @@ doctor_deps() {
 
 # 渲染声明里的产物路径（绝对）。安装器写卸载清单时用
 artifacts_cli() {
-  while IFS='|' read -r _app _tmpl out _rest; do
-    [ -n "$out" ] || continue
-    printf '%s\n' "$(render_dest "$out")"
-  done < <(render_targets)
+  render_targets > /dev/null || return 1
+  local line out
+  for line in "${_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r _ _ out _ _ <<< "$line"
+    render_dest "$out"
+    printf '%s\n' "$REPLY"
+  done
 }
 
 # 退出码只看 core：只有 core 有缺失才算 1（theme 那种「装了才渲染」的缺失是常态）
@@ -124,20 +126,21 @@ deps_cli() {
 }
 
 doctor_render_conf() {
-  local app tmpl out _ flags dst missing=0
+  local line app tmpl out _ flags dst missing=0
   printf '\n渲染声明（themes/render.conf + 各插件的 render.conf）\n'
   if ! render_targets > /dev/null; then
     printf '  ✗ 缺 %s\n' "$RENDER_CONF_FILE"
     return 0
   fi
-  while IFS='|' read -r app tmpl out _ flags; do
-    [ -n "$app" ] || continue
-    if ! render_template_path "$tmpl" > /dev/null; then
+  for line in "${_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r app tmpl out _ flags <<< "$line"
+    if ! render_template_path "$tmpl"; then
       printf '  ✗ %-10s 模板缺失：%s\n' "$app" "$tmpl"
       missing=$((missing + 1))
       continue
     fi
-    dst="$(render_dest "$out")"
+    render_dest "$out"
+    dst="$REPLY"
     if [ -f "$dst" ]; then
       printf '  ✓ %-10s -> %s\n' "$app" "$(_shrink_path "$dst")"
     elif [[ ",$flags," == *",always,"* ]] || command -v "$app" > /dev/null 2>&1; then
@@ -145,7 +148,7 @@ doctor_render_conf() {
     else
       printf '  - %-10s 未安装，跳过\n' "$app"
     fi
-  done < <(render_targets)
+  done
   [ "$missing" -eq 0 ] || printf '  → %s 处模板缺失，相关主题渲染会失败\n' "$missing"
 }
 
@@ -289,7 +292,7 @@ doctor_wallpaper() {
   fi
 
   local wcmd preset
-  wcmd="$(omakase_conf wallpaper_command)"
+  omakase_conf_var wcmd wallpaper_command
   case "$wcmd" in
     @*)
       preset="${wcmd#@}"
@@ -370,7 +373,7 @@ doctor_screensaver() {
     return 0
   fi
   _ok "feh + xprintidle：轮播图片"
-  dir="$(omakase_conf screensaver_dir)"
+  omakase_conf_var dir screensaver_dir
   [ -n "$dir" ] || dir="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   if [ ! -d "$dir" ]; then
     _bad "图源目录不存在：$(_shrink_path "$dir")"
@@ -511,13 +514,15 @@ _dir_mark() {
 # 启用列表与开关状态指向的插件还在不在：删了插件后留下的记录会让产物悄悄少一段
 # 会话里的常驻进程：不在时相关功能会静默降级
 doctor_runtime() {
+  local osd_value
   printf '\n运行期\n'
   if pgrep -x polybar > /dev/null 2>&1; then
     _ok "polybar 在跑"
   else
     _note "polybar 没在跑（ui-polybar-popup 会退回默认定位）"
   fi
-  if [ "$(omakase_conf osd)" = dunst ] && command -v dunst > /dev/null 2>&1; then
+  omakase_conf_var osd_value osd
+  if [ "$osd_value" = dunst ] && command -v dunst > /dev/null 2>&1; then
     if pgrep -x dunst > /dev/null 2>&1; then
       _ok "dunst 在跑"
     else
@@ -558,9 +563,12 @@ doctor_state() {
 
 doctor_paths() {
   local state_home config_dir cache_dir
-  state_home="$(path.state_dir)"
-  config_dir="$(path.config_dir)"
-  cache_dir="$(path.cache_dir)"
+  path.state_dir > /dev/null
+  state_home="$SCRIPT_STATE_DIR"
+  path.config_dir > /dev/null
+  config_dir="$SCRIPT_CONFIG_DIR"
+  path.cache_dir > /dev/null
+  cache_dir="$SCRIPT_CACHE_DIR"
   printf 'omakase %s\n\n路径\n' "$(version_read)"
   printf '  %s OMAKASE_HOME  %s\n' "$(_dir_mark "$OMAKASE_HOME")" "$OMAKASE_HOME"
   printf '  %s 产物目录      %s\n' "$(_dir_mark "$config_dir")" "$config_dir"
@@ -569,7 +577,7 @@ doctor_paths() {
   if [ -f "$state_home/theme/current" ]; then
     local theme
     theme="$(cat "$state_home/theme/current" 2> /dev/null)"
-    if theme_dir "$theme" > /dev/null 2>&1; then
+    if theme_dir "$theme"; then
       printf '  ✓ 当前主题      %s\n' "$theme"
     else
       printf '  ✗ 当前主题      %s（主题已不存在，跑一次 `omakase ui-theme <主题>`）\n' "$theme"
@@ -615,7 +623,7 @@ doctor_config_values() {
   local key value osd_backends bad
   while IFS= read -r key; do
     case "$(doctor_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
-    value="$(omakase_conf "$key" "")"
+    omakase_conf_var value "$key" ""
     [ -n "$value" ] || continue
     case "$value" in *[!0-9]*) printf '  ✗ %s 不是数字：%s\n' "$key" "$value" ;; esac
   done < <(doctor_conf_keys)
@@ -626,7 +634,7 @@ doctor_config_values() {
   done < <(doctor_conf_duplicate_keys)
 
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
-  value="$(omakase_conf osd "")"
+  omakase_conf_var value osd ""
   if [ -z "$value" ]; then
     printf '  ✗ osd 被置空（删掉这一行用默认值）\n'
   else
@@ -639,7 +647,7 @@ doctor_config_values() {
   # 路径类：留空用内置默认，写了就必须可读
   local dir
   for key in screensaver_dir screenshot_dir; do
-    dir="$(omakase_conf "$key" "")"
+    omakase_conf_var dir "$key" ""
     [ -n "$dir" ] || continue
     if [ ! -d "$dir" ] || [ ! -r "$dir" ]; then
       printf '  ✗ %s 指向的目录不存在或不可读：%s\n' "$key" "$dir"
@@ -647,7 +655,7 @@ doctor_config_values() {
   done
 
   # 锁屏预设写错时 service.py 只记一行日志、静默不锁屏
-  value="$(omakase_conf locker_command "")"
+  omakase_conf_var value locker_command ""
   case "$value" in
     @*)
       local want="${value#@}" have
@@ -666,8 +674,11 @@ doctor_config_values() {
   # 字体一个都没装时界面会回退到系统默认，用户不会收到任何提示
   local -a fonts=()
   mapfile -t fonts < <(
-    printf '%s\n' "$(omakase_conf ui_font_family "")"
-    printf '%s\n' "$(omakase_conf nerd_font "")"
+    local fam="" nf=""
+    omakase_conf_var fam ui_font_family ""
+    printf '%s\n' "$fam"
+    omakase_conf_var nf nerd_font ""
+    printf '%s\n' "$nf"
     omakase_conf_list mono_font_fallback
   )
   if ! command -v fc-list > /dev/null 2>&1; then
@@ -691,7 +702,7 @@ doctor_config_dump() {
   local key value mark
   while IFS= read -r key; do
     [ -n "$key" ] || continue
-    value="$(omakase_conf "$key")"
+    omakase_conf_var value "$key"
     if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL_FILE" 2> /dev/null; then mark=" *"; else mark=""; fi
     printf '  %-24s %s%s\n' "$key" "${value:-（空）}" "$mark"
   done < <(doctor_conf_keys)
@@ -761,16 +772,15 @@ doctor_session() {
 }
 
 doctor_artifacts() {
-  local state_home sig current
-  state_home="$(path.state_dir)"
+  local state_home="$STATE_DIR" sig current theme
   sig="$state_home/render.sig"
   printf '\n生成物\n'
-  local rendered_theme=""
-  rendered_theme="$(cat "$state_home/render.theme" 2> /dev/null || true)"
-  if [ -n "$rendered_theme" ] && ! theme_dir "$rendered_theme" > /dev/null 2>&1; then
-    _bad "上次渲染用的主题 $rendered_theme 已不存在（跑一次 omakase ui-theme <主题> 重渲染）"
+  theme="$(cat "$state_home/theme/current" 2> /dev/null || true)"
+  if [ -z "$theme" ]; then
+    _note '还没有当前主题（跑一次 `omakase ui-theme <主题>`）'
+    return 0
   fi
-  current="$(render_signature "$rendered_theme" || true)"
+  current="$(render_signature "$theme" || true)"
   if [ -z "$current" ]; then
     _bad "算不出渲染签名（模板目录缺失？检查 $OMAKASE_THEMES_DIR/templates）"
   elif [ ! -f "$sig" ]; then
@@ -778,9 +788,7 @@ doctor_artifacts() {
   elif [ "$(cat "$sig" 2> /dev/null)" = "$current" ]; then
     _ok "生成物与当前模板一致"
   else
-    local theme
-    theme="$(cat "$state_home/theme/current" 2> /dev/null || printf '<当前主题>')"
-    _bad "生成物来自旧模板/旧版本，跑一次 omakase ui-theme ${theme:-<主题>} 刷新"
+    _bad "生成物来自旧模板/旧版本，跑一次 omakase ui-theme $theme 刷新"
   fi
 }
 
@@ -799,8 +807,8 @@ doctor_themes() {
   done
   printf '\n主题（%s 个；仓库 %s，用户 %s，同名覆盖 %s）\n' "${#names[@]}" "$repo_count" "$user_count" "$overrides"
   for name in "${names[@]}"; do
-    dir="$(theme_dir "$name")" || continue
-    case "$dir" in
+    theme_dir "$name" || continue
+    case "$REPLY" in
       "$THEMES_USER_DIR"/*) printf '  %-16s 用户%s\n' "$name" "$([ -f "$THEMES_USER_DIR/colors/$name/preview.jpg" ] || printf '（无 preview.jpg）')" ;;
       *) printf '  %s\n' "$name" ;;
     esac
@@ -812,10 +820,11 @@ doctor_themes() {
     _note "仓库里没有调色板，跳过用户主题的缺键检查"
     return 0
   }
+  path.config_dir > /dev/null
   local -a ref_keys=()
   mapfile -t ref_keys < <(
     grep -rhoE '\{\{ [a-z0-9_]+ \}\}' "$TEMPLATES_DIR" "$THEMES_USER_DIR/templates" \
-      "$OMAKASE_HOME"/plugins/*/*.tpl "$(path.config_dir)"/plugins/*/*.tpl 2> /dev/null |
+      "$OMAKASE_HOME"/plugins/*/*.tpl "$SCRIPT_CONFIG_DIR"/plugins/*/*.tpl 2> /dev/null |
       sed 's/[{} ]//g' | sort -u
   )
   local key keys=""
@@ -832,7 +841,8 @@ doctor_themes() {
     return 0
   }
   for name in "${names[@]}"; do
-    dir="$(theme_dir "$name")" || continue
+    theme_dir "$name" || continue
+    dir="$REPLY"
     case "$dir" in "$THEMES_USER_DIR"/*) ;; *) continue ;; esac
     missing="$(comm -23 <(printf '%s\n' "$keys" | tr ' ' '\n' | sort -u) \
       <(grep -oE '^[[:space:]]*[a-z_]+[[:space:]]*=' "$dir/colors.toml" 2> /dev/null | tr -d ' =' | sort -u) | paste -sd' ')"
@@ -904,7 +914,7 @@ main() {
 
   # 没给子命令：跑体检。边跑边打（依赖探测、systemctl 不缓冲），退出码从落盘输出里判
   local rc=0
-  render_config_load
+  render_fonts_load
   _doctor_log="$(mktemp)"
   trap 'rm -f "$_doctor_log"' EXIT
   doctor 2>&1 | tee "$_doctor_log"

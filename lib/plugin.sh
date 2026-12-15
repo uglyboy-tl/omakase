@@ -20,7 +20,7 @@ plugin_cli() {
   args.add_subcommand_from plugin/list.sh list "列出发现的插件与状态" plugin_list_cli
   # query.sh
   args.add_subcommand_from plugin/query.sh menu "给菜单用的清单：一行一个「id<TAB>菜单标签」" plugin_menu_cli
-  args.add_subcommand_from plugin/query.sh paths "每个插件里某个文件的 id 与路径 paths [--all] <文件名>" plugin_paths_cli
+  args.add_subcommand_from plugin/query.sh paths "第一方插件里某个文件的 id 与路径 paths <文件名>" plugin_paths_cli
   # info.sh
   args.add_subcommand_from plugin/info.sh info "展开一个插件的字段 info <id>" plugin_info_cli
   # manage.sh

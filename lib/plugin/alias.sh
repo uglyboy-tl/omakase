@@ -33,7 +33,11 @@ plugin_alias_exec() {
 # <命令名>：声明了该 alias 的插件 id（用户目录优先，再找仓库）
 plugin_alias_owner() {
   local want="$1" user_dir repo_dir root dir file line id aliases a
-  user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$(path.config_dir)/plugins}}"
+  user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-}}"
+  if [ -z "$user_dir" ]; then
+    path.config_dir > /dev/null
+    user_dir="$SCRIPT_CONFIG_DIR/plugins"
+  fi
   repo_dir="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
   for root in "$user_dir" "$repo_dir"; do
     [ -d "$root" ] || continue

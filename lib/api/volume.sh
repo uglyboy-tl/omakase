@@ -52,7 +52,7 @@ _volume_toggle_mute() {
 
 volume_run() { # <up|down|mute>
   local action="$1" step
-  step="$(omakase_conf volume_step 5)"
+  omakase_conf_var step volume_step 5
   case "$step" in '' | *[!0-9]*) step=5 ;; esac
 
   # 连按时避免多个实例交叉执行，否则指示条会来回跳；子 shell 保证退出即释放锁

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 
 from support.omakase import Sandbox
@@ -195,12 +197,13 @@ def test_menu_adds_enabled_third_party(run, plugins):
     assert menu["delta"] == "第三方项", menu
 
 
-def test_paths_defaults_to_first_party(run, plugins):
+def test_paths_lists_first_party_only(run, plugins):
+    """安装器只链第一方键位；已启用的第三方（delta）走 plugin render，不在这里。"""
+    repo_alpha = pathlib.Path(plugins["PLUGINS_REPO_DIR"]) / "alpha"
+    (repo_alpha / "bindings.sxhkd").write_text("super + x\n\ttrue\n")
     run("plugin", "enable", "delta", env=plugins).assert_rc(0)
-    first_party = run("plugin", "paths", "bindings.sxhkd", env=plugins).out
-    with_all = run("plugin", "paths", "--all", "bindings.sxhkd", env=plugins).out
-    assert "delta" not in first_party
-    assert "delta" in with_all
+    out = run("plugin", "paths", "bindings.sxhkd", env=plugins).assert_rc(0).out
+    assert "alpha" in out and "delta" not in out, out
 
 
 def test_paths_without_filename_is_usage_error(run, plugins):

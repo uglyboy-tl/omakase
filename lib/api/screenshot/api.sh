@@ -11,7 +11,7 @@ screenshot_require_maim() {
 
 screenshot_save_dir() {
   local dir
-  dir="$(omakase_conf screenshot_dir)"
+  omakase_conf_var dir screenshot_dir
   [ -n "$dir" ] || dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
   printf '%s\n' "$dir"
 }

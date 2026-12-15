@@ -3,14 +3,17 @@
 #
 # 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
 
-# 路径走 core/path，调用时求值，尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR
+# 路径走 core/path，同进程求值（不 fork），尊重 SCRIPT_CONFIG_DIR / SCRIPT_STATE_DIR
 import core/path
 
-_PLUGIN_CONFIG_DIR="$(path.config_dir)"
+path.config_dir > /dev/null
+path.state_dir > /dev/null
+
+_PLUGIN_CONFIG_DIR="$SCRIPT_CONFIG_DIR"
 _PLUGIN_REPO_DIR="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
 _PLUGIN_USER_DIR="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$_PLUGIN_CONFIG_DIR/plugins}}"
 _PLUGIN_ENABLED_CONF="${PLUGINS_CONF:-$_PLUGIN_CONFIG_DIR/plugins.conf}"
-_PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$(path.state_dir)/plugins}"
+_PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$SCRIPT_STATE_DIR/plugins}"
 _PLUGIN_OUT_POLYBAR="${PLUGINS_POLYBAR_OUT:-$_PLUGIN_CONFIG_DIR/polybar/plugins.ini}"
 _PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}"
 # requires 只应快速返回依赖清单，不做探测/网络/设备查询；超时的当作实现不合规

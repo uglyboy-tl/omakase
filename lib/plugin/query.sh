@@ -24,28 +24,22 @@ plugin_menu_cli() {
   done < <(plugin_scan_dirs)
 }
 
-# 默认只给第一方（第三方键位走 plugin render，setup 不重复链）；--all 含已启用的第三方
+# 只给第一方（第三方键位走 plugin render，setup 不重复链）
 plugin_paths_cli() {
-  args.init "每个插件目录里某个文件的 id 与路径"
-  args.add_options "all" "" "含已启用的第三方插件"
+  args.init "第一方插件里某个文件的 id 与路径"
   args.add_options "ARG" "文件名" "如 bindings.sxhkd"
   args.process "$@"
   # shellcheck disable=SC2155
   declare -n pos=$(args.args)
-  local name="${pos[0]:-}" all=0
-  args.has "--all" && all=1
+  local name="${pos[0]:-}"
   [ -n "$name" ] || {
-    printf '用法: omakase plugin paths [--all] <文件名>\n' >&2
+    printf '用法: omakase plugin paths <文件名>\n' >&2
     return 1
   }
   local id dir fp
   while IFS=$'\t' read -r id dir fp _; do
     [ -f "$dir/$name" ] || continue
-    if [ "$all" = 0 ]; then
-      plugin_is_first_party "$id" "$fp" || continue
-    else
-      plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
-    fi
+    plugin_is_first_party "$id" "$fp" || continue
     printf '%s\t%s\n' "$id" "$dir/$name"
   done < <(plugin_scan_dirs)
 }

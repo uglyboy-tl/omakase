@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # ui-wallpaper.sh - 壁纸：列出 / 当前 / 预览 / 套用 / 按时段刷新
 
-import core/args config api/notify log
+import core/args core/path config api/notify log
 
 WALLPAPER_DEFAULT_CMD="@feh"
 
-# 图源 / 后端命令 / 状态文件按需解析：模块级读配置会让每个 omakase 进程都 fork 一次。环境变量优先。
+# 图源 / 后端命令按需读配置（不 fork）；状态文件同进程求值。环境变量优先。
+path.state_dir > /dev/null
 WALLPAPER_DIR="${WALLPAPER_DIR:-}"
 WALLPAPER_CMD="${WALLPAPER_CMD:-}"
-WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-}"
+WALLPAPER_STATE_FILE="${WALLPAPER_STATE_FILE:-$SCRIPT_STATE_DIR/wallpaper/current}"
 
 # 内部结果用变量回传，不用 $( )：这些函数在每次换图时都会走，省一个子 shell 是一个
 _WALLPAPER_STYLE_DIR=""
@@ -44,8 +45,7 @@ declare -gA WALLPAPER_PRESETS=(
 
 _wallpaper_config() {
   [ -n "$WALLPAPER_DIR" ] || WALLPAPER_DIR="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
-  [ -n "$WALLPAPER_CMD" ] || WALLPAPER_CMD="$(omakase_conf wallpaper_command "$WALLPAPER_DEFAULT_CMD")"
-  [ -n "$WALLPAPER_STATE_FILE" ] || WALLPAPER_STATE_FILE="$(path.state_dir)/wallpaper/current"
+  [ -n "$WALLPAPER_CMD" ] || omakase_conf_var WALLPAPER_CMD wallpaper_command "$WALLPAPER_DEFAULT_CMD"
 }
 
 # 风格名 -> 目录。顺带挡住 ../ 之类的越界名

@@ -51,6 +51,20 @@ def test_path_config_dir_follows_xdg(sh, box: Sandbox):
 
 
 def test_render_dest_lands_in_sandbox(sh, box: Sandbox):
-    r = sh('import core/path\nsource "$OMAKASE_HOME/themes/palette.sh"\nrender_dest rofi/x.rasi')
+    r = sh(
+        'source "$OMAKASE_HOME/themes/palette.sh"\nrender_dest rofi/x.rasi\nprintf \'%s\' "$REPLY"'
+    )
     r.assert_rc(0)
     assert r.out.strip() == str(box.config / "rofi" / "x.rasi"), r
+
+
+def test_conf_var_matches_conf_and_keeps_default(sh, box: Sandbox):
+    """进程内取值（themes 用）与打印版同值：都能落到调用方变量、空值回落默认。"""
+    conf(box, "ui_font_size=17\nscreenshot_dir=\n")
+    code = """import config
+omakase_conf_var size ui_font_size
+omakase_conf_var dir screenshot_dir /tmp/shots
+printf '%s|%s' "$size" "$dir"
+"""
+    r = sh(code).assert_rc(0)
+    assert r.out == "17|/tmp/shots", r

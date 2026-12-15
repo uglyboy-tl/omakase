@@ -35,7 +35,7 @@ notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
     return 1
   }
 
-  backend="$(omakase_conf osd dunst)"
+  omakase_conf_var backend osd dunst
   [ "$backend" = none ] && return 0
   # 能走 dunstify 就走（发完即返回），走不了统一落 notify-send；指示条发不出去不算错
   [ "$backend" != notify-send ] && _dunstify_osd "$value" "$text" && return 0

@@ -3,17 +3,18 @@
 
 import core/args core/path
 
+# 路径同进程求值（path.*_dir 把结果落到 SCRIPT_*_DIR）：模块级不 fork
+path.config_dir > /dev/null
+
 OMAKASE_CONF_DEFAULTS_FILE="${OMAKASE_CONF_DEFAULTS_FILE:-${OMAKASE_HOME:-}/defaults/default.conf}"
-_config_dir="$(path.config_dir)"
-OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$_config_dir/local.conf}"
+OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$SCRIPT_CONFIG_DIR/local.conf}"
 
 # 加载标记
 declare -g _CONFIG_LOADED=0
 
 # 插件目录的唯一定义处（plugin.sh 直接用这两个值）
 : "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
-: "${OMAKASE_PLUGIN_USER_DIR:=$_config_dir/plugins}"
-unset _config_dir
+: "${OMAKASE_PLUGIN_USER_DIR:=$SCRIPT_CONFIG_DIR/plugins}"
 
 # 系统默认值与用户 local.conf 直接 source；插件配置（仓库 + 用户目录）只当数据解析，绝不执行
 _config_load() {
@@ -63,17 +64,24 @@ _config_ensure() {
   _config_load
 }
 
-omakase_conf() { # <key> [默认值]
+# 进程内取值到变量 $1（不 fork；omakase_conf 是它的打印版）
+omakase_conf_var() { # <变量> <key> [默认值]
   _config_ensure
-  local value="${!1-}"
-  [ -n "$value" ] || value="${2:-}"
-  printf '%s' "$value"
+  local _value="${!2-}"
+  [ -n "$_value" ] || _value="${3:-}"
+  printf -v "$1" '%s' "$_value"
+}
+
+omakase_conf() { # <key> [默认值]
+  local _conf_out=""
+  omakase_conf_var _conf_out "$1" "${2:-}"
+  printf '%s' "$_conf_out"
 }
 
 omakase_conf_list() { # <key>：逗号分隔 → 一行一项
-  local value item
+  local value="" item
   local -a parts=()
-  value="$(omakase_conf "$1")"
+  omakase_conf_var value "$1"
   [ -n "$value" ] || return 0
   local IFS=','
   read -ra parts <<< "$value"

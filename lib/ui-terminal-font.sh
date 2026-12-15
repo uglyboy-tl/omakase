@@ -3,9 +3,14 @@
 #
 # 只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args config api/notify
+import core/args core/path config api/notify
 
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
+
+# 样张缓存目录（同进程求值，不 fork）
+path.cache_dir > /dev/null
+FONT_PREVIEW_DIR="$SCRIPT_CACHE_DIR/font-preview"
+FONT_INDEX="$FONT_PREVIEW_DIR/index"
 
 font_require_fontconfig() {
   command -v fc-list > /dev/null 2>&1 && return 0
@@ -109,12 +114,9 @@ font_apply() {
 
 # 样张缓存：一个索引文件记 `family<TAB>路径`，批量查询直接读它。
 # 不靠目录反查：文件名带 md5，反查要为每个字体算一次哈希（每家一次 fork），比省下的还贵。
-_font_index() { printf '%s/index' "$(path.cache_dir)/font-preview"; }
-
 # 已有缓存的样张路径（没有就什么都不输出）。
 font_preview_path() { # <字体>
-  local idx family="${1:-}" f p
-  idx="$(_font_index)"
+  local idx="$FONT_INDEX" family="${1:-}" f p
   [ -r "$idx" ] || return 0
   while IFS=$'\t' read -r f p; do
     [ "$f" = "$family" ] || continue
@@ -127,8 +129,7 @@ font_preview_path() { # <字体>
 
 # 批量查询：给界面一次性拿「字体<TAB>样张路径」。缺的当场补（每个字体一辈子只补一次）。
 font_previews_all() {
-  local idx
-  idx="$(_font_index)"
+  local idx="$FONT_INDEX"
   local -A have=()
   local f p family
   if [ -r "$idx" ]; then
@@ -173,8 +174,7 @@ font_preview() {
     return 0
   fi
 
-  local cache_dir safe hash cache_ver cache
-  cache_dir="$(path.cache_dir)/font-preview"
+  local cache_dir="$FONT_PREVIEW_DIR" safe hash cache_ver cache
   mkdir -p "$cache_dir"
   safe="$(printf '%s' "$family" | tr -c 'A-Za-z0-9._-' '_')"
   # 非 ASCII 名经 tr 会变纯下划线，加短哈希避免不同家族撞名
@@ -211,7 +211,7 @@ hijklmnopqrstuvwxyz
   if "$magick_bin" -size 900x560 -gravity center -font "$font_file" -pointsize 46 \
     xc:white -fill black -annotate +0+0 "$sample" "$tmp" 2> /dev/null; then
     mv -f "$tmp" "$cache"
-    printf '%s\t%s\n' "$family" "$cache" >> "$(_font_index)"
+    printf '%s\t%s\n' "$family" "$cache" >> "$FONT_INDEX"
     printf '%s' "$cache"
   else
     rm -f "$tmp"
