@@ -47,6 +47,7 @@ def test_current_and_list(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
     run("ui-wallpaper", "evening", env=env).assert_rc(0)
     assert run("ui-wallpaper", "--current", env=env).out.strip() == "evening"
+    # 运行前不查图片：只要目录在就列出来，能不能用由 doctor 报
     assert run("ui-wallpaper", "--list", env=env).out_lines == ["evening", "nohour"]
 
 
@@ -130,11 +131,75 @@ def test_backend_failure_exits_1(run, walls):
     run("ui-wallpaper", "evening", env=env).assert_rc(1)
 
 
-def test_missing_style_and_missing_hour_exit_1(run, walls):
+def test_missing_style_and_style_without_images_exit_1(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"]}
-    run("ui-wallpaper", "nosuch", env=env).assert_rc(1)
+    r = run("ui-wallpaper", "nosuch", env=env).assert_rc(1)
+    assert "不存在" in r.err, r
     r = run("ui-wallpaper", "nohour", env=env).assert_rc(1)
-    assert f"{current_hour()} 点的图" in r.err, r
+    assert "没有图片" in r.err, r
+
+
+def test_missing_hour_falls_back_wrap_around(run, box: Sandbox, walls):
+    """当前小时没有图时往前找并回绕，只要风格里有图就能用。"""
+    style = Path(walls["dir"]) / "partial"
+    style.mkdir()
+    other = (int(current_hour()) + 1) % 24
+    (style / f"{other}.jpg").write_text("later")
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    run("ui-wallpaper", "partial", env=env).assert_rc(0)
+    assert f"--bg-fill {style}/{other}.jpg" in " ".join(box.called()), box.called()
+
+
+def test_preview_falls_back_when_noon_missing(run, walls):
+    style = Path(walls["dir"]) / "partial"
+    style.mkdir()
+    (style / "9.png").write_text("nine")
+    env = {"WALLPAPER_DIR": walls["dir"]}
+    assert run("ui-wallpaper", "--preview", "partial", env=env).out.strip() == str(style / "9.png")
+
+
+def test_none_backend_records_state_without_delivering(run, box: Sandbox, walls):
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@none"}
+    run("ui-wallpaper", "evening", env=env).assert_rc(0)
+    assert (box.state / "omakase" / "wallpaper" / "current").read_text().strip() == "evening"
+    assert box.called() == [], box.called()
+    run("ui-wallpaper", "--refresh", env=env).assert_rc(2)
+
+
+def test_auto_backend_uses_env_and_ignores_mixed_desktop(run, box: Sandbox, walls):
+    gnome = {
+        "WALLPAPER_DIR": walls["dir"],
+        "WALLPAPER_CMD": "@auto",
+        "XDG_CURRENT_DESKTOP": "gnome",
+    }
+    run("ui-wallpaper", "evening", env=gnome).assert_rc(0)
+    assert any("gsettings set org.gnome.desktop.background" in c for c in box.called()), (
+        box.called()
+    )
+
+    box.calls.unlink(missing_ok=True)
+    mixed = {
+        "WALLPAPER_DIR": walls["dir"],
+        "WALLPAPER_CMD": "@auto",
+        "XDG_CURRENT_DESKTOP": "GNOME:bspwm",
+    }
+    run("ui-wallpaper", "evening", env=mixed).assert_rc(0)
+    assert any("--bg-fill" in c for c in box.called()), box.called()
+
+
+def test_refresh_falls_back_to_first_builtin_style_when_selected_gone(run, box: Sandbox, walls):
+    state = box.state / "omakase" / "wallpaper" / "current"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("deleted-style\n")
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    r = run("ui-wallpaper", "--refresh", env=env)
+    r.assert_rc(0)
+    assert state.read_text().strip() == "deleted-style"
+    hour = int(current_hour())
+    expected = Path(walls["dir"]) / "evening" / f"{hour}.jpg"
+    if not expected.exists():
+        expected = Path(walls["dir"]) / "evening" / "12.jpg"
+    assert f"--bg-fill {expected}" in " ".join(box.called()), box.called()
 
 
 def test_refresh_distinguishes_skip_from_failure(run, box: Sandbox, walls):
@@ -148,3 +213,64 @@ def test_refresh_distinguishes_skip_from_failure(run, box: Sandbox, walls):
 def test_path_traversal_style_is_rejected(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"]}
     run("ui-wallpaper", "../etc", env=env).assert_rc(1)
+
+
+def test_source_dir_follows_current_and_falls_back_to_default(run, box: Sandbox, walls):
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    # 没选过风格：给默认（按名字排第一个）风格目录
+    assert run("ui-wallpaper", "--source", env=env).out.strip() == str(
+        Path(walls["dir"]) / "evening"
+    )
+    run("ui-wallpaper", "evening", env=env).assert_rc(0)
+    assert run("ui-wallpaper", "--source", env=env).out.strip() == str(
+        Path(walls["dir"]) / "evening"
+    )
+    (box.state / "omakase" / "wallpaper" / "current").write_text("deleted\n")
+    assert run("ui-wallpaper", "--source", env=env).out.strip() == str(
+        Path(walls["dir"]) / "evening"
+    )
+
+
+def _user_dir(box: Sandbox, name: str) -> Path:
+    return box.config / "omakase" / "wallpaper" / name
+
+
+def _user_style(box: Sandbox, name: str, hour: int, ext: str = "jpg") -> Path:
+    directory = _user_dir(box, name)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{hour}.{ext}").write_text("user")
+    return directory
+
+
+def test_user_style_merges_and_overrides_repo(run, box: Sandbox, walls):
+    _user_style(box, "mine", int(current_hour()))
+    _user_style(box, "evening", int(current_hour()))  # 同名覆盖仓库的 evening
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    styles = run("ui-wallpaper", "--list", env=env).out_lines
+    assert styles == ["evening", "mine", "nohour"], styles
+    run("ui-wallpaper", "evening", env=env).assert_rc(0)
+    assert f"--bg-fill {_user_dir(box, 'evening') / f'{current_hour()}.jpg'}" in " ".join(
+        box.called()
+    ), box.called()
+    source = run("ui-wallpaper", "--source", env=env).out.strip()
+    assert source == str(_user_dir(box, "evening")), source
+
+
+def test_user_only_style_works_without_repo_counterpart(run, box: Sandbox, walls):
+    _user_style(box, "mine", int(current_hour()))
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    run("ui-wallpaper", "mine", env=env).assert_rc(0)
+    assert str(_user_dir(box, "mine")) in " ".join(box.called()), box.called()
+    preview = run("ui-wallpaper", "--preview", "mine", env=env).out.strip()
+    assert preview == str(_user_dir(box, "mine") / f"{current_hour()}.jpg"), preview
+
+
+def test_default_style_still_builtin_when_user_style_sorts_first(run, box: Sandbox, walls):
+    # 用户目录里放一个排序更靠前的 aaa，默认回退仍应取内置的 evening
+    _user_style(box, "aaa", 12)
+    state = box.state / "omakase" / "wallpaper" / "current"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("deleted\n")
+    env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
+    run("ui-wallpaper", "--refresh", env=env).assert_rc(0)
+    assert str(Path(walls["dir"]) / "evening") in " ".join(box.called()), box.called()

@@ -75,7 +75,7 @@ def test_wallpaper_page_lists_styles(run, box: Sandbox, cancel):
 
 
 def test_wallpaper_page_keeps_styles_without_preview(run, box: Sandbox, cancel):
-    """没有图片的风格也要出现在列表里（只是没有图标），不能因为取不到预览就掉行。"""
+    """运行前不查图片：没有任何图的目录也留在列表里（只是没缩略图），不能掉行。"""
     walls = box.home / "walls"
     (walls / "withimg").mkdir(parents=True)
     (walls / "withimg" / "12.jpg").write_text("x")

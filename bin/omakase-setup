@@ -420,7 +420,7 @@ install() {
   local backend
   backend="$(detect_wallpaper_backend)"
   if [ "$backend" = feh ]; then
-    say "  检测到：裸 X11，用默认的 @feh（不写配置）"
+    say "  检测到：裸 X11，用默认的 @auto（不写配置）"
   else
     say "  检测到：$backend"
     conf_set_if_missing wallpaper_command "@$backend"
