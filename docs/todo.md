@@ -70,8 +70,6 @@
 
 - [ ] 开关型（最便宜：写一个插件 toggle 就进开关页、doctor 和菜单，不新增命令面）：
   - [ ] 触控板开关：`xinput` 启停设备（omarchy 的 Hardware > Enable/Disable Touchpad）
-  - [x] 屏幕常亮：临时抑制空闲锁屏与 DPMS（omarchy 的 Trigger > Stay Awake）；可挂在本项目自己的
-        ScreenSaver D-Bus 的 Inhibit 上，不必再装 caffeine
 - [ ] 日常操作缺口：
   - [ ] Wi-Fi / 网络菜单：后端探测 nmcli / iwctl，列网络、连接、断开（omarchy 的 System > Wi-Fi；
         我们连 api 层都没有，是现在最大的功能空缺）
@@ -112,18 +110,8 @@
 
 ## menu 优化
 
-- [ ] 页面注册散在四处：`menu/menu` 的 `PAGE_LABEL` + 8 条 `args.add_subcommand`、根页 `menu_items`、
-      `menu-system.sh` 的 `SYSTEM_ITEMS` + `case`。收成一张表（页名|标签|归属 root/system|描述）后
-      由它生成这四处；加页变成「一行 + 一个 menu-<页>.sh」
-- [ ] `menu/ui.sh`（427 行）拆两半：选择器实现（fzf / rofi / 图标 worker / select_ui，约 200 行）与
-      页面框架（ui_boot / page_boot / page_pick / menu_loop，约 220 行）
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
-      `page_rows` 辅助（或现在顺手收，两处各约 25 行）
-
-## themes 优化
-
-- [ ] `ui-theme` 切换路径上 `render_signature` 算两次（`render_outputs_current` 一次、`render_theme`
-      后台再一次）。有 perf 预算守着，先用着；要省一个 cksum 进程时再合并
+      `page_rows` 辅助（目前两页显示格式不同，还没抽）
 
 ## 壁纸
 
@@ -153,22 +141,23 @@
 ## 测试体系
 
 - [ ] 覆盖率第二批（剩下的缺口都需要真桌面或 pty）：
-  - [ ] `menu/ui.sh` 的图标预览分支（rofi `-theme` + `_rofi_icon_worker`）
+  - [ ] `menu/selector.sh` 的图标预览分支（rofi `-theme` + `_rofi_icon_worker`）
   - [ ] 多轮菜单：连选两项后 `-selected-row` 回到上次位置
   - [ ] `tools/capture.sh` 完整流程（tmux 布局 → 切分辨率 → ghostty → 截图 → 还原）
   - [ ] `lib/sys-sxhkd.sh`（守护进程）、`lib/sys-screensaver/service.py`（D-Bus 服务）
   - [ ] `plugins/bluetooth` 的菜单交互（扫描 / 配对 / 连接）
   - [ ] `lib/python/image_cache.py` 的缓存失效路径（不依赖桌面，可纯函数测）
 - [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 与 bash 都不到一半；
-      `lib/sys-screensaver/service.py` 与 `lib/python/image_preview.py` 几乎为 0，优先补
+      `lib/python/image_preview.py` 仍几乎为 0；`lib/sys-screensaver/service.py` 的状态机已有单测，
+      D-Bus/GLib 主循环未测
 - [ ] 属性测试第二批（收益递减，有真实 bug 再补）：`ansi_to_ansi` 往返、`image_cache` 幂等、
       `lib/config.sh` 读任意坏配置不崩
 - [ ] `tests/conftest.py` 里的 `--product-cov` 接线（约 100 行：pytest_addoption / configure /
       unconfigure + sitecustomize + BASH_ENV）挪到 `tests/support/product_cov.py`，conftest 只留 fixture
 - [ ] 仓库数据契约收口到 `tests/unit/test_repo_data.py`：插件 conf 合法、主题键与模板引用一致、
       render.conf 每行可解析、`deps.txt` lint（见「依赖清单」）；可选：pre-commit 加 local hook 只跑它
-- [ ] 覆盖率补的优先级：先 `lib/sys-screensaver/service.py`（`Saver` 状态机喂假 `idle_seconds()` 就能测，
-      不需要真 D-Bus / X）→ 再补 `tools/capture.sh`、`sys-sxhkd` 这类 pty / 真环境
+- [ ] 覆盖率补的优先级：先 `lib/python/image_preview.py` → 再补 `tools/capture.sh`、`sys-sxhkd`、
+      `sys-screensaver` 的 D-Bus 主循环这类 pty / 真环境
 - [ ] `AGENTS.md` 的用例条数（写 449，实际 476）会漂：删掉数字只留命令
 - [ ] 常驻进程的空闲开销没有护栏：perf 现在守启动 / 菜单 / 渲染，`sys-session --watch` 每 5s 一次
       `_x_inode`（xprop）、屏保服务每 TICK 醒一次都没人看着；给「空闲 N 分钟内的 fork / 唤醒次数」立预算
