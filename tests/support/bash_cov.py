@@ -1,19 +1,20 @@
 """bash 的行覆盖率：把 xtrace 轨迹（`+@<绝对路径>:<行号>: <命令>`）汇总成表。
 
-coverage 不认识 bash，只能靠 `BASH_ENV` 给每个子 bash 打开 xtrace（夹具在 tests/conftest.py）。
-按约定排除 `lib/doctor/`、`bin/omakase-setup`（系统安装，人工过）、`vendor/`。
+coverage 不认识 bash，只能靠 `BASH_ENV` 给每个子 bash 打开 xtrace（接线在 tests/support/product_cov.py）。
+按约定排除 `lib/doctor/`、`bin/omakase-setup`（系统安装，人工过）、`lib/core/`（bashlet 上游已测）、`vendor/`。
 """
 
 from __future__ import annotations
 
 import collections
+import os
 import pathlib
 import re
 import sys
 
-SKIP_PREFIX = ("lib/doctor/", "bin/omakase-setup")
+SKIP_PREFIX = ("lib/doctor/", "bin/omakase-setup", "lib/core/")
 SCOPES = ("lib/", "themes/", "menu/", "plugins/", "bin/")
-TRACE = re.compile(r"^\+@([^:]+):(\d+):")
+TRACE = re.compile(r"^\++@([^:]+):(\d+):")
 
 # 让被测的每个 bash 进程都往同一个文件追加执行过的行。
 # PS4 里的 BASH_SOURCE 在 `bash -c` 顶层未定义，必须有 :- 兜底。
@@ -39,9 +40,14 @@ def report(trace: pathlib.Path) -> None:
     hit: dict[str, set[int]] = collections.defaultdict(set)
     for line in trace.read_text(errors="replace").splitlines():
         found = TRACE.match(line)
-        if not found or not found.group(1).startswith(str(repo)):
+        if not found:
             continue
-        rel = str(pathlib.Path(found.group(1)).relative_to(repo))
+        # source 路径可能带 ../..（import 从 api/power 运行时的 _LIB_DIR 未规范化），先归一化再判断归属
+        raw = os.path.normpath(found.group(1))
+        repo_s = str(repo)
+        if raw != repo_s and not raw.startswith(repo_s + os.sep):
+            continue
+        rel = str(pathlib.Path(raw).relative_to(repo))
         hit[rel].add(int(found.group(2)))
 
     rows = []

@@ -66,7 +66,8 @@ gui 后端的输出会被重定向进日志，断言「用户看到的话」要�
 ## 覆盖率
 
 `uv run pytest --product-cov -n0` 一条命令出两份：python 走 coverage（含被测的每个子进程），
-bash 走 `BASH_ENV` + xtrace。实现分别在 `tests/conftest.py` 与 `support/bash_cov.py`，采集细节写在那里。
+bash 走 `BASH_ENV` + xtrace。`lib/core/` 是 bashlet 上游逐字拷贝、由上游测试负责，不计入 bash 覆盖率。
+实现分别在 `support/product_cov.py` 与 `support/bash_cov.py`，采集细节写在那里。
 低于 40% 的文件会列出未覆盖行号；剩余缺口见 `docs/todo.md`。
 
 踩过的坑：coverage 在子进程**退出时**按当时的 cwd 解析 `source`，而被测子进程几乎都不在仓库根，
