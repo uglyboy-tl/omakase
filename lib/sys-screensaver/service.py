@@ -271,7 +271,7 @@ def sleep_handler(saver):
     """logind PrepareForSleep(true) → 先锁屏（合盖/电源键/直接 systemctl suspend 都覆盖）。"""
 
     def on_prepare_for_sleep(sleeping):
-        if sleeping:
+        if sleeping and saver.locker:
             log("系统即将睡眠，先锁屏")
             saver.request_lock()
 
@@ -307,15 +307,12 @@ def check():
         emit("note", "缺 feh：只用 X 自带的黑屏")
 
     locker = cfg.get("locker_command") or ""
-    if not locker:
-        extra = (
-            "；lock_idle_seconds 到点也一样" if to_int(cfg.get("lock_idle_seconds"), 0) > 0 else ""
-        )
-        emit("note", f"locker_command 为空：power lock 只出无认证遮罩{extra}")
-    elif locker.startswith("@"):
+    if locker.startswith("@"):
         want = locker[1:]
         if want not in LOCKER_PRESETS:
             emit("bad", f"locker_command 的预设 @{want} 不存在（可选：{' '.join(LOCKER_PRESETS)}）")
+    if to_int(cfg.get("lock_idle_seconds"), 0) > 0 and not locker:
+        emit("note", "lock_idle_seconds 已开但 locker_command 为空：到点只会出无认证遮罩")
     return lines
 
 

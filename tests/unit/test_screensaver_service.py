@@ -298,14 +298,19 @@ def test_idle_seconds_none_when_xidle_unavailable(svc, monkeypatch):
     assert svc.idle_available() is False
 
 
-def test_sleep_handler_locks_only_when_sleeping(svc):
+def test_sleep_handler_locks_only_when_sleeping_and_locker_set(svc):
     calls = []
-    saver = SimpleNamespace(request_lock=lambda: calls.append(1))
+    saver = SimpleNamespace(request_lock=lambda: calls.append(1), locker="i3lock -n")
     handler = svc.sleep_handler(saver)
     handler(False)
     assert calls == []
     handler(True)
     assert calls == [1]
+
+    calls.clear()
+    no_locker = SimpleNamespace(request_lock=lambda: calls.append(1), locker="")
+    svc.sleep_handler(no_locker)(True)
+    assert calls == []
 
 
 def test_idle_seconds_reopens_when_x_socket_changes(svc, monkeypatch):
@@ -322,9 +327,9 @@ def test_idle_seconds_reopens_when_x_socket_changes(svc, monkeypatch):
     assert len(calls) == 2
 
 
-def test_check_always_notes_empty_locker(svc, monkeypatch):
+def test_check_only_notes_empty_locker_when_auto_lock_on(svc, monkeypatch):
     lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"locker_command": ""})
-    assert any(status == "note" and "无认证遮罩" in msg for status, msg in lines), lines
+    assert not any("无认证遮罩" in msg for _s, msg in lines), lines
 
 
 def test_tick_polls_locker_even_when_idle_unavailable(svc, monkeypatch):
