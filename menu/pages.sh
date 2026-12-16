@@ -8,13 +8,14 @@ declare -p MENU_PAGE_KEYS &> /dev/null && return 0
 MENU_PAGE_TABLE=(
   'theme|主题|root|换主题'
   'wallpaper|壁纸|root|换壁纸'
+  'terminal-font|终端字体|root|换终端字体'
   'system|系统|root|系统设置'
-  'about|关于|root|关于'
-  'keys|快捷键|system|快捷键一览'
-  'terminal-font|终端字体|system|换终端字体'
   # plugins 页在没有任何插件菜单项时由 menu-system.sh 隐藏
   'plugins|插件|system|插件菜单'
-  'toggles|开关|system|插件开关'
+  'toggles|插件开关|system|插件开关'
+  'keys|快捷键|system|快捷键一览'
+  'doctor|体检|system|体检与修复建议'
+  'about|关于|root|关于'
 )
 
 MENU_PAGE_KEYS=()

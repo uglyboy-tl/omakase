@@ -36,16 +36,16 @@ ui-polybar-popup --width 400   | 5  | 450  | 1.4  | weight | 弹窗定位（每�
 
 # ---- 主题渲染 ----
 ui-theme <名>                  | 6  | 1301 | 6.0  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
-ui-theme <同名>                | 1  | 1012 | 3.5  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
+ui-theme <同名>                | 1  | 1015 | 3.5  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
 # 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
-menu                           | 2  | 444  | 3.2  | both   | 首屏路由（不取页面数据）
-menu theme                     | 8  | 2364 | 6.4  | menu   | 主题页；current/list/previews 三项并行取
-menu keys                      | 4  | 928  | 7.5  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
-menu keys --tui                | 4  | 1012 | 7.0  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
-menu terminal-font             | 15 | 2110 | 6.2  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
-menu wallpaper                 | 8  | 2719 | 6.5  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
+menu                           | 2  | 449  | 3.2  | both   | 首屏路由（不取页面数据）
+menu theme                     | 8  | 2370 | 6.4  | menu   | 主题页；current/list/previews 三项并行取
+menu keys                      | 4  | 933  | 7.5  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
+menu keys --tui                | 4  | 1017 | 7.0  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
+menu terminal-font             | 15 | 2115 | 6.2  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
+menu wallpaper                 | 8  | 2724 | 6.5  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
 plugin list                    | 1  | 850  | 2.8  | both   | 插件清单不读渲染/菜单（含 7 个第一方插件的校验）

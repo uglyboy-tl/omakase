@@ -13,7 +13,17 @@ import pytest
 from support.fakes import fake_rofi
 from support.omakase import CLI, Sandbox
 
-PAGES = ["theme", "wallpaper", "system", "about", "keys", "terminal-font", "plugins", "toggles"]
+PAGES = [
+    "theme",
+    "wallpaper",
+    "system",
+    "about",
+    "keys",
+    "terminal-font",
+    "plugins",
+    "toggles",
+    "doctor",
+]
 
 
 @pytest.fixture
@@ -154,9 +164,11 @@ def test_keys_page_tui_passes_aligned_rows_to_fzf(run, box: Sandbox, script):
 
 
 def test_about_page_prints_without_rofi(run, box: Sandbox, cancel):
-    """关于页自带输出：内容交给选择器展示，Esc 后干净退 0。"""
+    """关于页自带输出：内容交给选择器展示，Esc 后干净退 0；viewer 字号单独保持 8。"""
     run("menu", "about", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     assert cancel.exists(), "关于页没把内容交给选择器"
+    calls = [c for c in box.called() if c.startswith("rofi")]
+    assert calls and "Maple Mono Normal CN 8" in calls[0], calls
 
 
 def test_unknown_page_reports_before_any_ui(run, box: Sandbox):
@@ -231,11 +243,50 @@ def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
 
 
 def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
-    """系统页第一项是快捷键：选中后会再跑一次选择器，候选行换成键位。"""
-    pick(0)
+    """选中系统页的快捷键后会再跑一次选择器，候选行换成键位。"""
+    pick(match="快捷键")
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     second = (box.home / "rofi.items.2").read_text()
     assert "蓝牙" in second, second
+
+
+def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
+    run("menu", env={"DISPLAY": ":0"}).assert_rc(0)
+    root = cancel.read_text()
+    assert root.splitlines() == ["主题", "壁纸", "终端字体", "系统", "关于"], root
+    run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
+    system = cancel.read_text()
+    assert "插件开关" in system and "体检" in system, system
+
+
+def test_doctor_page_shows_final_report(run, box: Sandbox, cancel, script):
+    box.bin.joinpath("omakase").unlink()
+    script(
+        "omakase",
+        f"""printf 'omakase %s\n' "$*" >> {box.calls}
+case "$*" in
+  doctor)
+    python3 -c 'import time; time.sleep(0.3)'
+    printf '壁纸\n  ✗ 当前风格 missing\n      → 修复：omakase ui-wallpaper <现有风格>\n\n体检：✓ 1 项通过，✗ 1 项异常，- 0 条提示\n'
+    exit 1
+    ;;
+  "ui-theme --current") printf 'nord\n' ;;
+  *) exit 1 ;;
+esac
+""",
+    )
+    rasi = box.config / "rofi" / "omakase-viewer.rasi"
+    rasi.parent.mkdir(parents=True, exist_ok=True)
+    rasi.write_text("")
+    run("menu", "doctor", env={"DISPLAY": ":0"}).assert_rc(0)
+    shown = cancel.read_text()
+    assert "✗" in shown and "ui-wallpaper" in shown, shown
+    rofi_calls = [c for c in box.called() if c.startswith("rofi")]
+    assert any("omakase-viewer.rasi" in c for c in rofi_calls), rofi_calls
+    loading = (box.home / "rofi.items.1").read_text()
+    assert "正在体检" in loading, loading
+    assert any("体检（有问题" in c for c in rofi_calls), rofi_calls
+    assert not any("notify --osd" in c for c in box.called()), box.called()
 
 
 def test_keys_page_executes_picked_command(run, box: Sandbox, script, pick):

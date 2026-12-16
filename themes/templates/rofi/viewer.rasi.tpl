@@ -12,7 +12,7 @@ configuration {
 }
 
 * {
-  font: "monospace 8"; /* 看的是文件内容，等宽才对得齐 */
+  font: "monospace 12"; /* 看的是文件内容，等宽才对得齐 */
 }
 
 window {

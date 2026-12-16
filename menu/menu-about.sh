@@ -1,90 +1,26 @@
 #!/usr/bin/env bash
-# menu-about.sh - 「关于」页：fastfetch 输出，缺失时用内置的系统信息
-# 预览窗（show_content）只有这一页用，所以它就住在这里，不占公共层。
+# menu-about.sh - 「关于」页：fastfetch 输出，缺失时用内置的系统信息；查看器在 viewer.sh
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/viewer.sh"
 page_boot "关于页：系统信息与主题色" "$@"
 
-_show_colors_file() {
-  local theme_name
-  theme_name="$(omakase ui-theme --current 2> /dev/null)"
-  if [ -z "$theme_name" ]; then
-    theme_name="$(ls "$OMAKASE_HOME/themes/colors" 2> /dev/null | sort | head -n1)"
-  fi
-  printf '%s\n' "$OMAKASE_HOME/themes/colors/$theme_name/colors.toml"
-}
-
-show_terminal() { # <命令> <提示>
-  local cmd="$1" prompt="$2"
-  local converter="$OMAKASE_HOME/lib/python/ansi_to_ansi.py"
-  local colors_file
-  colors_file="$(_show_colors_file)"
-  local placeholder="(预览) - 按 Esc/← 返回"
-
-  echo "$placeholder" | fzf \
-    --prompt "$prompt " \
-    --height 100% \
-    --border \
-    --no-sort \
-    --no-input \
-    --preview "eval $cmd 2>/dev/null | python3 $converter --colors $colors_file 2>/dev/null" \
-    --preview-window "up:92%:wrap" \
-    --bind "left:abort,right:accept,esc:abort" \
-    > /dev/null 2>&1 || true
-}
-
-show_gui() { # <命令> <提示>
-  local cmd="$1" prompt="$2"
-  local converter="$OMAKASE_HOME/lib/python/ansi_to_pango.py"
-  local rasi="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-viewer.rasi"
-  local colors_file
-  colors_file="$(_show_colors_file)"
-
-  local -a theme_arg=()
-  [ -f "$rasi" ] && theme_arg=(-theme "$rasi")
-  # fastfetch 的 logo 靠字符宽度对齐，主题里的 monospace 不一定是真等宽；这里写死一个
-  eval "$cmd" 2> /dev/null |
-    python3 "$converter" --colors "$colors_file" 2> /dev/null |
-    rofi -dmenu -markup-rows -no-custom "${theme_arg[@]}" \
-      -theme-str '* { font: "Maple Mono Normal CN 8"; }' \
-      -p "$prompt" > /dev/null 2>&1 || true
-}
-
-show_content() {
-  local cmd="${1:-}" prompt="预览"
-  shift || true
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --prompt)
-        [ "$#" -ge 2 ] || {
-          printf 'show_content: --prompt 缺少值\n' >&2; return 1
-        }
-        prompt="$2"
-        shift 2
-        ;;
-      *) shift ;;
-    esac
-  done
-  [ -n "$cmd" ] || {
-    printf 'show_content: 缺少命令\n' >&2
-    return 1
-  }
-  case "${SELECTOR_UI:-tui}" in
-    gui) show_gui "$cmd" "$prompt" ;;
-    *) show_terminal "$cmd" "$prompt" ;;
-  esac
-}
-
-ABOUT_FALLBACK='printf "\033[1m%s\033[0m\n\n" "$(omakase -v)"; printf "%-8s %s\n" 系统 "$(. /etc/os-release && printf %s "$PRETTY_NAME")" 内核 "$(uname -r)" 主机 "$(hostname)" 运行 "$(uptime -p)" 会话 "${XDG_SESSION_TYPE:-x11}" 桌面 "${XDG_CURRENT_DESKTOP:-?}" 终端 "$(command -v ghostty || command -v alacritty || command -v x-terminal-emulator || command -v xterm || echo 无)"'
-
-about_command() {
+about_output() {
   if command -v fastfetch > /dev/null 2>&1; then
-    printf 'fastfetch --pipe false'
-  else
-    printf '%s' "$ABOUT_FALLBACK"
+    fastfetch --pipe false
+    return 0
   fi
+  printf '\033[1m%s\033[0m\n\n' "$(omakase -v)"
+  printf '%-8s %s\n' \
+    系统 "$(. /etc/os-release && printf %s "$PRETTY_NAME")" \
+    内核 "$(uname -r)" \
+    主机 "$(hostname)" \
+    运行 "$(uptime -p)" \
+    会话 "${XDG_SESSION_TYPE:-x11}" \
+    桌面 "${XDG_CURRENT_DESKTOP:-?}" \
+    终端 "$(command -v ghostty || command -v alacritty || command -v x-terminal-emulator || command -v xterm || echo 无)"
 }
 
-show_content "$(about_command)" --prompt "关于"
+show_content --prompt "关于" --font-size 8 -- about_output
