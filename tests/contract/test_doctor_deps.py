@@ -42,3 +42,7 @@ def test_exit_code_depends_on_core_only(run_shared, missing: list[str]):
 @pytest.mark.parametrize("argv", [("doctor", "deps", "watch"), ("doctor", "deps", "--bogus")])
 def test_extra_positional_is_usage_error(run_shared, argv: tuple[str, ...]):
     run_shared(*argv).assert_rc(1)
+
+
+def test_library_dependency_is_parsed(deps: list[str]):
+    assert any(line.startswith("libxss1\tfeature\t") for line in deps), deps

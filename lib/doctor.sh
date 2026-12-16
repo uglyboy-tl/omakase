@@ -41,8 +41,10 @@ _deps_entries() {
       check="cmd:${BASH_REMATCH[1]}"
     elif [[ "$comment" =~ \[py:[[:space:]]*([^]]+)\] ]]; then
       check="py:${BASH_REMATCH[1]}"
+    elif [[ "$comment" =~ \[lib:[[:space:]]*([^]]+)\] ]]; then
+      check="lib:${BASH_REMATCH[1]}"
     fi
-    comment="$(printf '%s' "$comment" | sed 's/\[cmd:[^]]*\]//; s/\[py:[^]]*\]//; s/^[[:space:]]*#[[:space:]]*//; s/[[:space:]]*$//')"
+    comment="$(printf '%s' "$comment" | sed 's/\[cmd:[^]]*\]//; s/\[py:[^]]*\]//; s/\[lib:[^]]*\]//; s/^[[:space:]]*#[[:space:]]*//; s/[[:space:]]*$//')"
     printf '%s\t%s\t%s\t%s\n' "$section" "$pkg" "$check" "$comment"
   done < "$deps_file"
 }
@@ -62,6 +64,11 @@ _dep_present() { # <包名|cmd:命令[|命令...]|py:模块>
       # deps.txt 里的模块名写坏时，报"缺包"而不是让 python 抛语法错
       case "$spec" in '' | *[!A-Za-z0-9_.]*) return 1 ;; esac
       python3 -c "import $spec" > /dev/null 2>&1
+      ;;
+    lib:*)
+      spec="${1#lib:}"
+      case "$spec" in '' | *[!A-Za-z0-9_.]*) return 1 ;; esac
+      python3 -c "import ctypes; ctypes.CDLL('lib$spec.so.1')" > /dev/null 2>&1
       ;;
     *) command -v "$1" > /dev/null 2>&1 ;;
   esac
@@ -284,30 +291,48 @@ doctor_wallpaper() {
   printf '\n壁纸\n'
   style="$(wallpaper_current 2> /dev/null || true)"
   if [ -n "$style" ] && wallpaper_validate "$style"; then
-    _ok "当前风格：$style"
+    if _wallpaper_image "$_WALLPAPER_STYLE_DIR" "$(date +%-H)"; then
+      _ok "当前风格：$style"
+    else
+      _bad "当前风格 $style 里没有可用图片（需要 0.jpg…23.jpg）"
+    fi
   elif [ -n "$style" ]; then
-    _bad "当前风格 $style 不在图源目录（$(_shrink_path "$WALLPAPER_DIR")）"
+    _bad "当前风格 $style 不存在（内置与用户风格目录里都没有）"
   else
     _bad '没有记录风格（跑一次 `omakase ui-wallpaper`）'
   fi
 
-  local wcmd preset
+  local wcmd preset backend=""
   omakase_conf_var wcmd wallpaper_command
   case "$wcmd" in
+    @auto)
+      backend="$(wallpaper_backend_name 2> /dev/null || true)"
+      if [ -n "$backend" ]; then
+        _ok "投递适配器：@auto（当前解析为 @$backend）"
+      else
+        _bad "投递适配器 @auto 解析失败"
+      fi
+      ;;
+    @none)
+      backend=none
+      _ok "投递适配器：@none（不投递，只记风格）"
+      ;;
     @*)
       preset="${wcmd#@}"
       if [ -n "${WALLPAPER_PRESETS["$preset"]:-}" ]; then
-        _ok "后端预设：@$preset"
+        backend="$preset"
+        _ok "投递适配器：@$preset"
       else
-        _bad "后端预设 @$preset 不存在（可选：${!WALLPAPER_PRESETS[*]}）"
+        _bad "投递适配器 @$preset 不存在（可选：${!WALLPAPER_PRESETS[*]}）"
       fi
       ;;
     *)
+      backend=custom
       preset="${wcmd%% *}"
       if [ -x "$preset" ] || command -v "$preset" > /dev/null 2>&1; then
-        _ok "后端命令：$preset"
+        _ok "投递适配器：$preset"
       else
-        _bad "后端命令不存在：$preset（旧版这里填的是 dwall 路径，现在写 @预设 或完整命令）"
+        _bad "投递适配器命令不存在：$preset（写 @预设 或完整命令）"
       fi
       ;;
   esac
@@ -319,6 +344,14 @@ doctor_wallpaper() {
       _bad "crontab 里还有 $n 条 omakase 条目：crontab -l | grep -v omakase | crontab -"
     fi
   fi
+
+  # 运行期不查图片是否可用（按原则交给 doctor）：这里一次点名没有可用图的风格
+  local bad_styles="" wp_style
+  while IFS= read -r wp_style; do
+    _wallpaper_style_dir "$wp_style" || continue
+    _wallpaper_image "$_WALLPAPER_STYLE_DIR" 0 || bad_styles="${bad_styles:+$bad_styles }$wp_style"
+  done < <(wallpaper_list)
+  [ -z "$bad_styles" ] || _bad "这些风格里没有可用图片：$bad_styles"
 
   st="$(_unit_field omakase-wallpaper.timer UnitFileState)"
   if [ "$st" = "enabled" ]; then
@@ -341,7 +374,11 @@ doctor_wallpaper() {
     _bad "timer 未运行（${st:-inactive}）"
   fi
 
-  if [ -z "${DISPLAY:-}" ]; then
+  if [ -z "$backend" ]; then
+    :
+  elif ! wallpaper_backend_uses_root "$backend"; then
+    _note "适配器 $backend 不设根窗口背景，跳过根窗口检查"
+  elif [ -z "${DISPLAY:-}" ]; then
     _note "无 DISPLAY，跳过根窗口检查"
   elif xprop -root _XROOTPMAP_ID 2> /dev/null | grep -q 'PIXMAP'; then
     _ok "根窗口有背景"
@@ -350,9 +387,9 @@ doctor_wallpaper() {
   fi
 }
 
-# 屏保：先看谁在服务（本项目的服务 / 系统自带），再看画面所需的依赖与图源
+# 屏保：只报谁在提供服务；兜底实现自己的检查（画面依赖、图源、锁屏配置）问 sys-screensaver --check
 doctor_screensaver() {
-  local dir count
+  local status msg
   printf '\n屏保\n'
   if ! ss_resolve; then
     _bad "没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）"
@@ -360,31 +397,22 @@ doctor_screensaver() {
   fi
   if [ "$SS_PROVIDER" = xscreensaver ]; then
     _ok "服务：xscreensaver（用户自己跑的）"
-  else
-    _ok "服务：$SS_BUS"
+    return 0
   fi
+  _ok "服务：$SS_BUS"
 
-  # 系统自带屏保时，画面与图源由它决定，这里只报服务归属
+  # 系统自带屏保（active 的不是我们）不读兜底内部
   if [ "$(_unit_field omakase-screensaver.service ActiveState)" != active ]; then
     return 0
   fi
-  if ! command -v feh > /dev/null 2>&1 || ! command -v xprintidle > /dev/null 2>&1; then
-    _note "缺 feh 或 xprintidle：只用 X 自带的黑屏"
-    return 0
-  fi
-  _ok "feh + xprintidle：轮播图片"
-  omakase_conf_var dir screensaver_dir
-  [ -n "$dir" ] || dir="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
-  if [ ! -d "$dir" ]; then
-    _bad "图源目录不存在：$(_shrink_path "$dir")"
-    return 0
-  fi
-  count="$(find "$dir" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2> /dev/null | head -n 200 | wc -l)"
-  if [ "$count" -gt 0 ]; then
-    _ok "图源 $(_shrink_path "$dir")（至少 $count 张）"
-  else
-    _bad "图源目录里没有图片：$(_shrink_path "$dir")（submodule 未初始化？）"
-  fi
+  while IFS=$'\t' read -r status msg; do
+    [ -n "$status" ] || continue
+    case "$status" in
+      ok) _ok "$msg" ;;
+      bad) _bad "$msg" ;;
+      *) _note "$msg" ;;
+    esac
+  done < <(python3 "$OMAKASE_HOME/lib/sys-screensaver/service.py" --check 2> /dev/null)
 }
 
 # 清单里是手写的路径（$HOME/...）：仓库不在默认位置时会指向不存在的文件，
@@ -643,30 +671,10 @@ doctor_config_values() {
 
   # 路径类：留空用内置默认，写了就必须可读
   local dir
-  for key in screensaver_dir screenshot_dir; do
-    omakase_conf_var dir "$key" ""
-    [ -n "$dir" ] || continue
-    if [ ! -d "$dir" ] || [ ! -r "$dir" ]; then
-      printf '  ✗ %s 指向的目录不存在或不可读：%s\n' "$key" "$dir"
-    fi
-  done
-
-  # 锁屏预设写错时 service.py 只记一行日志、静默不锁屏
-  omakase_conf_var value locker_command ""
-  case "$value" in
-    @*)
-      local want="${value#@}" have
-      have="$(doctor_conf_locker_presets | tr '\n' ' ')"
-      if [ -z "$have" ]; then
-        printf '  - 读不到锁屏预设表（%s），跳过\n' "$(_shrink_path "$OMAKASE_HOME/lib/sys-screensaver/service.py")"
-      else
-        case " $have " in
-          *" $want "*) ;;
-          *) printf '  ✗ locker_command 的预设 @%s 不存在（可选：%s）\n' "$want" "${have% }" ;;
-        esac
-      fi
-      ;;
-  esac
+  omakase_conf_var dir screenshot_dir ""
+  if [ -n "$dir" ] && { [ ! -d "$dir" ] || [ ! -r "$dir" ]; }; then
+    printf '  ✗ screenshot_dir 指向的目录不存在或不可读：%s\n' "$dir"
+  fi
 
   # 字体一个都没装时界面会回退到系统默认，用户不会收到任何提示
   local -a fonts=()

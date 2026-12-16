@@ -72,10 +72,3 @@ doctor_conf_default() {
   done
   printf '%s' "$found"
 }
-
-# 锁屏预设来自 service.py 的 LOCKER_PRESETS：加预设不用改这里
-doctor_conf_locker_presets() {
-  [ -n "${OMAKASE_HOME:-}" ] || return 0
-  sed -n '/^LOCKER_PRESETS = {/,/^}/p' "$OMAKASE_HOME/lib/sys-screensaver/service.py" 2> /dev/null |
-    grep -oE '"[A-Za-z0-9_-]+":' | tr -d '":'
-}
