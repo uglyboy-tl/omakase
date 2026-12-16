@@ -33,8 +33,8 @@ render_file() { # <colors.toml> <模板> <输出>
 }
 
 # 只处理已安装的应用（除 render.conf 标了 always 的）；整批交给引擎，失败时目标都不动
-render_theme() {
-  local theme="$1" line app tmpl out reload flags dest colors
+render_theme() { # <主题> [已算好的签名]
+  local theme="$1" pre_sig="${2:-}" line app tmpl out reload flags dest colors
   local -a pairs=()
 
   theme_dir "$theme" || {
@@ -58,26 +58,30 @@ render_theme() {
   done
   [ "${#pairs[@]}" -gt 0 ] || return 1
 
-  # 签名只读输入（模板/调色板/代码），与渲染无依赖：先起后台任务，渲染完再收。
-  # 直接写到状态目录的临时文件（带 PID 防并发互写）：省掉 mktemp 与单独的 rm
-  local sig_tmp="$STATE_DIR/render.sig.$$.tmp" sig_pid="" pairs_text
+  # 签名只读输入（模板/调色板/代码），与渲染无依赖：调用方没给就先起后台任务并行算，
+  # 给了就直接落临时文件（省一次重复 cksum）。直接写状态目录（带 PID 防并发互写）
+  local sig_tmp="$STATE_DIR/render.sig.$$.tmp" sig_pid="" sig_ready=0 pairs_text
   if [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2> /dev/null; then
-    (render_signature "$theme" > "$sig_tmp") &
-    sig_pid=$!
+    sig_ready=1
+    if [ -n "$pre_sig" ]; then
+      printf '%s\n' "$pre_sig" > "$sig_tmp"
+    else
+      (render_signature "$theme" > "$sig_tmp") &
+      sig_pid=$!
+    fi
   fi
 
   printf -v pairs_text '%s\n' "${pairs[@]}"
   if ! _render_engine "$colors" "$pairs_text"; then
-    if [ -n "$sig_pid" ]; then
-      wait "$sig_pid" 2> /dev/null
-      rm -f "$sig_tmp"
-    fi
+    if [ -n "$sig_pid" ]; then wait "$sig_pid" 2> /dev/null || true; fi
+    [ "$sig_ready" = 0 ] || rm -f "$sig_tmp"
     return 1
   fi
 
-  # 记下这批产物的输入指纹，doctor / 短路判据靠它发现「模板改了却没重渲染」
-  if [ -n "$sig_pid" ]; then
-    if wait "$sig_pid" && [ -s "$sig_tmp" ]; then
+  # 记下这批产物的输入指纹，doctor / 短路判据靠它发现「模板改了却没重渲染」。
+  # 预传签名没有子进程；后台 cksum 分支要先 wait 收尾，再检查结果非空
+  if [ "$sig_ready" = 1 ]; then
+    if { [ -z "$sig_pid" ] || wait "$sig_pid" 2> /dev/null; } && [ -s "$sig_tmp" ]; then
       mv -f "$sig_tmp" "$STATE_DIR/render.sig"
     else
       rm -f "$sig_tmp"
@@ -87,11 +91,13 @@ render_theme() {
 }
 
 # 产物已是最新：签名与上次渲染一致，且每个目标文件都在（缺了要能重建）
-render_outputs_current() { # <主题>
-  local saved line app tmpl out reload flags failed=0
+render_outputs_current() { # <主题> [已算好的签名]
+  local theme="$1" pre_sig="${2:-}" saved sig line app tmpl out reload flags failed=0
   [ -f "$STATE_DIR/render.sig" ] || return 1
   IFS= read -r saved < "$STATE_DIR/render.sig" || saved=""
-  [ "$saved" = "$(render_signature "$1")" ] || return 1
+  sig="$pre_sig"
+  [ -n "$sig" ] || sig="$(render_signature "$theme")"
+  [ "$saved" = "$sig" ] || return 1
   # 目标清单取不到时不能当成「没有需要检查的目标」——那会让 apply 误判成已是最新
   render_targets > /dev/null || return 1
   [ "${#_RENDER_TARGETS[@]}" -gt 0 ] || return 1

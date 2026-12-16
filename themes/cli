@@ -48,12 +48,14 @@ theme_apply() {
   fi
   render_fonts_load
   # 短路要同时满足「已经是当前主题」与「输入没变、产物齐全」：少了前者，两份调色板内容相同的
-  # 主题之间切换时签名相等，会跳过写状态文件与重载
+  # 主题之间切换时签名相等，会跳过写状态文件与重载。签名只算一次，重渲染时复用
   _theme_state_read
-  if [ "$REPLY" = "$theme" ] && render_outputs_current "$theme"; then
-    return 0
+  local sig=""
+  if [ "$REPLY" = "$theme" ]; then
+    sig="$(render_signature "$theme" || true)"
+    render_outputs_current "$theme" "$sig" && return 0
   fi
-  render_theme "$theme" || return 1
+  render_theme "$theme" "$sig" || return 1
   # THEME_STATE_FILE 可被外部覆盖成相对名，没有目录部分时不 mkdir（dirname 会返回 .）
   case "$THEME_STATE_FILE" in
     */*) mkdir -p "${THEME_STATE_FILE%/*}" ;;
