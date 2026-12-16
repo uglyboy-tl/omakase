@@ -2,9 +2,10 @@
 Description=omakase 壁纸每小时轮换
 
 [Timer]
-# 壁纸按小时取图，整点换
+# 壁纸按小时取图，整点换（本地时区）
 OnCalendar=*-*-* *:00:00
-# 开机补跑会和 session 的登录重设重复，所以不设 Persistent
+# 睡醒/关机跨过整点时补跑一次；开机后的登录刷新可能再设一次，无害
+Persistent=true
 Unit=omakase-wallpaper.service
 
 [Install]
