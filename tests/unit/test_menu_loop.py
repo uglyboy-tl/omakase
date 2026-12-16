@@ -3,8 +3,6 @@
 `menu_loop` / `select_ui` 从 CLI 触达要真 rofi 或 pty，所以直接调函数；
 每个用例只跑一圈就取消，不会挂住。
 
-「连选两项 → 用 -selected-row 回到上次位置」这条没做：多轮弹窗要 pty 才稳定
-（见 docs/todo.md）。单轮的选中/取消/退出码语义都已覆盖。
 """
 
 from __future__ import annotations
@@ -111,3 +109,18 @@ def test_menu_loop_non_root_reraises_exit_all(sh, script, box):
         env={"DISPLAY": ":0"},
     ).assert_rc(10)
     assert r.rc == 10, r
+
+
+def test_menu_loop_remembers_last_selected_row_across_rounds(sh, box):
+    fake_rofi(box, picks=[1, 0, None])
+    choices = box.home / "choices"
+    sh(
+        f'{PRELUDE}items() {{ printf "甲\\n乙\\n丙\\n"; }}\n'
+        f'handler() {{ printf "%s\\n" "$1" >> {choices}; }}\n'
+        "SELECTOR_UI=gui\nmenu_loop 提示 items handler",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(0)
+    assert choices.read_text().splitlines() == ["乙", "甲"], choices.read_text()
+    calls = [c for c in box.called() if c.startswith("rofi")]
+    assert "-selected-row 1" in calls[1], calls
+    assert "-selected-row 0" in calls[2], calls

@@ -123,3 +123,17 @@ def test_calendar_grid_lists_each_day_once(year: int, month: int):
     days = sorted(int(entry) for entry in entries if entry.isdigit())
     assert days == list(range(1, days_in_month + 1))
     assert len(entries) % 7 == 0 and rows == len(entries) // 7
+
+
+@hypothesis.settings(max_examples=30, deadline=None)
+@hypothesis.given(st.lists(st.tuples(sgr, plain), max_size=5))
+def test_ansi_roundtrip_keeps_visible_text(parts: list[tuple[str, str]]):
+    """ANSI 渲染器重写转义序列时，不能吞掉或重复可见字符（行尾空白按设计会裁掉）。"""
+    ansi_to_ansi = importlib.import_module("ansi_to_ansi")
+    data = "".join(code + chunk for code, chunk in parts)
+    cells = ansi_parse.parse_ansi_stream(data, ansi_parse.DEFAULT_PALETTE)[0]
+    rendered = ansi_to_ansi.render_line_ansi(list(cells))
+    again = ansi_parse.parse_ansi_stream(rendered, ansi_parse.DEFAULT_PALETTE)[0]
+    visible = "".join(c for c, _, _ in again if c != "\x00")
+    expected = "".join(chunk for _, chunk in parts)
+    assert visible.rstrip() == expected.rstrip()

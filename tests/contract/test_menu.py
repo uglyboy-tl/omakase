@@ -178,10 +178,6 @@ def test_unknown_page_reports_before_any_ui(run, box: Sandbox):
     assert not [call for call in box.called() if call.startswith("rofi")], box.called()
 
 
-# 更深的交互（多轮重选后的 -selected-row 记忆、tui 的 fzf 循环）没有在这里做：
-# 需要 pty 才能稳定复现，见 docs/todo.md 的「menu 交互用 pexpect」。
-
-
 @pytest.mark.parametrize(
     "page,cmd",
     # 字体页的应用契约在 test_terminal_font.py：它要 fc-list / fc-match 配合，这里不重复搭台
@@ -370,3 +366,14 @@ def test_keys_page_runs_selected_command(run, box: Sandbox):
             break
         time.sleep(0.05)
     assert any("选中第一行" in call for call in box.called()), box.called()
+
+
+def test_value_page_remembers_selected_row_after_apply(run, box: Sandbox):
+    """切换成功后重开选择器：-selected-row 应落在刚选中的那一项。"""
+    items = fake_rofi(box, picks=["gruvbox", None])
+    run("menu", "theme", env={"DISPLAY": ":0"}).assert_rc(0)
+    calls = [call for call in box.called() if call.startswith("rofi ")]
+    assert len(calls) >= 2, calls
+    rows = [line.split("\x00")[0] for line in items.read_text().splitlines()]
+    expected = rows.index("gruvbox")
+    assert f"-selected-row {expected}" in calls[1], calls[1]

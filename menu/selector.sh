@@ -173,7 +173,7 @@ _rofi_rows_from_cmd() {
     # 一行一个 worker 并行：多行塞给同一个 worker 会在 worker 内变串行，实测没有收益
     ROFI_IMAGE_CMD="$image_cmd" ROFI_TMPDIR="$tmp" \
       xargs -P "${ROFI_IMAGE_JOBS:-8}" -I{} bash -c '_rofi_icon_worker "$@"' _ {} \
-      < <(for ((i = 0; i < n; i++)); do printf '%03d\n' "$i"; done)
+      < <(for ((i = 0; i < n; i++)); do printf '%03d\n' "$i"; done) || true
     # 少一行会让「选中 A 却执行 B」：按数量校验，缺行就整次失败
     local -a outs=("$tmp"/out.*)
     local have=0

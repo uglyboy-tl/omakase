@@ -1,6 +1,6 @@
 """蓝牙插件的 polybar 状态行：三种形态 + 缺 bluetoothctl 时的拒绝执行。
 
-`--status` 每 10 秒被 polybar 调一次，是最热的一条路径；菜单交互不在这里测。
+`--status` 每 10 秒被 polybar 调一次，是最热的一条路径；菜单交互也只走 stub 与假 rofi 的黑盒路径。
 """
 
 from __future__ import annotations
@@ -140,3 +140,35 @@ def test_missing_bluetoothctl_refuses_to_run(run, box: Sandbox):
     """requires=bluetoothctl：没装就明确拒绝，而不是跑一半报错。"""
     r = run("plugin", "run", "bluetooth", "--status", env=box.bare_env("bluetoothctl")).assert_rc(1)
     assert "缺依赖" in r.out + r.err, r
+
+
+def test_menu_power_toggles_adapter(script, run, box: Sandbox):
+    bluetoothctl_stub(script, box, powered=True, devices=[])
+    fake_rofi(box, picks=["适配器：关闭", None])
+    run("plugin", "run", "bluetooth", env={"DISPLAY": ":0"}).assert_rc(0)
+    calls = box.called()
+    assert "bluetoothctl power off" in calls, calls
+
+
+def test_menu_scan_starts_with_configured_timeout(script, run, box: Sandbox):
+    bluetoothctl_stub(script, box, powered=True, devices=[])
+    box.write_conf("bluetooth_scan_seconds=15\n")
+    fake_rofi(box, picks=["扫描：15 秒", None])
+    run("plugin", "run", "bluetooth", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert "bluetoothctl --timeout 15 scan on" in box.called(), box.called()
+
+
+def test_device_menu_connects_unconnected_device(script, run, box: Sandbox):
+    mac = "AA:BB:CC:DD:EE:02"
+    bluetoothctl_stub(script, box, powered=True, devices=[(mac, "键盘", False)])
+    fake_rofi(box, picks=["键盘", "连接", None, None])
+    run("plugin", "run", "bluetooth", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert f"bluetoothctl connect {mac}" in box.called(), box.called()
+
+
+def test_device_menu_removes_paired_device(script, run, box: Sandbox):
+    mac = "AA:BB:CC:DD:EE:03"
+    bluetoothctl_stub(script, box, powered=True, devices=[(mac, "鼠标", False)])
+    fake_rofi(box, picks=["鼠标", "移除配对", None, None])
+    run("plugin", "run", "bluetooth", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert f"bluetoothctl remove {mac}" in box.called(), box.called()

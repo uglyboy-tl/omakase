@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
+import types
 from types import SimpleNamespace
 
 import pytest
@@ -343,3 +345,263 @@ def test_tick_polls_locker_even_when_idle_unavailable(svc, monkeypatch):
     saver.tick()
     assert saver.locked is False
     assert saver.lock_blocked is True
+
+
+def test_log_trims_to_keep_tail(svc, monkeypatch, tmp_path):
+    monkeypatch.setattr(svc, "LOG", tmp_path / "screensaver.log")
+    monkeypatch.setattr(svc, "LOG_MAX", 80)
+    monkeypatch.setattr(svc, "LOG_KEEP", 40)
+    for i in range(12):
+        svc.log(f"event-{i}-padding")
+    text = svc.LOG.read_text()
+    assert len(text.encode()) <= 80, repr(text)
+    assert "event-11-padding" in text, text
+
+
+def test_count_images_and_shrink_path(svc, monkeypatch, tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "a.jpg").write_text("x")
+    (tmp_path / "sub" / "b.PNG").write_text("x")
+    (tmp_path / "sub" / "c.webp").write_text("x")
+    (tmp_path / "ignore.txt").write_text("x")
+    assert svc.count_images(str(tmp_path)) == 3
+    assert svc.count_images(str(tmp_path), limit=2) == 2
+    assert svc.count_images(str(tmp_path / "missing")) == 0
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert svc.shrink_path(str(tmp_path / "a.jpg")) == "~/a.jpg"
+    assert svc.shrink_path("/elsewhere/a.jpg") == "/elsewhere/a.jpg"
+
+
+def test_resolve_locker_presets_direct_and_unknown(svc, monkeypatch, tmp_path):
+    monkeypatch.setattr(svc, "LOG", tmp_path / "s.log")
+    assert svc.resolve_locker("") == ""
+    assert svc.resolve_locker("slock") == "slock"
+    assert svc.resolve_locker("@i3lock") == "i3lock -n"
+    assert svc.resolve_locker("@nope") == ""
+    assert "未知的锁屏预设" in svc.LOG.read_text()
+
+
+def test_conf_reads_keys_in_order_and_handles_missing(svc, monkeypatch):
+    seen = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return SimpleNamespace(returncode=0, stdout="1\n2\n")
+
+    monkeypatch.setattr(svc, "run", fake_run)
+    assert svc.conf("a", "b", "c") == {"a": "1", "b": "2", "c": ""}
+    assert seen[0][1:] == ["config", "a", "b", "c"]
+
+    monkeypatch.setattr(svc, "run", lambda *a, **k: None)
+    assert svc.conf("a", "b") == {"a": "", "b": ""}
+
+
+def test_dpms_enabled_reads_xset_output(svc, monkeypatch):
+    monkeypatch.setattr(
+        svc, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="DPMS is Enabled\n")
+    )
+    assert svc.dpms_enabled() is True
+    monkeypatch.setattr(
+        svc, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="DPMS is Disabled\n")
+    )
+    assert svc.dpms_enabled() is False
+
+
+def test_feh_display_start_stop_and_alive(svc, monkeypatch):
+    calls = []
+    proc = SimpleNamespace(
+        poll=lambda: None, terminate=lambda: calls.append("term"), wait=lambda **k: None
+    )
+    monkeypatch.setattr(svc.subprocess, "Popen", lambda cmd, **k: calls.append(cmd) or proc)
+    d = svc.FehDisplay("/images", "5")
+    assert d.start() is True
+    assert d.alive() is True
+    assert calls[0][0] == "feh" and calls[0][-2:] == ["5", "/images"]
+    d.start()  # 已存活不重复起进程
+    assert len([c for c in calls if isinstance(c, list)]) == 1
+    d.stop()
+    assert "term" in calls
+    assert d.alive() is False
+
+
+def test_saver_inhibit_dpms_and_shutdown(svc, monkeypatch):
+    xset_calls = []
+    monkeypatch.setattr(svc, "dpms_enabled", lambda: True)
+    saver = _saver(svc, monkeypatch)
+    monkeypatch.setattr(svc, "xset", lambda *a: xset_calls.append(a))
+    assert saver.busy() is False
+    cookie = saver.inhibit("app", "why")
+    assert cookie == 1 and saver.busy() is True
+    assert ("-dpms",) in xset_calls
+    saver.uninhibit(cookie)
+    assert saver.busy() is False
+    assert ("+dpms",) in xset_calls
+    saver.inhibit("app", "why")
+    saver.shutdown()
+    assert xset_calls.count(("+dpms",)) == 2
+    assert saver.active_seconds() == 0
+
+
+def _fake_dbus_env(monkeypatch, *, name_exists=False):
+    class DBusException(Exception):
+        pass
+
+    class NameExistsException(DBusException):
+        pass
+
+    events = {"objects": [], "timeouts": [], "run": False, "bus_names": []}
+
+    class FakeBus:
+        def add_signal_receiver(self, *args, **kwargs):
+            events["signal_receiver"] = (args, kwargs)
+
+    class FakeObject:
+        def __init__(self, bus, path):
+            self.bus = bus
+            self.path = path
+            events["objects"].append(self)
+
+    def method(*args, **kwargs):
+        return lambda fn: fn
+
+    class FakeName:
+        def __init__(self, *args, **kwargs):
+            if name_exists:
+                raise NameExistsException()
+            events["bus_names"].append(args[0])
+
+    class FakeMainLoop:
+        def run(self):
+            events["run"] = True
+
+        def quit(self):
+            events["quit"] = True
+
+    service = types.ModuleType("dbus.service")
+    service.Object = FakeObject
+    service.method = method
+    service.BusName = FakeName
+
+    dbus = types.ModuleType("dbus")
+    dbus.__path__ = []
+    dbus.service = service
+    dbus.SessionBus = FakeBus
+    dbus.SystemBus = FakeBus
+    dbus.Boolean = bool
+    dbus.UInt32 = int
+    dbus.exceptions = SimpleNamespace(
+        DBusException=DBusException, NameExistsException=NameExistsException
+    )
+
+    mainloop = types.ModuleType("dbus.mainloop")
+    mainloop.__path__ = []
+    glib_main = types.ModuleType("dbus.mainloop.glib")
+    glib_main.DBusGMainLoop = lambda **kwargs: None
+    mainloop.glib = glib_main
+    dbus.mainloop = mainloop
+
+    gi = types.ModuleType("gi")
+    gi.__path__ = []
+    repository = types.ModuleType("gi.repository")
+
+    class GLib:
+        PRIORITY_DEFAULT = 0
+
+        @staticmethod
+        def timeout_add(ms, fn):
+            events["timeouts"].append((ms, fn))
+
+        @staticmethod
+        def unix_signal_add(prio, sig, cb):
+            events.setdefault("signals", []).append((sig, cb))
+
+        MainLoop = FakeMainLoop
+
+    repository.GLib = GLib
+    gi.repository = repository
+
+    for name, mod in {
+        "dbus": dbus,
+        "dbus.service": service,
+        "dbus.mainloop": mainloop,
+        "dbus.mainloop.glib": glib_main,
+        "gi": gi,
+        "gi.repository": repository,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    return events
+
+
+def test_main_gates_on_provider_and_wraps_dbus_service(svc, monkeypatch, tmp_path):
+    monkeypatch.setattr(svc, "LOG", tmp_path / "service.log")
+    monkeypatch.setattr(svc, "idle_available", lambda: False)
+    monkeypatch.setattr(svc, "idle_seconds", lambda: None)
+    xset_calls = []
+    monkeypatch.setattr(svc, "xset", lambda *a: xset_calls.append(a))
+    monkeypatch.setattr(svc, "close_idle", lambda: None)
+    events = _fake_dbus_env(monkeypatch)
+
+    def run_with_gate(gate_rc):
+        def fake_run(cmd, **kwargs):
+            if "power" in cmd:
+                if gate_rc is None:
+                    return None
+                return SimpleNamespace(returncode=gate_rc, stdout="")
+            if "config" in cmd:
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout="\n".join(["300", "10", "0", str(tmp_path / "images"), ""]),
+                )
+            return SimpleNamespace(returncode=0, stdout="")
+
+        monkeypatch.setattr(svc, "run", fake_run)
+
+    run_with_gate(1)
+    assert svc.main() == 0
+    assert "系统已有屏保" in svc.LOG.read_text()
+
+    run_with_gate(None)
+    assert svc.main() == 0
+    assert "无法判断是否已有屏保" in svc.LOG.read_text()
+
+    run_with_gate(0)
+    assert svc.main() == 0
+    assert [obj.path for obj in events["objects"]] == list(svc.PATHS)
+    assert events["run"] is True and events["timeouts"][0][0] == int(svc.TICK * 1000)
+    assert events["bus_names"] == [svc.IFACE]
+    assert "服务启动" in svc.LOG.read_text() and "服务退出" in svc.LOG.read_text()
+
+    # 适配层方法都转给 Saver
+    obj = events["objects"][0]
+    obj.SetActive(True)
+    assert obj.GetActive() is True
+    assert isinstance(obj.GetActiveTime(), int)
+    cookie = obj.Inhibit("app", "why")
+    obj.UnInhibit(cookie)
+    obj.Activate()
+    obj.Deactivate()
+    obj.SimulateUserActivity()
+
+
+def test_main_name_taken_and_missing_deps(svc, monkeypatch, tmp_path):
+    monkeypatch.setattr(svc, "LOG", tmp_path / "service.log")
+    monkeypatch.setattr(svc, "idle_available", lambda: False)
+    monkeypatch.setattr(svc, "close_idle", lambda: None)
+    monkeypatch.setattr(svc, "xset", lambda *a: None)
+    monkeypatch.setattr(
+        svc,
+        "run",
+        lambda cmd, **k: (
+            SimpleNamespace(returncode=0, stdout="")
+            if "power" in cmd
+            else SimpleNamespace(returncode=0, stdout="300\n10\n0\n/tmp\n")
+        ),
+    )
+    events = _fake_dbus_env(monkeypatch, name_exists=True)
+    assert svc.main() == 0
+    assert events["objects"] == []
+    assert "总线上已经有屏保服务" in svc.LOG.read_text()
+
+    monkeypatch.setitem(sys.modules, "dbus", None)
+    assert svc.main() == 1
+    assert "缺少依赖" in svc.LOG.read_text()
