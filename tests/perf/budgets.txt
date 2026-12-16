@@ -28,15 +28,15 @@ config ui_font_family ui_font_size nerd_font | 1 | 463 | 1.0 | both | 读配置�
 # ---- UI：列表与查询 ----
 ui-theme --list                | 3  | 543  | 1.7  | both   | 主题列表不逐主题 fork
 ui-terminal-font --list        | 5  | 463  | 1.5  | weight | 字体页（fc-list）
-ui-wallpaper --list            | 3  | 563  | 1.6  | both   | 风格枚举走目录扫描，不是逐风格一次子进程
-ui-wallpaper --preview all     | 1  | 1106 | 2.0  | both   | 全部风格的样张路径：循环内不许用 $( )（每个风格一个子 shell）
-ui-wallpaper --refresh         | 1  | 570  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）
+ui-wallpaper --list            | 3  | 581  | 1.8  | both   | 内置+用户目录合并排序；不逐风格起子进程
+ui-wallpaper --preview all     | 1  | 1059 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
+ui-wallpaper --refresh         | 1  | 599  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
 ui-keys                        | 1  | 405  | 3.4  | both   | 键位批量解析：单次 Python 引擎 + 元数据
 ui-polybar-popup --width 400   | 5  | 450  | 1.4  | weight | 弹窗定位（每次点击）
 
 # ---- 主题渲染 ----
-ui-theme <名>                  | 6  | 1293 | 5.7  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
-ui-theme <同名>                | 1  | 1004 | 3.3  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
+ui-theme <名>                  | 6  | 1297 | 6.0  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
+ui-theme <同名>                | 1  | 1008 | 3.5  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
 # 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
@@ -45,13 +45,13 @@ menu theme                     | 8  | 2350 | 6.2  | menu   | 主题页；current
 menu keys                      | 4  | 914  | 7.0  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
 menu keys --tui                | 4  | 998  | 6.6  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
 menu terminal-font             | 15 | 2096 | 5.9  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
-menu wallpaper                 | 8  | 2801 | 6.4  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
+menu wallpaper                 | 8  | 2705 | 6.5  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
-plugin list                    | 1  | 798  | 2.1  | both   | 插件清单不读渲染/菜单
-plugin menu                    | 1  | 602  | 1.9  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
-plugin toggle --list           | 3  | 745  | 2.5  | both   | 每插件一次 requires 探活，循环里多一次 fork 就会涨
-plugin paths bindings.sxhkd    | 1  | 506  | 1.9  | both   | 安装器取第一方键位文件路径
+plugin list                    | 1  | 850  | 2.8  | both   | 插件清单不读渲染/菜单（含 7 个第一方插件的校验）
+plugin menu                    | 1  | 617  | 2.2  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
+plugin toggle --list           | 4  | 819  | 2.8  | both   | 每插件一次 requires 探活（含 stay-awake 的 bash 脚本），循环里多一次 fork 就会涨
+plugin paths bindings.sxhkd    | 1  | 510  | 2.0  | both   | 安装器取第一方键位文件路径
 plugin run <noop>              | 1  | 460  | 1.9  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
 plugin run launcher            | 6  | 905  | 3.6  | both   | polybar 点击
 plugin run powermenu           | 7  | 930  | 4.2  | both   | polybar 点击
@@ -59,7 +59,7 @@ plugin run bluetooth --status  | 1  | 493  | 3.9  | both   | polybar 每 10s；�
 plugin run bluetooth           | 3  | 957  | 6.7  | both   | 点击/键位；一次 show 供四个状态，Paired/Connected 直接带名字（共 3 次）
 
 # ---- 会话与 systemd ----
-sys-session                    | 2  | 437  | 3.1  | both   | 登录时 oneshot（无事可做也退 0）
+sys-session                    | 2  | 438  | 2.7  | both   | 登录时 oneshot（无事可做也退 0）
 sys-session --x-ready          | 1  | 411  | 1.5  | both   | 三个 unit 的 ExecStartPre
 
 # ---- 键位触发的后端命令 ----
