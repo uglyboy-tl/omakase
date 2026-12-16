@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# stay-awake - 屏幕常亮：抑制屏保与 DPMS
+# 契约: requires | <0|1> [settle]
+#
+# 走 `omakase power screensaver --inhibit/--uninhibit`（与启停/锁屏共用同一套提供方判断）。
+# cookie 存 XDG_RUNTIME_DIR：只对当前服务进程有效，登录重放会重新拿一个。
+
+set -euo pipefail
+umask 077
+
+COOKIE_FILE="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/omakase-stay-awake.cookie"
+
+_release() {
+  local cookie
+  [ -f "$COOKIE_FILE" ] || return 0
+  cookie="$(< "$COOKIE_FILE")"
+  rm -f "$COOKIE_FILE"
+  [ -n "$cookie" ] || return 0
+  # 服务不在或 cookie 已失效都无所谓：目标是「现在没有抑制」
+  omakase power screensaver --uninhibit "$cookie" > /dev/null 2>&1 || true
+}
+
+_acquire() {
+  local settle="${1:-}" tries=1 i out last=""
+  [ -n "$settle" ] && tries=15
+  # 先释放旧的，避免登录重放/重复开启留下没人管的 cookie
+  _release
+  for ((i = 0; i < tries; i++)); do
+    if out="$(omakase power screensaver --inhibit 2>&1)" && [ -n "$out" ]; then
+      local tmp
+      tmp="$(mktemp "${COOKIE_FILE}.XXXXXX")" || return 1
+      printf '%s\n' "$out" > "$tmp" && mv -f "$tmp" "$COOKIE_FILE" || return 1
+      return 0
+    fi
+    last="$out"
+    [ "$i" -lt $((tries - 1)) ] && sleep 0.2
+  done
+  printf '%s\n' "${last:-无法抑制屏保}" >&2
+  return 1
+}
+
+case "${1:-}" in
+  requires) printf '%s\n' "dbus-send" ;;
+  1) _acquire "${2:-}" ;;
+  0) _release ;;
+esac

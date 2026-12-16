@@ -47,9 +47,6 @@ _session_init() {
     *) log.write session "壁纸：重设失败（rc=$rc，见 $(log.path wallpaper)）" ;;
   esac
 
-  # 屏保由本项目接管，必须关掉 X 自带的那套
-  xset s off 2> /dev/null || log.write session "xset s off 失败"
-
   local settle_rc=0
   plugin_toggle_apply_all settle || settle_rc=$?
   [ "$settle_rc" -eq 0 ] || log.write session "开关 settle 有失败（rc=$settle_rc）"

@@ -68,17 +68,13 @@ TARGETS = [
     "org.xfce.ScreenSaver",
 ]
 
-START_METHOD = {
-    "org.freedesktop.ScreenSaver": "Activate",
-    "org.gnome.ScreenSaver": "Activate",
-}
-STOP_METHOD = {
-    "org.freedesktop.ScreenSaver": "SimulateUserActivity",
-    "org.gnome.ScreenSaver": "Deactivate",
-}
+START_METHOD = {"org.freedesktop.ScreenSaver": "Activate"}
+STOP_METHOD = {"org.freedesktop.ScreenSaver": "SimulateUserActivity"}
 
 
-def fake_dbus(script, box: Sandbox, *, active_name: str = "", idle: int = 12) -> None:
+def fake_dbus(
+    script, box: Sandbox, *, active_name: str = "", idle: int = 12, active: bool = True
+) -> None:
     """NameHasOwner 只对 active_name 回 true，其余调用记进 dbus.log。"""
     owned = (
         f"*string:{active_name}*) echo '   boolean true'"
@@ -86,6 +82,7 @@ def fake_dbus(script, box: Sandbox, *, active_name: str = "", idle: int = 12) ->
         else "nomatch) echo '   boolean true'"
     )
     body = f"""
+printf '%s\\n' "$*" >> {box.home}/dbus.log
 case "$*" in
   *NameHasOwner*)
     case "$*" in
@@ -93,7 +90,9 @@ case "$*" in
       *) echo '   boolean false' ;;
     esac ;;
   *GetActiveTime*) echo '   uint32 {idle}' ;;
-  *) printf '%s\\n' "$*" >> {box.home}/dbus.log ;;
+  *GetActive*) echo '   boolean {"true" if active else "false"}' ;;
+  *UnInhibit*) ;;
+  *Inhibit*) echo '   uint32 9' ;;
 esac
 """
     script("dbus-send", body)
@@ -111,6 +110,21 @@ def test_status_reports_service_and_idle(script, run, box: Sandbox):
     fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
     r = run("power", "screensaver", "--status").assert_rc(0)
     assert "org.freedesktop.ScreenSaver，屏保已激活 12 秒" in r.out, r
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_status_works_on_any_dbus_target(script, run, box: Sandbox, target: str):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name=target)
+    r = run("power", "screensaver", "--status").assert_rc(0)
+    assert "屏保已激活 12 秒" in r.out, r
+
+
+def test_status_reports_inactive(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver", active=False)
+    r = run("power", "screensaver", "--status").assert_rc(0)
+    assert "未激活" in r.out, r
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -154,3 +168,76 @@ def test_lock_falls_back_to_screensaver_service(script, run, box: Sandbox):
     fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
     run("power", "lock", env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
     assert "org.freedesktop.ScreenSaver.Lock" in (box.home / "dbus.log").read_text()
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_inhibit_and_uninhibit_on_any_dbus_target(script, run, box: Sandbox, target: str):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name=target)
+    r = run("power", "screensaver", "--inhibit").assert_rc(0)
+    assert r.out.strip() == "9", r
+    run("power", "screensaver", "--uninhibit", "9").assert_rc(0)
+    log = (box.home / "dbus.log").read_text()
+    assert f"{target}.Inhibit" in log, log
+    assert f"{target}.UnInhibit" in log, log
+
+
+def test_inhibit_unsupported_by_xscreensaver(script, run, box: Sandbox):
+    script("pgrep", "exit 0\n")
+    script("xscreensaver-command", "exit 0\n")
+    r = run("power", "screensaver", "--inhibit")
+    assert r.rc == 1
+    assert "xscreensaver 不支持抑制" in r.err, r
+
+
+def test_uninhibit_without_service_succeeds(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box)
+    run("power", "screensaver", "--uninhibit", "9").assert_rc(0)
+
+
+def test_uninhibit_rejects_non_numeric_cookie(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    r = run("power", "screensaver", "--uninhibit", "abc")
+    assert r.rc == 1
+    assert "无效的 cookie" in r.err, r
+
+
+def test_freedesktop_falls_back_to_kde_object_path(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    script(
+        "dbus-send",
+        f"""printf '%s\\n' "$*" >> {box.home}/dbus.log
+case "$*" in
+  *NameHasOwner*) echo '   boolean true' ;;
+  *Peer.Ping*)
+    case "$*" in
+      *"/org/freedesktop/ScreenSaver"*) exit 1 ;;
+    esac ;;
+esac
+""",
+    )
+    run("power", "screensaver", "--lock").assert_rc(0)
+    log = (box.home / "dbus.log").read_text()
+    assert "/ScreenSaver org.freedesktop.ScreenSaver.Lock" in log, log
+
+
+def test_suspend_locks_before_sleep_when_locker_configured(script, run, box: Sandbox):
+    box.write_conf("locker_command=@i3lock\n")
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    run("power", "suspend", env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
+    assert "org.freedesktop.ScreenSaver.Lock" in (box.home / "dbus.log").read_text()
+    calls = box.called()
+    sleep_at = next(i for i, c in enumerate(calls) if c.startswith("sleep 0.3"))
+    suspend_at = next(i for i, c in enumerate(calls) if c.startswith("systemctl suspend"))
+    assert sleep_at < suspend_at, calls
+
+
+def test_session_replays_toggles_after_screensaver_unit(repo):
+    session = (repo / "services/session/omakase-session.service").read_text()
+    saver = (repo / "services/screensaver/omakase-screensaver.service").read_text()
+    assert "After=omakase-screensaver.service" in session
+    assert "After=omakase-session.service" not in saver
+    assert "ExecStartPost=%h/.local/bin/omakase plugin toggle --apply stay-awake settle" in saver

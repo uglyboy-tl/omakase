@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# screensaver.sh - 屏保客户端：先用用户跑着的 xscreensaver，否则按 Chromium 的 D-Bus 名单挨个探。
-# 本项目自己的服务独立启动，起来后就是名单里的 freedesktop，客户端不需要知道它。
+# screensaver.sh - 屏保管理层：统一动作（启停 / 锁屏 / 状态 / 抑制），底下接 xscreensaver 或 D-Bus 名单里的提供方。
+# 本项目自己的兜底服务也注册在 org.freedesktop.ScreenSaver 上，是名单里的普通一员。
 
 import core/args
 
-# 名字 对象路径 启动 停止；方法带参数写成「方法,参数」——桌面私有实现只有 SetActive(bool)
+# 名字 对象路径 启动 停止；方法带参数写成「方法,参数」——各桌面私有实现只有 SetActive(bool)
+# freedesktop 两个对象路径都列：KDE 用 /ScreenSaver，我们/Chromium 用 /org/freedesktop/ScreenSaver
 _SCREENSAVER_TARGETS="\
 org.freedesktop.ScreenSaver /org/freedesktop/ScreenSaver Activate SimulateUserActivity
+org.freedesktop.ScreenSaver /ScreenSaver Activate SimulateUserActivity
 org.cinnamon.ScreenSaver /org/cinnamon/ScreenSaver SetActive,boolean:true SetActive,boolean:false
-org.gnome.ScreenSaver /org/gnome/ScreenSaver Activate Deactivate
+org.gnome.ScreenSaver /org/gnome/ScreenSaver SetActive,boolean:true SetActive,boolean:false
 org.mate.ScreenSaver /org/mate/ScreenSaver SetActive,boolean:true SetActive,boolean:false
 org.xfce.ScreenSaver /org/xfce/ScreenSaver SetActive,boolean:true SetActive,boolean:false"
 
 _ss_call() { # <bus> <path> <方法或「方法,参数」>
   local bus="$1" path="$2" spec="$3" method="${3%%,*}" args=()
   [ "$spec" = "$method" ] || IFS=, read -r -a args <<< "${spec#*,}"
-  dbus-send --session --print-reply --dest="$bus" "$path" "$bus.$method" \
+  dbus-send --session --print-reply --reply-timeout=3000 --dest="$bus" "$path" "$bus.$method" \
     ${args[@]+"${args[@]}"} 2> /dev/null
 }
 
@@ -24,6 +26,12 @@ _ss_owned() { # <bus>
   out="$(_ss_call org.freedesktop.DBus /org/freedesktop/DBus "NameHasOwner,string:$1")" || return 1
   case "$out" in *"boolean true"*) return 0 ;; esac
   return 1
+}
+
+# 名字被占不代表对象路径对（如 KDE 的 freedesktop 服务在 /ScreenSaver）
+_ss_path_ok() { # <bus> <path>
+  dbus-send --session --print-reply --reply-timeout=3000 --dest="$1" "$2" \
+    org.freedesktop.DBus.Peer.Ping > /dev/null 2>&1
 }
 
 # 谁在提供服务：结果写进 SS_PROVIDER（xscreensaver|dbus），DBus 再带 SS_BUS / SS_PATH / SS_START / SS_STOP
@@ -36,14 +44,15 @@ ss_resolve() {
   local bus path start stop
   while read -r bus path start stop; do
     _ss_owned "$bus" || continue
+    _ss_path_ok "$bus" "$path" || continue
     SS_PROVIDER=dbus SS_BUS="$bus" SS_PATH="$path" SS_START="$start" SS_STOP="$stop"
     return 0
   done <<< "$_SCREENSAVER_TARGETS"
   return 1
 }
 
-# xscreensaver 自带计时，我们只发命令
-_ss_xscreensaver() { # <start|lock|stop|status>
+_ss_xscreensaver() { # <start|lock|stop|status|inhibit|uninhibit>
+  [ "$1" = uninhibit ] && return 0 # 从没抑制成功过
   command -v xscreensaver-command > /dev/null 2>&1 || {
     printf 'xscreensaver 在跑，但缺 xscreensaver-command\n' >&2
     return 1
@@ -53,29 +62,88 @@ _ss_xscreensaver() { # <start|lock|stop|status>
     lock) xscreensaver-command -lock > /dev/null ;;
     stop) xscreensaver-command -deactivate > /dev/null ;;
     status) xscreensaver-command -time ;;
+    inhibit)
+      printf 'xscreensaver 不支持抑制（没有 throttle 接口）\n' >&2
+      return 1
+      ;;
+    *)
+      printf '未知的屏保动作：%s\n' "$1" >&2
+      return 1
+      ;;
   esac
 }
 
-_ss_dbus() { # <start|lock|stop|status>
+_ss_active_time() { # <GetActiveTime 的回复>
+  printf '%s\n' "$1" | sed -n 's/.*uint32 \([0-9]*\).*/\1/p' | grep . || echo '?'
+}
+
+_ss_dbus() { # <start|lock|stop|status|inhibit|uninhibit> [cookie]
   case "$1" in
     start) _ss_call "$SS_BUS" "$SS_PATH" "$SS_START" > /dev/null ;;
     lock) _ss_call "$SS_BUS" "$SS_PATH" Lock > /dev/null ;;
     stop) _ss_call "$SS_BUS" "$SS_PATH" "$SS_STOP" > /dev/null ;;
     status)
       local reply
+      reply="$(_ss_call "$SS_BUS" "$SS_PATH" GetActive)" || return 1
+      case "$reply" in
+        *"boolean true"*) ;;
+        *)
+          printf '服务 %s，未激活\n' "$SS_BUS"
+          return 0
+          ;;
+      esac
       reply="$(_ss_call "$SS_BUS" "$SS_PATH" GetActiveTime)" || return 1
-      printf '服务 %s，屏保已激活 %s 秒\n' "$SS_BUS" \
-        "$(printf '%s\n' "$reply" | sed -n 's/.*uint32 \([0-9]*\).*/\1/p' | grep . || echo '?')"
+      printf '服务 %s，屏保已激活 %s 秒\n' "$SS_BUS" "$(_ss_active_time "$reply")"
+      ;;
+    inhibit)
+      local reply cookie
+      reply="$(_ss_call "$SS_BUS" "$SS_PATH" "Inhibit,string:omakase,string:屏幕常亮")" || {
+        printf '屏保服务 %s 不支持抑制（Inhibit）\n' "$SS_BUS" >&2
+        return 1
+      }
+      cookie="$(printf '%s\n' "$reply" | sed -n 's/.*uint32 \([0-9]*\).*/\1/p' | tail -n1)"
+      [ -n "$cookie" ] || {
+        printf '抑制失败：%s 返回了看不懂的结果\n' "$SS_BUS" >&2
+        return 1
+      }
+      printf '%s\n' "$cookie"
+      ;;
+    uninhibit)
+      case "${2:-}" in
+        '' | *[!0-9]*)
+          printf '无效的 cookie：%s\n' "${2:-}" >&2
+          return 1
+          ;;
+      esac
+      _ss_call "$SS_BUS" "$SS_PATH" "UnInhibit,uint32:$2" > /dev/null
+      ;;
+    *)
+      printf '未知的屏保动作：%s\n' "$1" >&2
+      return 1
       ;;
   esac
 }
 
+# 按提供方执行动作（不解析参数）：CLI 与 `power suspend` 等内部调用共用
+power_screensaver_action() { # <start|lock|stop|status|inhibit|uninhibit> [cookie]
+  local action="${1:-}" cookie="${2:-}"
+  if ! ss_resolve; then
+    # 释放时提供方已经不在了：没有抑制可解，直接算成功
+    [ "$action" = uninhibit ] && return 0
+    printf '没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）\n' >&2
+    return 1
+  fi
+  "_ss_${SS_PROVIDER}" "$action" ${cookie:+"$cookie"}
+}
+
 power_screensaver() {
-  args.init "屏保：--start | --lock | --stop | --status"
+  args.init "屏保：--start | --lock | --stop | --status | --inhibit | --uninhibit（xscreensaver 或 D-Bus 名单里的提供方）"
   args.add_options "start" "" "显示屏保"
   args.add_options "lock" "" "锁定"
   args.add_options "stop" "" "收起"
   args.add_options "status" "" "读状态"
+  args.add_options "inhibit" "" "抑制屏保（打印 cookie；stay-awake 开关用）"
+  args.add_options "uninhibit" "" "释放 --inhibit 拿到的 cookie" "COOKIE"
   args.add_options "needed" "" "unit 用：系统上还没有屏保服务时返回 0"
   args.process "$@"
 
@@ -85,19 +153,20 @@ power_screensaver() {
     return
   fi
 
-  local action=""
+  local action="" cookie=""
   args.has "--start" && action=start
   args.has "--lock" && action=lock
   args.has "--stop" && action=stop
   args.has "--status" && action=status
+  args.has "--inhibit" && action=inhibit
+  if args.has "--uninhibit"; then
+    action=uninhibit
+    args.get.into cookie "--uninhibit"
+  fi
   [ -n "$action" ] || {
     args.show_help >&2
     return 1
   }
 
-  ss_resolve || {
-    printf '没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）\n' >&2
-    return 1
-  }
-  "_ss_${SS_PROVIDER}" "$action"
+  power_screensaver_action "$action" "$cookie"
 }

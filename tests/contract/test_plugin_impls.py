@@ -108,6 +108,68 @@ def test_polybar_float_sets_and_removes_property(script, run, box: Sandbox):
     assert "xprop -id 123 -remove _POLYBAR_FLOAT" in calls, calls
 
 
+# --- 屏幕常亮 -------------------------------------------------------------
+
+
+def dbus_screen_saver_stub(script, box: Sandbox, *, owned: bool = True, cookie: str = "7") -> None:
+    """假 dbus-send：NameHasOwner 按 owned 回，Inhibit 回 cookie，调用都记进 calls。"""
+    owner_reply = (
+        '  *NameHasOwner*org.freedesktop.ScreenSaver*) echo "   boolean true" ;;\n'
+        if owned
+        else '  *NameHasOwner*) echo "   boolean false" ;;\n'
+    )
+    script(
+        "dbus-send",
+        f"""printf 'dbus-send %s\\n' "$*" >> {box.calls}
+case "$*" in
+{owner_reply}  *UnInhibit*) ;;
+  *Inhibit*) printf 'uint32 {cookie}\\n' ;;
+esac
+""",
+    )
+
+
+def test_stay_awake_requires(box: Sandbox):
+    r = sh_toggle(box, "stay-awake", "requires")
+    assert r.out.strip() == "dbus-send", r
+
+
+def test_stay_awake_inhibit_then_release(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")  # 没有 xscreensaver：走 D-Bus
+    dbus_screen_saver_stub(script, box)
+    cookie = box.run / "omakase-stay-awake.cookie"
+    run("plugin", "toggle", "stay-awake", "1").assert_rc(0)
+    assert cookie.read_text().strip() == "7"
+    calls = box.called()
+    assert any("org.freedesktop.ScreenSaver.Inhibit" in c for c in calls), calls
+
+    run("plugin", "toggle", "stay-awake", "0").assert_rc(0)
+    assert not cookie.exists()
+    calls = box.called()
+    assert any("UnInhibit" in c and "uint32:7" in c for c in calls), calls
+
+
+def test_stay_awake_releases_stale_cookie_before_inhibiting(script, run, box: Sandbox):
+    """重复开启（登录重放）先释放旧 cookie，避免留下没人管的抑制。"""
+    script("pgrep", "exit 1\n")
+    dbus_screen_saver_stub(script, box, cookie="9")
+    (box.run / "omakase-stay-awake.cookie").write_text("3\n")
+    run("plugin", "toggle", "stay-awake", "1").assert_rc(0)
+    about = [c for c in box.called() if "org.freedesktop.ScreenSaver." in c]
+    assert "UnInhibit" in about[0] and "uint32:3" in about[0], about
+    assert "Inhibit" in about[1], about
+    assert (box.run / "omakase-stay-awake.cookie").read_text().strip() == "9"
+
+
+def test_stay_awake_reports_when_service_missing(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    dbus_screen_saver_stub(script, box, owned=False)
+    r = run("plugin", "toggle", "stay-awake", "1")
+    assert r.rc != 0
+    assert "没有屏保服务" in r.err, r
+    assert not (box.state / "omakase" / "plugins" / "stay-awake.toggle").exists()
+
+
 # --- 电源菜单 -------------------------------------------------------------
 
 

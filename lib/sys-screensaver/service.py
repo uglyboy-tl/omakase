@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# sys-screensaver/service.py - 屏保服务：实现 org.freedesktop.ScreenSaver。
-# 系统里已经有屏保（xscreensaver 在跑，或名单里的 D-Bus 名字被占）就自己退出，unit 保持 inactive。
-# 画面只有两种：装了 feh + xprintidle 就轮播，否则用 X 自带的黑屏。锁屏命令来自 locker_command。
+# sys-screensaver/service.py - 屏保兜底服务：实现 org.freedesktop.ScreenSaver（与管理层的其他提供方平级）。
+# 系统里已有屏保（xscreensaver 或名单里的 D-Bus 名被占）就自己退出；画面优先 feh 轮播，否则黑屏。
 
+import ctypes
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -20,7 +20,7 @@ LOG = (
     / "omakase/logs/screensaver.log"
 )
 HERE = Path(__file__).resolve().parent
-TICK = 2.0
+TICK = 1.0
 CONFIG_KEYS = (
     "screensaver_idle_seconds",
     "screensaver_slide_seconds",
@@ -82,10 +82,155 @@ def conf(*keys):
     return {k: (lines[i] if i < len(lines) else "") for i, k in enumerate(keys)}
 
 
+# Xlib 的致命 IO 错误默认 exit(1)；unit 把 1 当「缺依赖、不重启」，这里改成 exit(2) 让 systemd 重启
+_XIO_CB = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p)
+_XIO_HANDLER = None
+
+
+def _on_x_io_error(_display):
+    try:
+        log("X 连接断开，退出，等 systemd 重启")
+    except Exception:
+        pass
+    os._exit(2)
+
+
+def _display_socket_key():
+    display = os.environ.get("DISPLAY", "")
+    if ":" not in display:
+        return None
+    num = display.split(":", 1)[1].split(".", 1)[0]
+    try:
+        st = os.stat(f"/tmp/.X11-unix/X{num}")
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
+
+
+class _XScreenSaverInfo(ctypes.Structure):
+    _fields_ = (
+        ("window", ctypes.c_ulong),
+        ("state", ctypes.c_int),
+        ("kind", ctypes.c_int),
+        ("til_or_since", ctypes.c_ulong),
+        ("idle", ctypes.c_ulong),
+        ("eventMask", ctypes.c_ulong),
+    )
+
+
+class XIdle:
+    """进程内查 X 空闲（libXss 的 XScreenSaverQueryInfo），不需要外部命令。"""
+
+    def __init__(self):
+        global _XIO_HANDLER
+        x11 = ctypes.CDLL("libX11.so.6")
+        xss = ctypes.CDLL("libXss.so.1")
+        if _XIO_HANDLER is None:
+            _XIO_HANDLER = _XIO_CB(_on_x_io_error)
+            x11.XSetIOErrorHandler.argtypes = [ctypes.c_void_p]
+            x11.XSetIOErrorHandler.restype = ctypes.c_void_p
+            x11.XSetIOErrorHandler(ctypes.cast(_XIO_HANDLER, ctypes.c_void_p))
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x11.XCloseDisplay.restype = ctypes.c_int
+        xss.XScreenSaverQueryExtension.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+        ]
+        xss.XScreenSaverQueryExtension.restype = ctypes.c_int
+        xss.XScreenSaverQueryInfo.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.POINTER(_XScreenSaverInfo),
+        ]
+        xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+
+        display = x11.XOpenDisplay(None)
+        if not display:
+            raise OSError("无法打开 X display（DISPLAY 未设置或不可用）")
+        self._x11 = x11
+        self._xss = xss
+        self._display = display
+        event, error = ctypes.c_int(), ctypes.c_int()
+        if not xss.XScreenSaverQueryExtension(display, ctypes.byref(event), ctypes.byref(error)):
+            x11.XCloseDisplay(display)
+            self._display = None
+            raise OSError("X server 没有 XScreenSaver 扩展")
+        self._root = x11.XDefaultRootWindow(display)
+        self._info = _XScreenSaverInfo()
+        self._sock = _display_socket_key()
+
+    def stale(self):
+        """X server 重建后 socket inode 会变，旧 Display 不能再用。"""
+        return self._sock is not None and _display_socket_key() != self._sock
+
+    def ms(self):
+        ok = self._xss.XScreenSaverQueryInfo(self._display, self._root, ctypes.byref(self._info))
+        return int(self._info.idle) if ok else None
+
+    def close(self):
+        if self._display:
+            self._x11.XCloseDisplay(self._display)
+            self._display = None
+
+
+_IDLE = None
+_IDLE_TRIED = False
+
+
+def _idle_reader():
+    global _IDLE, _IDLE_TRIED
+    if not _IDLE_TRIED:
+        _IDLE_TRIED = True
+        try:
+            _IDLE = XIdle()
+        except (OSError, AttributeError):
+            _IDLE = None
+    return _IDLE
+
+
+def idle_available():
+    return _idle_reader() is not None
+
+
 def idle_seconds():
-    out = run(["xprintidle"], capture_output=True, text=True, timeout=2)
-    ms = to_int(out.stdout.strip() if out else "", None)
+    global _IDLE, _IDLE_TRIED
+    reader = _idle_reader()
+    if reader is not None and reader.stale():
+        # 旧连接可能已断：不调 XCloseDisplay（flush 会触发 Xlib IO 错误），直接丢掉重开
+        _IDLE = None
+        _IDLE_TRIED = False
+        reader = _idle_reader()
+    if reader is None:
+        return None
+    ms = reader.ms()
     return None if ms is None else ms / 1000
+
+
+def close_idle():
+    global _IDLE, _IDLE_TRIED
+    if _IDLE is not None:
+        _IDLE.close()
+    _IDLE = None
+    _IDLE_TRIED = False
+
+
+def active_window_fullscreen():
+    """活动窗口全屏时不进自动屏保：mpv 用 XScreenSaverSuspend，不走 D-Bus 抑制。"""
+    out = run(["xprop", "-root", "_NET_ACTIVE_WINDOW"], capture_output=True, text=True, timeout=0.5)
+    if not out or out.returncode != 0:
+        return False
+    ids = re.findall(r"0x[0-9a-fA-F]+", out.stdout)
+    if not ids or int(ids[-1], 16) == 0:
+        return False
+    out = run(
+        ["xprop", "-id", ids[-1], "_NET_WM_STATE"], capture_output=True, text=True, timeout=0.5
+    )
+    return bool(out and out.returncode == 0 and "_NET_WM_STATE_FULLSCREEN" in out.stdout)
 
 
 def xset(*args):
@@ -96,6 +241,82 @@ def dpms_enabled():
     """X 现在 DPMS 是开是关：恢复时按原样来，不改用户的电源策略。"""
     out = run(["xset", "q"], capture_output=True, text=True, timeout=2)
     return "DPMS is Enabled" in (out.stdout if out else "")
+
+
+def shrink_path(path):
+    home = str(Path.home())
+    return "~" + path[len(home) :] if path.startswith(home) else path
+
+
+def default_images_dir():
+    """没配 screensaver_dir 时问壁纸模块要当前（或默认）风格的图集；拿不到返回空串。"""
+    out = run(
+        [str(OMAKASE), "ui-wallpaper", "--source"], capture_output=True, text=True, timeout=10
+    )
+    return out.stdout.strip() if out and out.returncode == 0 else ""
+
+
+def count_images(directory, limit=200):
+    n = 0
+    for _root, _dirs, files in os.walk(directory):
+        for name in files:
+            if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                n += 1
+                if n >= limit:
+                    return n
+    return n
+
+
+def sleep_handler(saver):
+    """logind PrepareForSleep(true) → 先锁屏（合盖/电源键/直接 systemctl suspend 都覆盖）。"""
+
+    def on_prepare_for_sleep(sleeping):
+        if sleeping:
+            log("系统即将睡眠，先锁屏")
+            saver.request_lock()
+
+    return on_prepare_for_sleep
+
+
+def check():
+    """兜底实现的体检（`--check`，doctor 调）：一行一个 `<状态>\t<消息>`。"""
+    lines = []
+
+    def emit(status, msg):
+        lines.append(f"{status}\t{msg}")
+
+    has_feh = bool(shutil.which("feh"))
+    has_idle = idle_available()
+    cfg = conf("screensaver_dir", "locker_command", "lock_idle_seconds")
+    if not has_idle:
+        emit("bad", "缺 libXss 或打不开 X display：不做空闲判定，自动屏保不会触发")
+    if has_feh and has_idle:
+        emit("ok", "feh + libXss：轮播图片")
+        images = cfg.get("screensaver_dir") or default_images_dir()
+        if not images:
+            emit("bad", "没有可用的屏保图源：screensaver_dir 为空，壁纸模块也没有图")
+        elif not os.path.isdir(images):
+            emit("bad", f"图源目录不存在：{shrink_path(images)}")
+        else:
+            n = count_images(images)
+            if n == 0:
+                emit("bad", f"图源目录里没有图片：{shrink_path(images)}（submodule 未初始化？）")
+            else:
+                emit("ok", f"图源 {shrink_path(images)}（至少 {n} 张）")
+    elif has_idle:
+        emit("note", "缺 feh：只用 X 自带的黑屏")
+
+    locker = cfg.get("locker_command") or ""
+    if not locker:
+        extra = (
+            "；lock_idle_seconds 到点也一样" if to_int(cfg.get("lock_idle_seconds"), 0) > 0 else ""
+        )
+        emit("note", f"locker_command 为空：power lock 只出无认证遮罩{extra}")
+    elif locker.startswith("@"):
+        want = locker[1:]
+        if want not in LOCKER_PRESETS:
+            emit("bad", f"locker_command 的预设 @{want} 不存在（可选：{' '.join(LOCKER_PRESETS)}）")
+    return lines
 
 
 def resolve_locker(value):
@@ -110,93 +331,43 @@ def resolve_locker(value):
     return cmd or ""
 
 
-def pick_mode():
-    if shutil.which("feh") and shutil.which("xprintidle"):
-        return "feh"
-    log("缺 feh / xprintidle，屏保只黑屏")
-    return "blank"
+class BlankDisplay:
+    """X 自带黑屏：xset 打开屏幕保护并立即激活。"""
+
+    name = "blank"
+
+    def __init__(self, idle_capable):
+        self.idle_capable = idle_capable
+
+    def start(self):
+        xset("s", "on")
+        xset("s", "activate")
+        return True
+
+    def stop(self):
+        xset("s", "reset")
+        if self.idle_capable:
+            xset("s", "off")
+
+    def alive(self):
+        return True
 
 
-class Saver:
-    """屏保的状态机：画面、抑制、DPMS、自动锁屏。对外只有下面这几个动作。"""
+class FehDisplay:
+    """feh 图片轮播；进程退出/启动失败由 Saver 回退到 BlankDisplay。"""
 
-    def __init__(self, cfg):
-        self.mode = pick_mode()
-        self.timeout = max(0, to_int(cfg.get("screensaver_idle_seconds"), 300))
-        self.slide = str(to_int(cfg.get("screensaver_slide_seconds"), 10))
-        self.lock_idle = to_int(cfg.get("lock_idle_seconds"), 0)
-        self.locker = resolve_locker(cfg.get("locker_command") or "")
-        self.images = cfg.get("screensaver_dir") or str(
-            HERE.parent.parent / "vendor/dynamic-wallpaper/images"
-        )
-        self.mutex = threading.Lock()
-        self.feh = None  # 屏保自己起的 feh
-        self.active = False
-        self.forced_at = None  # 手动 Activate / 无认证遮屏：非 None 表示要等输入才收
-        self.locked = False
-        self.lock_blocked = False  # 刚锁过，等用户动一下再重新武装
-        self.since = 0
-        self.inhibitors = {}
-        self.cookie = 0
-        self.dpms_saved = None  # 非 None = 抑制期间我们把 DPMS 关了，值是用户原本的开关
+    name = "feh"
 
-    def activate(self, forced=False):
-        with self.mutex:
-            if forced:
-                self.forced_at = time.time()
-            if self.active or not self._show():
-                return
-            self.active = True
-            self._mark()
-            log(f"屏保开始（{self.mode}）")
+    def __init__(self, images, slide):
+        self.images = images
+        self.slide = slide
+        self.proc = None
 
-    def deactivate(self):
-        with self.mutex:
-            self._hide()
-            if self.active:
-                log("屏保收起")
-            self.active = False
-            self.forced_at = None
-            self._mark()
-
-    def request_lock(self):
-        threading.Thread(target=self._lock_thread, daemon=True).start()
-
-    def inhibit(self, app, reason):
-        with self.mutex:
-            self.cookie += 1
-            self.inhibitors[self.cookie] = (app or "", reason or "")
-            self._mark()
-            log(f"抑制：{app or '?'}（{reason or '?'}）")
-            self.sync_dpms()
-            return self.cookie
-
-    def uninhibit(self, cookie):
-        with self.mutex:
-            if self.inhibitors.pop(int(cookie), None) is None:
-                return
-            self._mark()
-            log(f"解除抑制：{cookie}")
-            self.sync_dpms()
-
-    def busy(self):
-        return self.active or bool(self.inhibitors)
-
-    def active_seconds(self):
-        return int(time.time() - self.since) if self.since else 0
-
-    def _show(self):
-        if self.mode == "blank":
-            xset("s", "on")
-            xset("s", "activate")
+    def start(self):
+        if self.alive():
             return True
-        if self.feh and self.feh.poll() is None:
-            return True
-        if not os.path.isdir(self.images):
-            log(f"图源目录不存在：{self.images}")
-            return False
         try:
-            self.feh = subprocess.Popen(
+            self.proc = subprocess.Popen(
                 [*FEH, self.slide, self.images],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -206,20 +377,110 @@ class Saver:
             return False
         return True
 
-    def _hide(self):
-        if self.mode == "blank":
-            xset("s", "reset")
-            xset("s", "off")
+    def stop(self):
+        proc = self.proc
+        self.proc = None
+        if proc is None or proc.poll() is not None:
             return
-        if not self.feh:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+
+class Saver:
+    """屏保的状态机：画面、抑制、DPMS、自动锁屏。对外只有下面这几个动作。"""
+
+    def __init__(self, cfg):
+        self.idle_capable = idle_available()
+        self.timeout = max(0, to_int(cfg.get("screensaver_idle_seconds"), 300))
+        self.slide = str(to_int(cfg.get("screensaver_slide_seconds"), 10))
+        self.lock_idle = to_int(cfg.get("lock_idle_seconds"), 0)
+        self.locker = resolve_locker(cfg.get("locker_command") or "")
+        self.images = cfg.get("screensaver_dir") or default_images_dir()
+        self.display = self._make_display()
+        self.locker_proc = None
+        self.active = False
+        self.forced_at = None  # 手动 Activate / 无认证遮屏：非 None 表示要等输入才收
+        self.locked = False
+        self.lock_blocked = False  # 刚锁过，等用户动一下再重新武装
+        self.since = 0
+        self.inhibitors = {}
+        self.cookie = 0
+        self.dpms_saved = None  # 非 None = 抑制期间我们把 DPMS 关了，值是用户原本的开关
+
+    def _make_display(self):
+        if not self.idle_capable:
+            log("无法查询 X 空闲（缺 libXss 或 DISPLAY 不可用）：不做空闲判定")
+            return BlankDisplay(False)
+        if shutil.which("feh"):
+            return FehDisplay(self.images, self.slide)
+        log("缺 feh：屏保只黑屏")
+        return BlankDisplay(True)
+
+    def _fallback_blank(self, why):
+        self.display.stop()
+        self.display = BlankDisplay(self.idle_capable)
+        log(f"{why}，改用 X 自带黑屏")
+        self.display.start()
+
+    def activate(self, forced=False):
+        if forced:
+            self.forced_at = time.time()
+        if self.active:
             return
-        if self.feh.poll() is None:
-            self.feh.terminate()
+        if not self.display.start():
+            self._fallback_blank("屏保进程起不来")
+        self.active = True
+        self._mark()
+        log(f"屏保开始（{self.display.name}）")
+
+    def deactivate(self):
+        self.display.stop()
+        if self.active:
+            log("屏保收起")
+        self.active = False
+        self.forced_at = None
+        self._mark()
+
+    def request_lock(self):
+        if self.locked:
+            return
+        self.locked = True
+        self.deactivate()
+        if self.locker:
             try:
-                self.feh.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                self.feh.kill()
-        self.feh = None
+                self.locker_proc = subprocess.Popen(["bash", "-c", self.locker])
+            except (OSError, subprocess.SubprocessError) as e:
+                log(f"锁屏器启动失败：{e}")
+                self._lock_fallthrough(failed=True)
+        else:
+            self._lock_fallthrough()
+
+    def inhibit(self, app, reason):
+        self.cookie += 1
+        self.inhibitors[self.cookie] = (app or "", reason or "")
+        self._mark()
+        log(f"抑制：{app or '?'}（{reason or '?'}）")
+        self.sync_dpms()
+        return self.cookie
+
+    def uninhibit(self, cookie):
+        if self.inhibitors.pop(int(cookie), None) is None:
+            return
+        self._mark()
+        log(f"解除抑制：{cookie}")
+        self.sync_dpms()
+
+    def busy(self):
+        return self.active or bool(self.inhibitors)
+
+    def active_seconds(self):
+        return int(time.time() - self.since) if self.since else 0
 
     def sync_dpms(self):
         want = bool(self.inhibitors)
@@ -233,31 +494,30 @@ class Saver:
                 xset("+dpms")
             self.dpms_saved = None
 
-    def run(self):
-        while True:
-            try:
-                self.tick()
-            except Exception as e:  # 一次异常不能让循环死掉
-                log(f"空闲循环异常：{e}")
-            time.sleep(TICK)
-
     def tick(self):
         idle = idle_seconds()
         self.sync_dpms()
+        if self.locked:
+            self._poll_locker()
+            return
         if idle is None:
             return
         if idle < 1:
             self.lock_blocked = False  # 用户回来了，重新武装自动锁
-        if self.locked:
-            return
         if self.inhibitors:
             self.deactivate()
             return
         if self.lock_idle and idle >= self.lock_idle and not self.lock_blocked:
-            self.locked = True  # 先占住，避免下个窗口重复触发
             self.request_lock()
             return
+        # 只在要进屏保的时刻查全屏：空闲时零额外开销；手动 Activate（forced_at）不受影响
         if self.timeout and idle >= self.timeout:
+            if self.active:
+                if not self.display.alive():
+                    self._fallback_blank("屏保进程已退出")
+                return
+            if self.forced_at is None and active_window_fullscreen():
+                return
             self.activate()
             return
         if not self.active:
@@ -266,24 +526,37 @@ class Saver:
         if self.forced_at is None or (idle < 0.3 and time.time() - self.forced_at > 1):
             self.deactivate()
 
-    def _lock_thread(self):
-        self.deactivate()  # 先收画面，锁屏器自己会画
-        auth = self._do_lock()
-        with self.mutex:
-            self.locked = False
-            self.lock_blocked = True
-            if auth:  # 认证锁解锁后恢复正常空闲判定；无认证遮屏继续等输入
-                self.forced_at = None
-        log("解锁" if auth else "遮屏中（无认证），等输入")
+    def _poll_locker(self):
+        """轮询锁屏器进程：退出 0 = 认证解锁，非 0 = 没接手，退回无认证遮罩。"""
+        proc = self.locker_proc
+        if proc is None:
+            return
+        rc = proc.poll()
+        if rc is None:
+            return
+        self.locker_proc = None
+        self.locked = False
+        self.lock_blocked = True
+        if rc == 0:
+            self.forced_at = None
+            log("解锁")
+        else:
+            self._lock_fallthrough(failed=True)
 
-    def _do_lock(self):
-        """返回 True 表示锁屏器接手了画面。"""
-        done = run(["bash", "-c", self.locker]) if self.locker else None
-        if done and done.returncode == 0:
-            return True
+    def _lock_fallthrough(self, failed=False):
         log("锁屏器没接手（未配置或失败），只跑屏保（无认证）")
+        if failed:
+            run(
+                [str(OMAKASE), "notify", "-e", "锁屏器没接手，只显示无认证遮罩"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+        self.locker_proc = None
+        self.locked = False
+        self.lock_blocked = True
         self.activate(forced=True)
-        return False
+        log("遮屏中（无认证），等输入")
 
     def _mark(self):
         if (self.active or self.inhibitors) and not self.since:
@@ -320,6 +593,16 @@ def main():
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     saver = Saver(conf(*CONFIG_KEYS))
+    try:
+        system_bus = dbus.SystemBus()
+        system_bus.add_signal_receiver(
+            sleep_handler(saver),
+            signal_name="PrepareForSleep",
+            dbus_interface="org.freedesktop.login1.Manager",
+            path="/org/freedesktop/login1",
+        )
+    except dbus.exceptions.DBusException as e:
+        log(f"连不上 system bus，不监听睡眠信号：{e}")
 
     class ScreenSaver(dbus.service.Object):
         """适配层：规范方法全部转给 Saver，自己不留状态。"""
@@ -336,7 +619,7 @@ def main():
         def Lock(self):
             saver.request_lock()
 
-        @dbus.service.method(IFACE, in_signature="", out_signature="")
+        @dbus.service.method(IFACE, in_signature="b", out_signature="")
         def SetActive(self, on):
             saver.activate(forced=True) if on else saver.deactivate()
 
@@ -369,8 +652,23 @@ def main():
     for path in PATHS:
         ScreenSaver(bus, path)
 
-    threading.Thread(target=saver.run, daemon=True).start()
-    log(f"服务启动（{saver.mode}，空闲阈值 {saver.timeout}s）")
+    # X 自带屏保交给本服务接管（外部屏保在场时这个服务不会启动）；
+    # 查不了 X 空闲就不接管计时，保持 X 自带屏保的用户设置，但 tick 仍要跑：锁屏器进程靠它轮询
+    if saver.idle_capable:
+        xset("s", "off")
+    else:
+        log("无法查询 X 空闲（缺 libXss 或 DISPLAY 不可用）：不做空闲判定，X 自带屏保保持用户设置")
+
+    def on_tick():
+        try:
+            saver.tick()
+        except Exception as e:  # 一次异常不能让循环死掉
+            log(f"空闲循环异常：{e}")
+        return True
+
+    on_tick()
+    GLib.timeout_add(int(TICK * 1000), on_tick)
+    log(f"服务启动（{saver.display.name}，空闲阈值 {saver.timeout}s）")
 
     loop = GLib.MainLoop()
     # 用 GLib 的信号源收 SIGTERM/SIGINT：Python 的 signal 在 GLib 主循环里不一定及时
@@ -380,15 +678,22 @@ def main():
         loop.run()
     finally:
         saver.shutdown()
+        close_idle()
     log("服务退出")
     del name
     return 0
 
 
 if __name__ == "__main__":
-    if {"-h", "--help"} & set(sys.argv[1:]):
+    argv = set(sys.argv[1:])
+    if {"-h", "--help"} & argv:
         print(
-            "omakase sys-screensaver - 屏保服务：实现 org.freedesktop.ScreenSaver（unit 用，前台运行）"
+            "omakase sys-screensaver [--check] - 屏保兜底服务（实现 org.freedesktop.ScreenSaver；"
+            "unit 用，前台运行；--check 出体检行给 doctor）"
         )
+        sys.exit(0)
+    if "--check" in argv:
+        for line in check():
+            print(line)
         sys.exit(0)
     sys.exit(main())
