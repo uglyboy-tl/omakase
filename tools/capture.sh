@@ -51,7 +51,7 @@ done
 
 # 显示器相关：仓库默认 + 用户覆盖，环境变量优先级最高（两个 conf 都是本项目的格式，固定路径）
 # shellcheck disable=SC1090
-for f in "$OMAKASE_HOME/themes/capture.conf" "$CAPTURE_CONFIG_DIR/capture.conf"; do
+for f in "$OMAKASE_HOME/tools/capture.conf" "$CAPTURE_CONFIG_DIR/capture.conf"; do
   [ -f "$f" ] && . "$f"
 done
 XOUT="${XOUT:-${capture_output:-}}"

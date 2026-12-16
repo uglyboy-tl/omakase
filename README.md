@@ -46,8 +46,9 @@ menu/        界面层：ui.sh（选择器/菜单循环）+ menu 入口 + 各页
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现
 defaults/    配置默认值与默认键位片段
-themes/      主题层：colors/、templates/、render.conf、palette.sh（渲染引擎）、
-             cli（`omakase ui-theme` 入口）、capture.sh（开发用截图）
+themes/      主题层：colors/、templates/、render.conf、palette.sh（声明与查询）、
+             render.sh（渲染执行）、cli（`omakase ui-theme` 入口）
+tools/       开发工具：capture.sh（生成主题预览图，机器相关参数在 capture.conf）
 vendor/      第三方代码与资源（dynamic-wallpaper 子模块）
 tests/       纯 assert 的用例 + 静态检查
 deps.txt     依赖清单（doctor 也读它）

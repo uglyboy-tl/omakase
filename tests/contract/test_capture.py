@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-SCRIPT = 'bash "$OMAKASE_HOME/themes/capture.sh"'
+SCRIPT = 'bash "$OMAKASE_HOME/tools/capture.sh"'
 
 
 @pytest.mark.parametrize("argv", ["out.png", "--all"])
