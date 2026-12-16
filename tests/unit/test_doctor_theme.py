@@ -9,7 +9,7 @@ import shutil
 
 from support.omakase import REPO_ROOT, Sandbox
 
-PRELUDE = 'source "$OMAKASE_HOME/themes/render.sh"\nimport doctor\n'
+PRELUDE = 'source "$OMAKASE_HOME/themes/render.sh"\nimport doctor/cli\n'
 PALETTE = REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml"
 
 

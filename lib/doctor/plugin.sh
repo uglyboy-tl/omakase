@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# doctor/plugin.sh - doctor 专用的插件检查：坏目录 / alias 冲突 / 装配接线 / 开关
+# doctor/plugin.sh - doctor 专用的插件检查：坏目录 / alias 冲突 / 装配接线 / 开关 / 状态残留
 #
 # 这些只有 doctor 用，所以不放在 lib/plugin/ 里；公共能力从 common 与 alias 取。
 
-import plugin/common plugin/alias
+import plugin/common plugin/alias doctor/report doctor/config
 
 # 遍历插件，一次读 plugin.conf；每行 id<TAB>dir<TAB>fp<TAB>name<TAB>bin<TAB>requires
 doctor_plugin_scan() {
@@ -69,7 +69,7 @@ doctor_plugin_registry_rows() {
 # alias 冲突：kind<TAB>alias<TAB>who
 doctor_plugin_alias_conflicts() {
   local -A owner=()
-  local id aliases alias
+  local id aliases alias row
   local -a rows=()
   mapfile -t rows < <(doctor_plugin_registry_rows)
   for row in "${rows[@]}"; do
@@ -109,3 +109,188 @@ doctor_plugin_toggle_state() {
 }
 
 doctor_mark() { if [ "$1" = 1 ]; then printf '开'; else printf '关'; fi; }
+
+# 清单里是手写的路径（$HOME/...）：仓库不在默认位置时会指向不存在的文件，
+# 而 polybar 遇到缺失的 include-file 会直接退出，所以替使用者看一眼。
+doctor_plugin_includes() { # <清单文件>
+  local list="$1" inc inc_exp
+  local -a broken=()
+  [ -f "$list" ] || return 0
+  while IFS= read -r inc; do
+    inc="${inc#*=}"
+    inc="${inc#"${inc%%[![:space:]]*}"}"
+    inc="${inc%"${inc##*[![:space:]]}"}"
+    case "$inc" in
+      '') continue ;;
+      *'/plugins/'*)
+        # 只做前缀展开，不用 eval：这行来自配置文本，不做命令求值也不分词
+        case "$inc" in
+          '$HOME/'*) inc_exp="$HOME/${inc:6}" ;;
+          ~/*) inc_exp="$HOME/${inc:2}" ;;
+          *) inc_exp="$inc" ;;
+        esac
+        # 第一方条目形如 …/plugins/<id>/polybar.ini；第三方生成物是 …/polybar/plugins.ini（不属于这里）
+        case "$inc_exp" in
+          */plugins/*/*.ini) [ -f "$inc_exp" ] || broken+=("$inc") ;;
+        esac
+        ;;
+    esac
+  done < <(grep -E '^[[:space:]]*include-file' "$list")
+  if [ "${#broken[@]}" -gt 0 ]; then
+    _bad "${list##*/} 里有 ${#broken[@]} 条 include 指向不存在的文件（仓库不在默认位置？）" "修正 plugins/polybar.ini 里的路径（或把仓库放到默认位置并跑 omakase-setup）"
+    local b
+    for b in "${broken[@]}"; do _detail "      $b"; done
+  fi
+}
+
+# 插件读的配置键必须在它自己（或系统）的 defaults 里声明过：
+# 运行时 `omakase config` 没有第二份默认值，拼错或漏声明只会静默拿到空。
+doctor_plugin_conf_keys() {
+  local id dir fp name bin requires file key declared any=0 found
+  local -a bad=()
+  declared=" $(doctor_conf_keys | tr '\n' ' ') "
+  while IFS=$'\t' read -r id dir fp name bin requires; do
+    [ -n "$bin" ] || continue
+    file="$dir/$bin"
+    [ -f "$file" ] || continue
+    found="$(grep -oE 'omakase config[[:space:]]+[^;)#|]*|omakase[ _]conf(_list|_var)?[[:space:]]+[^;)#|]*' "$file" 2> /dev/null |
+      sed -E 's/^omakase config[[:space:]]+//; s/^omakase[ _]conf_list[[:space:]]+//; s/^omakase[ _]conf_var[[:space:]]+[^[:space:]]+[[:space:]]+//; s/^omakase[ _]conf[[:space:]]+//' |
+      tr ' ' '\n' | grep -E '^[a-z][a-z0-9_]*$' | sort -u || true)"
+    [ -n "$found" ] || continue
+    any=1
+    while IFS= read -r key; do
+      case "$declared" in *" $key "*) continue ;; esac
+      bad+=("$id:$key")
+    done <<< "$found"
+  done < <(doctor_plugin_scan)
+  if [ "${#bad[@]}" -gt 0 ]; then
+    _bad "读了未声明的配置键：${bad[*]}" "把键写进插件自己的 defaults.conf（仓库插件由作者补，第三方写到用户插件目录）"
+  elif [ "$any" = 1 ]; then
+    _ok "插件读取的配置键都已声明"
+  fi
+}
+
+_plugins_list() {
+  local id dir fp name bin requires state any=0
+  while IFS=$'\t' read -r id dir fp name bin requires; do
+    any=1
+    state="$(doctor_plugin_state "$id" "$fp" "$requires")"
+    case "$state" in
+      enabled | bundled) _ok "$(printf '%-12s %s' "$id" "$name")" ;;
+      disabled) _note "$(printf '%-12s %s（未启用）' "$id" "$name")" ;;
+      blocked) _bad "$(printf '%-12s %s（缺 %s）' "$id" "$name" "$_PLUGIN_MISSING")" "安装缺失依赖：$_PLUGIN_MISSING（omakase plugin info $id 看详情）" ;;
+    esac
+  done < <(doctor_plugin_scan)
+  [ "$any" = 1 ] || _detail "  （没有发现插件）"
+}
+
+# 目录 id 缺失/非法与 alias 冲突：插件会静默消失或静默失效，必须报出来
+_plugins_bad() {
+  local bad kind alias who
+  while IFS= read -r bad; do
+    [ -n "$bad" ] && _bad "$bad" "给该插件目录写合法 id 的 plugin.conf，或删掉这个目录"
+  done < <(doctor_plugin_bad_dirs)
+  while IFS=$'\t' read -r kind alias who; do
+    [ -n "$kind" ] || continue
+    case "$kind" in
+      reserved) _bad "插件 $who 的 alias「$alias」是保留字（${PLUGIN_ALIAS_RESERVED[*]}），不会生效" "改插件 plugin.conf 的 alias，避开保留字" ;;
+      duplicate) _bad "两个插件抢同一个 alias「$alias」：$who（只有第一个生效）" "只留一个插件用该 alias（omakase plugin disable 另一个）" ;;
+    esac
+  done < <(doctor_plugin_alias_conflicts)
+}
+
+_plugins_outputs() {
+  local f id wired=0 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar" cfg
+  local -a stale=() all=()
+  mapfile -t all < <(doctor_plugin_scan | cut -f1)
+  for f in "$_PLUGIN_OUT_POLYBAR" "$_PLUGIN_OUT_SXHKD"; do
+    [ -f "$f" ] || _bad "$(_shrink_path "$f") 不存在" "omakase plugin render（首次安装用 omakase-setup）"
+  done
+  while IFS= read -r id; do
+    doctor_plugin_wired "$id" || stale+=("$id")
+  done < <(doctor_plugin_merged_ids)
+  if [ "${#stale[@]}" -gt 0 ]; then
+    _bad "生成物少了这些插件的段落：${stale[*]}" "omakase plugin render"
+  elif [ "${#all[@]}" -gt 0 ]; then
+    _ok "生成物与启用列表一致"
+  fi
+  for cfg in "$cfgdir"/*.ini; do
+    [ -f "$cfg" ] || continue
+    grep -q "plugins/polybar.ini" "$cfg" 2> /dev/null && wired=1 && break
+  done
+  [ "$wired" = 1 ] || _note "没有任何 polybar 配置引用 plugins/polybar.ini：插件里的 bar 模块不会显示"
+}
+
+doctor_plugins() {
+  _report_section 插件
+  _plugins_list
+  _plugins_bad
+  _plugins_outputs
+  doctor_plugin_includes "$OMAKASE_HOME/plugins/polybar.ini"
+  doctor_plugin_conf_keys
+}
+
+doctor_state() {
+  _report_section 状态残留
+  local -A known=()
+  local id f any=0
+  while IFS=$'\t' read -r id _; do known["$id"]=1; done < <(plugin_scan_dirs)
+
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    if [ -z "${known[$id]:-}" ]; then
+      _bad "启用列表里的 $id 找不到插件目录" "omakase plugin disable $id"
+      any=1
+    elif plugin_bundled "$id"; then
+      _note "第一方 $id 写进了启用列表（冗余，不影响功能）"
+      any=1
+    fi
+  done < <(doctor_plugin_enabled_ids)
+
+  for f in "$_PLUGIN_STATE_DIR"/*.toggle; do
+    [ -f "$f" ] || continue
+    id="${f##*/}"
+    id="${id%.toggle}"
+    [ -n "${known[$id]:-}" ] || {
+      _note "开关状态 $id.toggle 对应的插件已删除（可删除该文件）"
+      any=1
+    }
+  done
+
+  [ "$any" = 1 ] || _ok "启用列表与开关状态都指向现存插件"
+}
+
+doctor_toggles() {
+  local id dir fp name bin requires any=0 rc
+  _report_section 开关
+  while IFS=$'\t' read -r id dir fp name bin requires; do
+    [ -x "$dir/toggle" ] || continue
+    any=1
+    # requires 是插件脚本，卡死的插件不能把体检一起拖住
+    rc=0
+    plugin_toggle_requires "$dir" || rc=$?
+    case "$rc" in
+      124)
+        _bad "$(printf '%-20s %s：requires 超时（>%ss；应只返回依赖清单，不做探测）' "$id" "$name" "$_PLUGIN_TOGGLE_TIMEOUT")" "修 $dir/toggle 的 requires（只输出依赖、快速返回），或暂时 omakase plugin disable $id"
+        continue
+        ;;
+      0) ;;
+      *)
+        _bad "$(printf '%-20s %s：requires 跑不通' "$id" "$name")" "检查 $dir/toggle 是否可执行且 requires 返回 0（omakase plugin info $id）"
+        continue
+        ;;
+    esac
+    if plugin_deps_missing "$_PLUGIN_TOGGLE_REQUIRES_OUT"; then
+      local mark
+      mark="$(doctor_mark "$(doctor_plugin_toggle_state "$id")")"
+      if [ "$mark" = 开 ]; then
+        _ok "$(printf '%-20s %s：%s' "$id" "$name" "$mark")"
+      else
+        _note "$(printf '%-20s %s：%s' "$id" "$name" "$mark")"
+      fi
+    else
+      _bad "$(printf '%-20s %s：缺 %s' "$id" "$name" "$_PLUGIN_MISSING")" "安装缺失依赖：$_PLUGIN_MISSING，或用 omakase plugin disable $id 停用"
+    fi
+  done < <(doctor_plugin_scan)
+  [ "$any" = 1 ] || _detail "  （无）"
+}

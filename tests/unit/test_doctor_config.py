@@ -1,6 +1,6 @@
 """doctor 的配置自省：键枚举、默认值、重复键。
 
-逻辑在 lib/doctor.sh 里，只给 doctor 用，所以走 sh() 调内部函数。
+逻辑在 lib/doctor/*.sh 里，只给 doctor 用，所以走 sh() 调内部函数。
 """
 
 from __future__ import annotations
@@ -9,13 +9,13 @@ from support.omakase import Sandbox
 
 
 def test_conf_keys_include_known_keys(sh):
-    r = sh('import config\nsource "$OMAKASE_HOME/lib/doctor.sh"\ndoctor_conf_keys').assert_rc(0)
+    r = sh("import config\nimport doctor/cli\ndoctor_conf_keys").assert_rc(0)
     assert "screensaver_idle_seconds" in r.out
     assert "locker_command" in r.out
 
 
 def test_conf_default_reads_declared_value(sh):
-    r = sh('import config\nsource "$OMAKASE_HOME/lib/doctor.sh"\ndoctor_conf_default volume_step')
+    r = sh("import config\nimport doctor/cli\ndoctor_conf_default volume_step")
     r.assert_rc(0)
     assert r.out.strip() == "5", r
 
@@ -24,7 +24,7 @@ def test_conf_default_trims_trailing_space(sh, box: Sandbox):
     plugin = box.home / "plugins" / "x"
     plugin.mkdir(parents=True)
     (plugin / "defaults.conf").write_text("trail_key=7   \n")
-    code = 'import config\nsource "$OMAKASE_HOME/lib/doctor.sh"\ndoctor_conf_default trail_key'
+    code = "import config\nimport doctor/cli\ndoctor_conf_default trail_key"
     r = sh(code, env={"OMAKASE_PLUGIN_USER_DIR": str(box.home / "plugins")})
     r.assert_rc(0)
     assert r.out.strip() == "7", r
@@ -35,7 +35,7 @@ def test_conf_duplicate_keys_are_reported(sh, box: Sandbox):
     for name, value in (("a", "1"), ("b", "2")):
         (root / name).mkdir(parents=True)
         (root / name / "defaults.conf").write_text(f"k={value}\n")
-    code = 'import config\nsource "$OMAKASE_HOME/lib/doctor.sh"\ndoctor_conf_duplicate_keys'
+    code = "import config\nimport doctor/cli\ndoctor_conf_duplicate_keys"
     r = sh(code, env={"OMAKASE_PLUGIN_REPO_DIR": str(root)})
     r.assert_rc(0)
     assert "k" in r.out, r
@@ -46,8 +46,65 @@ def test_local_override_does_not_change_default(sh, box: Sandbox):
     box.write_conf("volume_step=9\n")
     code = (
         "import config\n"
-        'source "$OMAKASE_HOME/lib/doctor.sh"\n'
+        "import doctor/cli\n"
         'printf "%s|" "$(doctor_conf_default volume_step)" "$(omakase_conf volume_step)"'
     )
     r = sh(code).assert_rc(0)
     assert r.out.strip() == "5|9|", r
+
+
+def test_bad_defaults_lines_are_reported(sh, box: Sandbox):
+    root = box.home / "bad"
+    root.mkdir()
+    (root / "defaults.conf").write_text("ok=1\nbroken line\nBad-Key=2\n")
+    code = "import config\nimport doctor/cli\ndoctor_conf_bad_defaults"
+    r = sh(
+        code,
+        env={
+            "OMAKASE_CONF_DEFAULTS_FILE": str(root / "defaults.conf"),
+            "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "none"),
+            "OMAKASE_PLUGIN_USER_DIR": str(box.home / "none2"),
+        },
+    ).assert_rc(0)
+    assert "缺少 =" in r.out, r
+    assert "Bad-Key=2" in r.out, r
+
+
+def test_config_syntax_error_is_reported(sh, box: Sandbox):
+    box.write_conf("broken=(\n")
+    r = sh("import doctor/config\ndoctor_config_file\ndoctor_config_values").assert_rc(0)
+    assert "配置语法错误" in r.out, r
+
+
+def test_indented_comment_is_ignored(sh, box: Sandbox):
+    box.write_conf("  # 缩进注释\nvolume_step=5\n")
+    r = sh("import doctor/config\ndoctor_config_file\ndoctor_config_values").assert_rc(0)
+    assert "没有 `=`" not in r.out, r
+
+
+def test_conf_default_trims_leading_space(sh, box: Sandbox):
+    root = box.home / "lead"
+    root.mkdir()
+    (root / "defaults.conf").write_text("k= 5\n")
+    code = "import config\nimport doctor/cli\ndoctor_conf_default k"
+    r = sh(
+        code,
+        env={
+            "OMAKASE_CONF_DEFAULTS_FILE": str(root / "defaults.conf"),
+            "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "none"),
+            "OMAKASE_PLUGIN_USER_DIR": str(box.home / "none2"),
+        },
+    ).assert_rc(0)
+    assert r.out == "5", r
+
+
+def test_duplicate_keys_with_empty_layers_returns_zero(sh, box: Sandbox):
+    code = "import config\nimport doctor/cli\ndoctor_conf_duplicate_keys"
+    r = sh(
+        code,
+        env={
+            "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "no1"),
+            "OMAKASE_PLUGIN_USER_DIR": str(box.home / "no2"),
+        },
+    ).assert_rc(0)
+    assert r.out == "", r

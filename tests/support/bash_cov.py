@@ -1,7 +1,7 @@
 """bash 的行覆盖率：把 xtrace 轨迹（`+@<绝对路径>:<行号>: <命令>`）汇总成表。
 
 coverage 不认识 bash，只能靠 `BASH_ENV` 给每个子 bash 打开 xtrace（夹具在 tests/conftest.py）。
-按约定排除 `lib/doctor.sh` / `lib/doctor/`（待重构）、`bin/omakase-setup`（系统安装，人工过）、`vendor/`。
+按约定排除 `lib/doctor/`、`bin/omakase-setup`（系统安装，人工过）、`vendor/`。
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pathlib
 import re
 import sys
 
-SKIP_PREFIX = ("lib/doctor.sh", "lib/doctor/", "bin/omakase-setup")
+SKIP_PREFIX = ("lib/doctor/", "bin/omakase-setup")
 SCOPES = ("lib/", "themes/", "menu/", "plugins/", "bin/")
 TRACE = re.compile(r"^\+@([^:]+):(\d+):")
 

@@ -48,7 +48,7 @@ _register_commands() {
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
   args.add_subcommand_from ui-polybar-popup ui-polybar-popup "弹窗定位 ui-polybar-popup --width <px>：按 polybar 的位置给 rofi 出参数（插件用）" ui_polybar_popup_cli
 
-  args.add_subcommand_exec doctor "体检：路径 / 配置 / 依赖 / 会话 / 渲染 / 接线 / 壁纸 / 屏保 / 开关" "$OMAKASE_HOME/lib/doctor.sh"
+  args.add_subcommand_exec doctor "分段体检（--json 机器可读；子命令 deps / artifacts）" "$OMAKASE_HOME/lib/doctor/cli.sh"
 
   args.add_subcommand_from sys-session sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
   args.add_subcommand_from sys-sxhkd sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
