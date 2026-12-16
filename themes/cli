@@ -47,7 +47,8 @@ theme_apply() {
     return 1
   fi
   render_fonts_load
-  # 已经是当前主题且输入没变、产物齐全：重渲染与重载都没有意义
+  # 短路要同时满足「已经是当前主题」与「输入没变、产物齐全」：少了前者，两份调色板内容相同的
+  # 主题之间切换时签名相等，会跳过写状态文件与重载
   _theme_state_read
   if [ "$REPLY" = "$theme" ] && render_outputs_current "$theme"; then
     return 0
