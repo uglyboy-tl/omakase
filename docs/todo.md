@@ -6,59 +6,18 @@
   - [ ] `calendar`：`calendar_view.py` 的 `WIDTH = 440` + `calendar.rasi.tpl` 的 `width: 440px`
   - [ ] 倾向：删掉模板里的 `width`，宽度只由 `ui-polybar-popup` 经 `-theme-str` 带进去
 
-- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把 4 件互不相关的事塞在一起）：
-  - [ ] `show_terminal` / `show_gui` 两套预览窗是唯一用到 `show_content` 的页面，`_show_parse_args` / `_show_colors_file` 也跟着住在这个文件里，边界不清
-  - [ ] `ABOUT_FALLBACK` 是一整行内联 bash（`printf` + `os-release` + `uptime` + 终端探测），改起来要拆字符串
+- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把几件互不相关的事塞在一起）：
   - [ ] 依赖 `fastfetch` 时直接跑它，缺失时回落；要不要统一成「总是用 omakase 自己的输出」待定
-  - [ ] `_show_colors_file` 直接拼 `$OMAKASE_HOME/themes/colors/<名>/colors.toml`，绕过了 `omakase ui-theme`（全项目唯一一处）
-  - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」
-
-## 依赖清单（deps.txt）
-
-- [ ] 格式与内容重做（deps.txt 同时是 doctor 的 deps 检查、`omakase-setup` 的 core 校验、README 的安装清单）：
-  - [ ] 包名是 Debian/Ubuntu 的，但项目自称发行版无关 —— Arch 上 `libnotify-bin`、`x11-xserver-utils` 并不存在；
-        要么补「发行版包名映射」，要么把包名降为参考、检查只以命令 / python 模块为准
-  - [ ] 一行只能带一个标记（`[cmd:…]` 与 `[py:…]` 是 `elif`），也表达不了「一组任选其一」：
-        `wireplumber` / `pulseaudio-utils` / `alsa-utils` 拆成三行各自报缺，其实有其一即可；
-        插件的 `requires` 早就有 `a|b` 语义，deps 这边并不一致
-  - [ ] 非 apt 前置条件（i2c 组、systemd 环境里的 DISPLAY/XAUTHORITY、字体、submodule）只有文件尾巴的散文，
-        doctor 对其中一部分另写检查，没有结构化条目可查
-  - [ ] 没有 lint：重复包名、缺说明、未知分节、标记写坏、分节名拼错全靠人看
-  - [ ] 与插件/开关的 `requires` 是两份清单且不交叉校验（`bluetooth` → `bluetoothctl`、`dunst-pause` → `dunstctl`、
-        `polybar-float` → `picom polybar xdotool xprop`）；doctor 不检查「插件要的命令有没有在 deps 里登记」
-- [ ] 解析器有两份、行为还不一致：doctor 的 `_deps_entries` 取 `[cmd:…]` 的全部候选，`omakase-setup` 的
-      `load_core_cmds` 只取第一个（它必须零依赖、不能 import）—— 改格式要同时改两处，且没有断言守着一致
-- [ ] 输出：全量 doctor 把 45 个包逐行铺开，缺项不显眼；「默认实现」只有注释里一句
-      （bspwm/polybar/rofi/feh/picom/dunst/fzf）；`doctor deps --missing` 只给 tsv，没有安装提示
-      （仍不替人装，但可以按发行版给一行命令）
-- 倾向：先把解析收成单份可测实现 + lint，再决定格式扩不扩；数据模型上把「包」与「命令/模块」拆开，
-      doctor 报「缺哪个命令 → 属于哪个包」
+  - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
+    `ABOUT_FALLBACK` 已拆成 `about_output()`）
 
 ## doctor 优化
 
-- [ ] 退出码别靠 `grep '✗'`：改 `_fail`/`_warn` 计数器（标记或颜色一改就静默失效）
-- [ ] 加 `--json`：每个检查返回「状态 + 一句话」，渲染与判定分离（顺带解决退出码）
-- [ ] 抽纯函数再单测（不换语言的前提下唯一能提覆盖率的路径）：
-  - [ ] polybar `include-file` 的相对路径 + `~`/`$HOME` + 行内 `;` 注释
-  - [ ] 配置键枚举、重复键检测（`deps.txt` 解析放到「依赖清单」一节）
-- [ ] 补一条检查：polybar 的 `modules-left/center/right` 里引用的模块是否都有 `[module/名字]` 定义。
-      要递归展开 `include-file`（`~/.config/polybar/*.ini` → `modules/*.ini` + 仓库 `plugins/polybar.ini`），
-      缺定义时 polybar 报 module not found。比现有的 `include-file` 目标存在性检查多一层。
 - [ ] 依赖方向：现在 `source themes/palette.sh` 取 `theme_names` 与渲染声明函数（诊断工具读内部）。
       要彻底断开可给 themes/cli 加 `--names` 子命令，或让 doctor 调 `omakase ui-theme --list`（多一次进程）。
-- [ ] 覆盖率：`omakase doctor` 全量跑（分节 + 退出码），依赖上面几项
 - [ ] 换 python 的判据（不满足就别换）：它吃同层 bash 的私有状态（`plugin_scan_dirs` 的 `_PLUGIN_*`、
       `render_fonts_load`、`KEYS_LABEL`），换语言要么重写扫描（两份会漂）要么全走子进程。
       判据：当「结构化输出」的比例超过「跑命令」时再翻，例如要并发探 50+ 依赖或出 HTML 报告。
-- [ ] `lib/doctor.sh`（926 行）按域拆进 `lib/doctor/`：照 `lib/plugin.sh` + `lib/plugin/*.sh` 的形态，
-      入口只剩注册、输出原语与主流程，15 个 `doctor_*` 段按域分 3~4 个文件（依赖 / 环境与配置 /
-      接线与生成物 之类）。跟「判定与打印分开」一起做：段里现在直接 `_bad` 写 stdout，
-      `main` 再 `tee` 后 grep `✗`；拆时换成 `_record <ok|bad|note> <消息>`，退出码、`--json`、
-      分段单测三件事一起落地
-- [ ] `bin/omakase` 帮助里的 doctor 描述别维护分段清单：现在写 8 段、实际 `doctor()` 有 16 段。
-      改成「分段体检，看 `omakase doctor --help`」或由 `doctor_*` 列表生成
-- [ ] 壁纸段的适配器相关检查随大改重做：root pixmap 只对 root 系后端、预设依赖命令、`@auto`/`@none`
-      解析结果；细节见「壁纸」一节
 
 ## 能力层（lib/api）
 
@@ -103,7 +62,7 @@
   - [ ] 或系统侧 `omakase tools ...`：如果「某工具装没装」要当 doctor 与功能缺口（剪贴板历史等）的前置检查，
         就该进系统侧
 - [ ] 与现有两处的关系：
-  - [ ] `deps.txt` 仍只探测不装，但可标「可由 binup 装」，doctor 的缺项一起给这条建议
+  - [ ] 依赖声明仍只探测不装，但可标「可由 binup 装」，doctor 的缺项一起给这条建议
   - [ ] `omakase-setup --uninstall` 不清理 binup 装的工具（属于用户自己的用户级目录），只提示一句
 - [ ] 第一批候选（「功能缺口」里需要外部命令的）：剪贴板历史（clipmenu / greenclip）、夜间色温
       （gammastep / redshift）、录屏（ffmpeg），以包目录里实际有的为准
@@ -113,14 +72,13 @@
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
 
-## 壁纸
-
-- [ ] `doctor` 的壁纸检查按适配器分流：预设带命令依赖（gsettings/qdbus/xfconf-query/pcmanfm）、
-      报 `@auto`/`@none` 解析结果；倾向加 `ui-wallpaper --check` 由 doctor 调（当前已做：@auto/@none
-      识别、非 root 系适配器跳过根窗口检查）
-
 ## setup 优化
 
+- [ ] 依赖检查模型重做：不再把 `deps.txt` 当中心清单逐包检查（特别是可选依赖，如音量后端
+      `wireplumber`/`pactl`/`alsa-utils` 三选一、插件 `requires`），而是从各具体文件里就地声明的
+      依赖来检查（插件 `plugin.conf` 的 requires、壁纸预设/渲染目标/服务脚本等各自需要的命令或模块），
+      doctor 与 setup 收拢这些声明；`deps.txt` 只留作安装参考或删除，并删掉 `bin/omakase-setup` 里
+      `load_core_cmds` 这份并存的 deps 解析器。
 - [ ] `bin/omakase-setup`（565 行）把探测 / 软链 / unit / 清单 / 主题 / 卸载全塞在一个文件里，
       又因为「改系统状态」既不进 bash 覆盖率、也没有任何自动化守着。方向：把「只算不做」的部分
       （要建的软链、要载入的 unit、要备份的文件、清单行）变成可断言的计划输出——`--dry-run` 打印
@@ -155,7 +113,7 @@
 - [ ] `tests/conftest.py` 里的 `--product-cov` 接线（约 100 行：pytest_addoption / configure /
       unconfigure + sitecustomize + BASH_ENV）挪到 `tests/support/product_cov.py`，conftest 只留 fixture
 - [ ] 仓库数据契约收口到 `tests/unit/test_repo_data.py`：插件 conf 合法、主题键与模板引用一致、
-      render.conf 每行可解析、`deps.txt` lint（见「依赖清单」）；可选：pre-commit 加 local hook 只跑它
+      render.conf 每行可解析；可选：pre-commit 加 local hook 只跑它
 - [ ] 覆盖率补的优先级：先 `lib/python/image_preview.py` → 再补 `tools/capture.sh`、`sys-sxhkd`、
       `sys-screensaver` 的 D-Bus 主循环这类 pty / 真环境
 - [ ] `AGENTS.md` 的用例条数（写 449，实际 476）会漂：删掉数字只留命令

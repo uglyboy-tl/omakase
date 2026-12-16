@@ -22,8 +22,10 @@ journalctl --user -u omakase-session.service -n 50
 
 ## 体检
 
-`omakase doctor` 分段报告，有 `✗` 返回 1：路径与配置、依赖、后端、会话、渲染声明与接线、插件、
-壁纸、屏保、生成物、主题、开关。`doctor deps` 是机器可读的依赖表，`doctor artifacts` 列出本项目会写的路径。
+`omakase doctor` 是诊断工具：默认只列出有问题的项（✗ bad）及其修复方案（`→ 修复：`）和提示（- note），
+末尾给总览；`--verbose` 才展开通过的检查与信息明细（路径、配置、依赖、运行期等全部分节）。
+有任何 `bad` 返回 1。`--json` 输出同一份记录的结构化结果（`ok` / `counts` / `sections[].items[]`，
+`bad` 项带 `fix`），适合脚本判断。`doctor deps` 是机器可读的依赖表，`doctor artifacts` 列出本项目会写的路径。
 
 ## 升级与卸载
 

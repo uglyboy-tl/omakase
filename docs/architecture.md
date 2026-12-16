@@ -7,7 +7,7 @@ bin/        可执行入口（omakase / omakase-setup）
 lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（功能）
             sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log）· python/（全部
             snake_case；当命令跑的那几个靠执行位区分）
-menu/       界面层：ui.sh 页面框架 + selector.sh 选择器 + pages.sh 页面表 + menu 入口 + 各页面
+menu/       界面层：ui.sh 页面框架 + selector.sh 选择器 + viewer.sh 只读查看器 + pages.sh 页面表 + menu 入口 + 各页面
 services/   systemd unit 与它们拉的常驻脚本
 plugins/    可拔插单元
 themes/     主题层：palette.sh 声明与路径 + render.sh 渲染编排 + cli 入口 + 数据
@@ -48,6 +48,15 @@ defaults/   配置默认值与默认键位片段    vendor/   第三方代码   
 
 判据缺一条就是插件 —— 见 [plugins/DESIGN.md](../plugins/DESIGN.md)。
 
+## 菜单分层
+
+根页只放高频目标：主题、壁纸、终端字体、系统、关于；系统页放低频设置、查询与维护：插件、插件开关、
+快捷键、体检。页面表 `menu/pages.sh` 是唯一来源，最多两层，不为未来功能预留第三级。页面按交互分三类：
+选值页走 `page_pick`（主题/壁纸/终端字体），列表/动作页走 `menu_loop`（插件/开关/快捷键），
+只读结果页走 `menu/viewer.sh`（关于、体检）。`viewer.sh` 的 `run_with_loading <提示> <输出文件> <命令...>`
+统一提供等待反馈：GUI 用 viewer 主题的居中加载窗、TUI 在终端画进度条。`menu/menu-doctor.sh` 用它跑一次
+`omakase doctor`，完成后把最终诊断与修复建议交给查看器；修复方案只展示，不自动执行。
+
 ## 渲染管线
 
 ```
@@ -84,6 +93,30 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
 （旧写法 `path.*_dir > /dev/null` 后读 `$SCRIPT_*_DIR` 仍能工作，新代码用输出变量。）
 
 样例：`themes/palette.sh`（路径与配置）、`lib/log.sh`（路径）、`lib/config.sh`（配置）。
+
+## 体检 `doctor`
+
+运行路径只保留「不做就会坏或越界」的判断：用户输入与安全边界（路径穿越、菜单选中行反查、主题/字体名）、
+能降级就降级的后端选择、以及显式操作失败时立即报错。配置拼错、产物过期、跨文件接线断裂、依赖缺失、
+服务状态异常、残留状态等可以事后发现的问题一律交给 `omakase doctor`，不在热路径上做防御性检查。
+
+实现按域拆在 `lib/doctor/*.sh`，入口 `lib/doctor/cli.sh` 只做注册、加载与主流程：
+
+- `report.sh`：检查只调 `_ok` / `_bad <消息> <修复>` / `_note` / `_detail` 记录「状态 + 一句话（+ 修复方案）」，
+  输出在结束时统一渲染；退出码只看 `bad` 计数，人读文本不再被 `grep '✗'` 反推。默认人读输出只展示
+  `bad`（带修复方案）与 `note`，末尾给总览；`--verbose` 才展开 `ok`/`info` 明细。`--json` 从同一份记录输出
+  `{title, version, ok, counts, sections:[{name, items:[{level, message, fix?}]}]}`（`level` 为
+  `ok|bad|note|info`，`fix` 是修复建议，`ok = bad == 0`）。
+- `deps.sh`：解析 `deps.txt` 探测命令 / python 模块 / 动态库。
+- `config.sh`：键枚举、默认值、行格式、重复声明、数值 / 枚举 / 路径 / 字体检查。
+- `env.sh`：路径、后端、systemd 会话、运行期进程。
+- `render.sh`：渲染声明、产物签名、主题与用户主题缺键。
+- `plugin.sh`：插件目录 / alias / 生成物 / 开关依赖 / 残留状态。
+- `wiring.sh`：应用引用、polybar include 递归展开与模块定义、sxhkd 标签。
+- `media.sh`：壁纸风格 / 适配器依赖 / timer / 根窗口，屏保提供方与 `service.py --check`。
+
+检测原则：只读、不改系统；能从同一份数据推导的不起子进程；需要外部状态的走只读查询
+（`systemctl show` / `pgrep` / `xprop`）。doctor 自身不是启动热路径，允许 fork，但不做跨进程批次探索。
 
 ## 会话初始化 `sys-session`
 
