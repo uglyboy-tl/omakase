@@ -1,45 +1,21 @@
 #!/usr/bin/env bash
 # menu - 设置菜单的入口：纯路由，把页名翻成 menu/menu-<页>.sh 再执行
-# 第一页固定四项；页面内容与空页提示都不在这里（menu_loop 统一处理）。
+# 页面清单在 pages.sh；页面内容与空页提示不在这里（menu_loop 统一处理）。
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-
-# 页名（= menu-<页名>.sh 里的页名）→ 菜单标签
-# 键是命令行子命令，值是第一页里显示的那一行
-declare -A PAGE_LABEL=(
-  [theme]=主题
-  [wallpaper]=壁纸
-  [system]=系统
-  [about]=关于
-  [keys]=快捷键
-  ["terminal-font"]=终端字体
-  [plugins]=插件
-  [toggles]=开关
-)
+source "${BASH_SOURCE[0]%/*}/pages.sh"
 
 menu_items() {
-  printf '%s\n' 主题 壁纸 系统 关于
-}
-
-# <页名 theme 或标签 主题> → 页名；未知返回 1
-page_name() {
-  local key
-  for key in "${!PAGE_LABEL[@]}"; do
-    if [ "$key" = "${1:-}" ] || [ "${PAGE_LABEL[$key]}" = "${1:-}" ]; then
-      printf '%s' "$key"
-      return 0
-    fi
-  done
-  return 1
+  printf '%s\n' "${MENU_ROOT_LABELS[@]}"
 }
 
 # <页名或标签> [选项...] → 执行 menu/menu-<页>.sh
 # 选项要透传：页脚本自己 args.process + ui_boot，--gui / --tui 在那里生效
 run_page() {
   local name
-  name="$(page_name "${1:-}")" || return 1
+  name="$(menu_page_name "${1:-}")" || return 1
   shift || true
   "$OMAKASE_HOME/menu/menu-$name.sh" "$@"
 }
@@ -65,14 +41,10 @@ _register() {
   args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
   args.add_options "tui" "" "用 fzf"
   # 页名就是子命令；不收位置参数，未知页由 args 在 ui_boot 之前挡掉
-  args.add_subcommand theme "主题" page_dispatch
-  args.add_subcommand wallpaper "壁纸" page_dispatch
-  args.add_subcommand system "系统" page_dispatch
-  args.add_subcommand about "关于" page_dispatch
-  args.add_subcommand keys "快捷键" page_dispatch
-  args.add_subcommand terminal-font "终端字体" page_dispatch
-  args.add_subcommand plugins "插件" page_dispatch
-  args.add_subcommand toggles "开关" page_dispatch
+  local i
+  for i in "${!MENU_PAGE_KEYS[@]}"; do
+    args.add_subcommand "${MENU_PAGE_KEYS[$i]}" "${MENU_PAGE_DESCS[$i]}" page_dispatch
+  done
 }
 
 main() {

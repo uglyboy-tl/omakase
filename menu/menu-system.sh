@@ -1,30 +1,36 @@
 #!/usr/bin/env bash
-# menu-system.sh - 系统页：快捷键 / 终端字体 / 插件 / 开关
+# menu-system.sh - 系统页：按 pages.sh 的 system 分组列页，选中转给对应页
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "系统页：快捷键 / 终端字体 / 插件 / 开关" "$@"
+source "${BASH_SOURCE[0]%/*}/pages.sh"
+page_boot "系统页" "$@"
 
-# 没有插件声明 menu_label 时不显示插件项，索引也跟着变，所以列表要建好再取
-SYSTEM_ITEMS=(快捷键 终端字体)
-[ -z "$(omakase plugin menu)" ] || SYSTEM_ITEMS+=(插件)
-SYSTEM_ITEMS+=(开关)
+# 没有插件声明 menu_label 时不显示插件项，索引跟着变，所以列表先建好
+_have_plugins=0
+[ -z "$(omakase plugin menu)" ] || _have_plugins=1
+SYSTEM_KEYS=()
+SYSTEM_LABELS=()
+for i in "${!MENU_SYSTEM_KEYS[@]}"; do
+  key="${MENU_SYSTEM_KEYS[$i]}"
+  if [ "$key" = plugins ] && [ "$_have_plugins" = 0 ]; then
+    continue
+  fi
+  SYSTEM_KEYS+=("$key")
+  SYSTEM_LABELS+=("${MENU_SYSTEM_LABELS[$i]}")
+done
 
 system_items() {
-  printf '%s\n' "${SYSTEM_ITEMS[@]}"
+  printf '%s\n' "${SYSTEM_LABELS[@]}"
 }
 
 system_run() {
-  local index="${2:--1}" item
+  local index="${2:--1}" key
   [ "$index" -ge 0 ] || return 0
-  item="${SYSTEM_ITEMS[$index]:-}"
-  case "$item" in
-    快捷键) "$OMAKASE_HOME/menu/menu-keys.sh" ;;
-    终端字体) "$OMAKASE_HOME/menu/menu-terminal-font.sh" ;;
-    插件) "$OMAKASE_HOME/menu/menu-plugins.sh" ;;
-    开关) "$OMAKASE_HOME/menu/menu-toggles.sh" ;;
-  esac
+  key="${SYSTEM_KEYS[$index]:-}"
+  [ -n "$key" ] || return 0
+  "$OMAKASE_HOME/menu/menu-$key.sh"
 }
 
 menu_loop "系统" system_items system_run

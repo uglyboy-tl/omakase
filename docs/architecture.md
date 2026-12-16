@@ -7,7 +7,7 @@ bin/        可执行入口（omakase / omakase-setup）
 lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（功能）
             sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log）· python/（全部
             snake_case；当命令跑的那几个靠执行位区分）
-menu/       界面层：ui.sh 底座 + menu 入口 + 各页面
+menu/       界面层：ui.sh 页面框架 + selector.sh 选择器 + pages.sh 页面表 + menu 入口 + 各页面
 services/   systemd unit 与它们拉的常驻脚本
 plugins/    可拔插单元
 themes/     主题层：palette.sh 声明与路径 + render.sh 渲染编排 + cli 入口 + 数据
