@@ -1,29 +1,16 @@
 #!/usr/bin/env bash
 # doctor/media.sh - 壁纸 / 屏保
 
-import doctor/report doctor/env config ui-wallpaper api/power/screensaver
+import doctor/report doctor/env doctor/deps config ui-wallpaper api/power/screensaver
 
 # 预设依赖的命令；缺了返回命令名（供 doctor 报缺项），不缺返回 0
 _wallpaper_preset_missing_cmd() { # <预设名>
-  local preset="$1" cand
-  case "$preset" in
-    feh | hsetroot | nitrogen | xwallpaper) cand="$preset" ;;
-    gnome | cinnamon | mate) cand="gsettings" ;;
-    xfce) cand="xfconf-query" ;;
-    kde)
-      { command -v qdbus || command -v qdbus6; } > /dev/null 2>&1 && return 0
-      printf 'qdbus/qdbus6'
-      return 1
-      ;;
-    lxde)
-      { command -v pcmanfm || command -v pcmanfm-qt; } > /dev/null 2>&1 && return 0
-      printf 'pcmanfm/pcmanfm-qt'
-      return 1
-      ;;
-    *) return 0 ;;
-  esac
-  command -v "$cand" > /dev/null 2>&1 && return 0
-  printf '%s' "$cand"
+  local preset="$1" spec show
+  spec="$(deps_owner_spec "wallpaper/$preset" || true)"
+  [ -n "$spec" ] || spec="cmd:$preset"
+  requires_spec_present "$spec" && return 0
+  show="$(requires_spec_display "$spec")"
+  printf '%s' "${show//|//}"
   return 1
 }
 
@@ -82,6 +69,41 @@ doctor_wallpaper() {
       _bad "投递适配器 @$backend 缺命令：$miss" "安装 $miss，或改 wallpaper_command 为别的适配器（omakase ui-wallpaper --help）"
     fi
   fi
+
+  local wp_preset owner wp_spec wp_template wp_cmd wp_ok
+  local -a wp_cmds=()
+  while IFS= read -r wp_preset; do
+    if ! wp_spec="$(deps_owner_spec "wallpaper/$wp_preset" || true)" || [ -z "$wp_spec" ]; then
+      _bad "壁纸预设 $wp_preset 缺少 requires 声明" "在 lib/ui-wallpaper.requires.conf 里补一行 wallpaper/$wp_preset"
+      continue
+    fi
+    case "$wp_spec" in
+      cmd:*)
+        wp_template="${WALLPAPER_PRESETS[$wp_preset]}"
+        wp_ok=0
+        IFS='|' read -r -a wp_cmds <<< "${wp_spec#cmd:}"
+        for wp_cmd in "${wp_cmds[@]}"; do
+          [ -n "$wp_cmd" ] || continue
+          [[ " $wp_template " == *[![:alnum:]_-]"$wp_cmd"[![:alnum:]_-]* ]] && {
+            wp_ok=1
+            break
+          }
+        done
+        [ "$wp_ok" = 1 ] ||
+          _bad "壁纸预设 $wp_preset 的声明 ${wp_spec#cmd:} 都没出现在命令模板里" "检查 lib/ui-wallpaper.requires.conf 的 wallpaper/$wp_preset 或预设命令模板"
+        ;;
+    esac
+  done < <(printf '%s\n' "${!WALLPAPER_PRESETS[@]}" | sort)
+  while IFS=$'\t' read -r owner _; do
+    case "$owner" in
+      wallpaper/*)
+        wp_preset="${owner#wallpaper/}"
+        if [ -z "${WALLPAPER_PRESETS[$wp_preset]:-}" ]; then
+          _bad "壁纸预设声明 $owner 没有对应预设" "删掉 lib/ui-wallpaper.requires.conf 里的该行，或补上预设命令"
+        fi
+        ;;
+    esac
+  done < <(_deps_descriptor_rows)
 
   if command -v crontab > /dev/null 2>&1; then
     local n

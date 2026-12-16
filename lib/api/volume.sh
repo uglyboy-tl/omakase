@@ -3,7 +3,7 @@
 #
 # 原作者：Patrick Wicki <patrick.wicki96 at gmail dot com>
 
-import core/args config api/notify plugin/alias
+import core/args config api/notify plugin/alias requires
 
 VOLUME_ICON="󰕾"
 VOLUME_ICON_MUTE="󰝟"
@@ -22,6 +22,21 @@ _volume_state() { # <backend>
       [ -n "$vol" ] && VOLUME_STATE="$vol $muted"
       ;;
   esac
+}
+
+VOLUME_BACKEND=""
+volume_probe() { # 读当前音量并选出可用后端；结果写 VOLUME_BACKEND / VOLUME_STATE
+  VOLUME_BACKEND=""
+  VOLUME_STATE=""
+  requires_check_self || return 1
+  local b
+  for b in "${REQUIRES_COMMANDS[@]}"; do
+    _volume_state "$b"
+    [ -n "${VOLUME_STATE%% *}" ] || continue
+    VOLUME_BACKEND="$b"
+    return 0
+  done
+  return 1
 }
 
 _volume_unmute() {
@@ -63,19 +78,16 @@ volume_run() { # <up|down|mute>
       exit 1
     }
 
-    # 探测 = 能不能把当前音量读成整数；按 wpctl → pactl → amixer 的顺序试
-    local b backend="" percent
-    for b in wpctl pactl amixer; do
-      command -v "$b" > /dev/null 2>&1 || continue
-      _volume_state "$b"
-      [ -n "${VOLUME_STATE%% *}" ] || continue
-      backend="$b"
-      break
-    done
-    [ -n "$backend" ] || {
-      printf '音量后端都没法用（wpctl / pactl / amixer 已装但读不出音量）\n' >&2
+    local backend percent
+    volume_probe || {
+      if [ -n "${REQUIRES_MISSING:-}" ]; then
+        printf '音量后端都没法用：缺 %s\n' "$REQUIRES_MISSING" >&2
+      else
+        printf '音量后端都没法用（%s 已装但读不出当前音量）\n' "${REQUIRES_COMMANDS[*]:-没有声明}" >&2
+      fi
       exit 1
     }
+    backend="$VOLUME_BACKEND"
 
     case "$action" in
       up | down)

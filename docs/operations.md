@@ -25,7 +25,7 @@ journalctl --user -u omakase-session.service -n 50
 `omakase doctor` 是诊断工具：默认只列出有问题的项（✗ bad）及其修复方案（`→ 修复：`）和提示（- note），
 末尾给总览；`--verbose` 才展开通过的检查与信息明细（路径、配置、依赖、运行期等全部分节）。
 有任何 `bad` 返回 1。`--json` 输出同一份记录的结构化结果（`ok` / `counts` / `sections[].items[]`，
-`bad` 项带 `fix`），适合脚本判断。`doctor deps` 是机器可读的依赖表，`doctor artifacts` 列出本项目会写的路径。
+`bad` 项带 `fix`），适合脚本判断。`doctor deps` 是组件依赖的机器可读表（`<组件>\t<需求>\t<present|missing>`），`doctor artifacts` 列出本项目会写的路径。
 
 ## 升级与卸载
 

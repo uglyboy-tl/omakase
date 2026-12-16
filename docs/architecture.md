@@ -107,7 +107,9 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
   `bad`（带修复方案）与 `note`，末尾给总览；`--verbose` 才展开 `ok`/`info` 明细。`--json` 从同一份记录输出
   `{title, version, ok, counts, sections:[{name, items:[{level, message, fix?}]}]}`（`level` 为
   `ok|bad|note|info`，`fix` 是修复建议，`ok = bad == 0`）。
-- `deps.sh`：解析 `deps.txt` 探测命令 / python 模块 / 动态库。
+- `deps.sh`：收集组件 `requires.conf` 与插件/渲染等既有接口，做启用判定与 `deps` 聚合；通用探测/判定在
+  `lib/requires.sh`，声明与源码的一致性审计在 `lib/python/deps_audit.py`。体检「功能与后端」按组件报
+  已启用 / 降级 / 未启用；声明格式与扩展约定见 [extending.md](extending.md)「声明依赖」。
 - `config.sh`：键枚举、默认值、行格式、重复声明、数值 / 枚举 / 路径 / 字体检查。
 - `env.sh`：路径、后端、systemd 会话、运行期进程。
 - `render.sh`：渲染声明、产物签名、主题与用户主题缺键。

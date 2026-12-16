@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # api/brightness/api.sh - 亮度：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
 
-import core/args core/cache config api/notify plugin/alias
+import core/args core/cache config api/notify plugin/alias requires
 
 BRIGHTNESS_VCP=10 # MCCS 亮度代码
 BRIGHTNESS_ICON="󰃠"
@@ -43,6 +43,7 @@ _brightness_ddc_hint() {
 _BRIGHTNESS_BACKEND=""
 _BRIGHTNESS_PERCENT=""
 brightness_read() {
+  requires_check_self || return 1
   _brightness_load_config
   _BRIGHTNESS_BACKEND=""
   _BRIGHTNESS_PERCENT=""
@@ -53,39 +54,48 @@ brightness_read() {
     return 0
   fi
 
-  if out="$(_brightness_ddc getvcp "$BRIGHTNESS_VCP" --terse 2> /dev/null)"; then
-    # 沿用旧探测语义：能跑出 0 = ddcutil 后端；输出可解析时顺手复用值并写缓存
-    read -r _ _ _ v _ <<< "$out" || true
-    case "$v" in '' | *[!0-9]*) v="" ;; esac
-    _BRIGHTNESS_BACKEND=ddcutil
-    if [ -n "$v" ]; then
-      cache.put brightness current "$v"
-      _BRIGHTNESS_PERCENT="$v"
-    fi
-    return 0
-  fi
-  # 探测失败时只有明确配了 ddc_display 才提示补权限，否则静默用内置屏
-  if [ -n "$BRIGHTNESS_DDC_DISPLAY" ]; then _brightness_ddc_hint; fi
-
-  if out="$(brightnessctl -m 2> /dev/null)"; then
-    # 五列：device,class,current,percent%,max；取第 4 列并去掉 %
-    v=""
-    IFS=, read -r _ _ _ v _ <<< "$out" || true
-    v="${v%\%}"
-    case "$v" in '' | *[!0-9]*) v="" ;; esac
-    _BRIGHTNESS_BACKEND=brightnessctl
-    _BRIGHTNESS_PERCENT="$v"
-    return 0
-  fi
-
-  out="$(xbacklight -get 2> /dev/null || true)"
-  if [ -n "$out" ]; then
-    v="${out%%.*}"
-    case "$v" in '' | *[!0-9]*) v="" ;; esac
-    _BRIGHTNESS_BACKEND=xbacklight
-    _BRIGHTNESS_PERCENT="$v"
-    return 0
-  fi
+  local b
+  for b in "${REQUIRES_COMMANDS[@]}"; do
+    case "$b" in
+      ddcutil)
+        if out="$(_brightness_ddc getvcp "$BRIGHTNESS_VCP" --terse 2> /dev/null)"; then
+          # 沿用旧探测语义：能跑出 0 = ddcutil 后端；输出可解析时顺手复用值并写缓存
+          read -r _ _ _ v _ <<< "$out" || true
+          case "$v" in '' | *[!0-9]*) v="" ;; esac
+          _BRIGHTNESS_BACKEND=ddcutil
+          if [ -n "$v" ]; then
+            cache.put brightness current "$v"
+            _BRIGHTNESS_PERCENT="$v"
+          fi
+          return 0
+        fi
+        # 探测失败时只有明确配了 ddc_display 才提示补权限，否则静默用内置屏
+        if [ -n "$BRIGHTNESS_DDC_DISPLAY" ]; then _brightness_ddc_hint; fi
+        ;;
+      brightnessctl)
+        if out="$(brightnessctl -m 2> /dev/null)"; then
+          # 五列：device,class,current,percent%,max；取第 4 列并去掉 %
+          v=""
+          IFS=, read -r _ _ _ v _ <<< "$out" || true
+          v="${v%\%}"
+          case "$v" in '' | *[!0-9]*) v="" ;; esac
+          _BRIGHTNESS_BACKEND=brightnessctl
+          _BRIGHTNESS_PERCENT="$v"
+          return 0
+        fi
+        ;;
+      xbacklight)
+        out="$(xbacklight -get 2> /dev/null || true)"
+        if [ -n "$out" ]; then
+          v="${out%%.*}"
+          case "$v" in '' | *[!0-9]*) v="" ;; esac
+          _BRIGHTNESS_BACKEND=xbacklight
+          _BRIGHTNESS_PERCENT="$v"
+          return 0
+        fi
+        ;;
+    esac
+  done
   return 1
 }
 
@@ -111,12 +121,22 @@ brightness_step() { # <backend> <+|->
   esac
 }
 
+_brightness_unavailable_msg() {
+  if [ -n "${REQUIRES_MISSING:-}" ]; then
+    printf '亮度后端都没法用：缺 %s\n' "$REQUIRES_MISSING" >&2
+  elif [ -n "${REQUIRES_COMMANDS[*]:-}" ]; then
+    printf '亮度后端都没法用（%s 已装但读不出数值）\n' "${REQUIRES_COMMANDS[*]}" >&2
+  else
+    printf '亮度后端都没法用（requires 没有可用后端）\n' >&2
+  fi
+}
+
 brightness_run() {
   local dir="$1" backend cur new sign
   _brightness_load_config
   brightness_read || {
     _brightness_ddc_hint
-    printf '亮度后端都没法用（ddcutil / brightnessctl / xbacklight 已装但读不出数值）\n' >&2
+    _brightness_unavailable_msg
     notify_error "亮度调节不可用：后端读不出当前值"
     return 0 # 键位触发的场景不该让上层报错
   }
@@ -148,7 +168,10 @@ brightness_cli() {
   case "${pos[0]:-}" in
     up | down) brightness_run "${pos[0]}" ;;
     get)
-      brightness_read || return 1
+      brightness_read || {
+        _brightness_unavailable_msg
+        return 1
+      }
       printf '%s' "$_BRIGHTNESS_PERCENT"
       ;;
     '')

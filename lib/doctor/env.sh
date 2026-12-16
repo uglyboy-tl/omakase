@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # doctor/env.sh - 路径 / 后端 / 会话 / 运行期
 
-import core/path config version doctor/report
+import core/path config version doctor/report doctor/deps api/volume
 
 # systemd user unit 的某个属性；unit 不存在时为空
 _unit_field() { systemctl --user show "$1" -p "$2" --value 2> /dev/null || true; }
@@ -43,9 +43,9 @@ doctor_paths() {
   fi
 }
 
-doctor_backends() {
-  local found="" cand
-  _report_section 后端
+doctor_features() {
+  local found="" cand owner file
+  _report_section '功能与后端'
   for cand in ghostty alacritty x-terminal-emulator xterm; do
     if command -v "$cand" > /dev/null 2>&1; then
       found="$cand"
@@ -54,18 +54,18 @@ doctor_backends() {
   done
   if [ -n "$found" ]; then _ok "终端：可用的有 $found"; else _note "终端：没有可用终端"; fi
 
-  local vol=""
-  for cand in wpctl pactl amixer; do
-    if command -v "$cand" > /dev/null 2>&1; then
-      vol="$cand"
-      break
+  while IFS=$'\t' read -r owner file; do
+    case "$owner" in core | wallpaper/*) continue ;; esac
+    if requires_check "$file" "$owner"; then
+      if [ -n "$REQUIRES_OPTIONAL_MISSING" ]; then
+        _note "$owner 依赖满足，可启用（可选缺：$REQUIRES_OPTIONAL_MISSING）"
+      else
+        _ok "$owner 依赖满足，可启用"
+      fi
+    else
+      _note "$owner 不可启用：缺 $REQUIRES_MISSING（omakase doctor deps --missing 查看）"
     fi
-  done
-  if [ -n "$vol" ]; then
-    _ok "音量后端：$vol"
-  else
-    _bad "音量后端一个都没有：音量键与 OSD 不可用" "安装 wpctl（wireplumber）、pactl（pulseaudio-utils）或 amixer（alsa-utils）任一"
-  fi
+  done < <(_deps_descriptor_owners)
 }
 
 doctor_session() {
@@ -115,5 +115,10 @@ doctor_runtime() {
     else
       _note "dunst 没在跑（notify / OSD 只会落 stdout）"
     fi
+  fi
+  if volume_probe; then
+    _ok "音量后端可读：$VOLUME_BACKEND"
+  elif [ -z "${REQUIRES_MISSING:-}" ]; then
+    _note "音量后端命令在但读不出当前音量（检查音频服务或默认 sink）"
   fi
 }

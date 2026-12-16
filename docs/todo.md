@@ -74,11 +74,6 @@
 
 ## setup 优化
 
-- [ ] 依赖检查模型重做：不再把 `deps.txt` 当中心清单逐包检查（特别是可选依赖，如音量后端
-      `wireplumber`/`pactl`/`alsa-utils` 三选一、插件 `requires`），而是从各具体文件里就地声明的
-      依赖来检查（插件 `plugin.conf` 的 requires、壁纸预设/渲染目标/服务脚本等各自需要的命令或模块），
-      doctor 与 setup 收拢这些声明；`deps.txt` 只留作安装参考或删除，并删掉 `bin/omakase-setup` 里
-      `load_core_cmds` 这份并存的 deps 解析器。
 - [ ] `bin/omakase-setup`（565 行）把探测 / 软链 / unit / 清单 / 主题 / 卸载全塞在一个文件里，
       又因为「改系统状态」既不进 bash 覆盖率、也没有任何自动化守着。方向：把「只算不做」的部分
       （要建的软链、要载入的 unit、要备份的文件、清单行）变成可断言的计划输出——`--dry-run` 打印

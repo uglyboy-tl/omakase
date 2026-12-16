@@ -50,6 +50,23 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 实现来自别的模块用 `args.add_subcommand_from`，独立命令用 `args.add_subcommand_exec`。
 多后端把探测与回落写在实现里，调用方只看到一个函数；读配置用 `omakase_conf`。
 
+## 声明依赖
+
+新增功能需要外部依赖时，在模块旁放描述文件：目录组件 `<dir>/requires.conf`，单文件组件
+`<file>.requires.conf`。一行四列：
+
+```
+<组件>	<级别>	<检查项>	<说明>
+```
+
+级别 `bad` 缺了功能不可启用，`note` 缺了仍可用但降级；检查项 `cmd:命令|备选` / `py:模块` / `lib:库名`。
+核心运行时在 `lib/requires.conf`（只允许 `cmd:`，安装器也读这一份）；插件/开关沿用 `plugin.conf` 的 `requires` 与 `toggle requires`；
+渲染目标写 `render.conf`；壁纸预设放 `lib/ui-wallpaper.requires.conf`。
+
+组件里用 `lib/requires.sh` 的 `requires_check_self` 做快速启用判断，结果看
+`REQUIRES_MISSING` / `REQUIRES_OPTIONAL_MISSING`，后端顺序在 `REQUIRES_COMMANDS`；
+不要在代码里再写一遍命令列表。doctor 会自动收集所有组件并报启用状态，同时静态审计声明与源码是否一致。
+
 ## 加常驻服务
 
 `services/<名字>/` 只放 unit，叫 `omakase-<名字>.{service,timer}`；命令面注册成 `sys-<名字>`，

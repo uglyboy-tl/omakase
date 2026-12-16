@@ -27,7 +27,7 @@ config ui_font_family ui_font_size nerd_font | 1 | 463 | 1.0 | both | 读配置�
 
 # ---- UI：列表与查询 ----
 ui-theme --list                | 3  | 543  | 1.7  | both   | 主题列表不逐主题 fork
-ui-terminal-font --list        | 5  | 463  | 1.5  | weight | 字体页（fc-list）
+ui-terminal-font --list        | 5  | 573  | 1.8  | weight | 字体页（fc-list）
 ui-wallpaper --list            | 3  | 581  | 1.8  | both   | 内置+用户目录合并排序；不逐风格起子进程
 ui-wallpaper --preview all     | 1  | 1059 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
 ui-wallpaper --refresh         | 1  | 599  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
@@ -44,13 +44,13 @@ menu                           | 2  | 449  | 3.2  | both   | 首屏路由（不�
 menu theme                     | 8  | 2370 | 6.4  | menu   | 主题页；current/list/previews 三项并行取
 menu keys                      | 4  | 933  | 7.5  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
 menu keys --tui                | 4  | 1017 | 7.0  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
-menu terminal-font             | 15 | 2115 | 6.2  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
+menu terminal-font             | 15 | 2556 | 6.3  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
 menu wallpaper                 | 8  | 2724 | 6.5  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
 plugin list                    | 1  | 850  | 2.8  | both   | 插件清单不读渲染/菜单（含 7 个第一方插件的校验）
 plugin menu                    | 1  | 617  | 2.2  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
-plugin toggle --list           | 4  | 820  | 2.8  | both   | 每插件一次 requires 探活（含 stay-awake 的 bash 脚本），循环里多一次 fork 就会涨
+plugin toggle --list           | 4  | 832  | 2.8  | both   | 每插件一次 requires 探活（含 stay-awake 的 bash 脚本），循环里多一次 fork 就会涨
 plugin paths bindings.sxhkd    | 1  | 510  | 2.0  | both   | 安装器取第一方键位文件路径
 plugin run <noop>              | 1  | 460  | 1.9  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
 plugin run launcher            | 6  | 905  | 3.6  | both   | polybar 点击
@@ -64,9 +64,9 @@ sys-session --x-ready          | 1  | 411  | 1.5  | both   | 三个 unit 的 Exe
 
 # ---- 键位触发的后端命令 ----
 volume get                     | 1  | 445  | 1.3  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
-volume up                      | 7  | 483  | 3.1  | both   | sxhkd 键位（后端降级链）
-brightness up                  | 4  | 542  | 2.6  | both   | sxhkd 键位（DDC/CI 回退）
-screenshot                     | 4  | 372  | 3.2  | both   | sxhkd 键位
-screenshot copy-full           | 4  | 379  | 2.6  | both   | 键位（只复制，走剪贴板而不是存文件）
+volume up                      | 7  | 548  | 3.4  | both   | sxhkd 键位（后端降级链）
+brightness up                  | 4  | 654  | 2.9  | both   | sxhkd 键位（DDC/CI 回退）
+screenshot                     | 4  | 467  | 3.2  | both   | sxhkd 键位
+screenshot copy-full           | 4  | 474  | 2.8  | both   | 键位（只复制，走剪贴板而不是存文件）
 notify                         | 1  | 394  | 1.3  | both   | 插件与脚本常调
-clipboard                      | 2  | 402  | 1.5  | both   | 插件常调
+clipboard                      | 2  | 450  | 1.7  | both   | 插件常调

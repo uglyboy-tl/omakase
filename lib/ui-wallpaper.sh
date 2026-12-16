@@ -46,7 +46,6 @@ declare -gA WALLPAPER_PRESETS=(
   [lxde]='p=$(command -v pcmanfm || command -v pcmanfm-qt) || { echo "缺 pcmanfm" >&2; exit 1; }
         "$p" --set-wallpaper="{img}"'
 )
-
 _wallpaper_config() {
   [ -n "$WALLPAPER_DIR" ] || WALLPAPER_DIR="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
   [ -n "$WALLPAPER_CMD" ] || omakase_conf_var WALLPAPER_CMD wallpaper_command "$WALLPAPER_DEFAULT_CMD"

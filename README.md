@@ -7,7 +7,7 @@ X11 桌面工具层：主题、壁纸、屏保、快捷键、字体、音量亮�
 三条硬约束：
 
 - **X11 only**。所有入口都在 X 里。
-- **从不安装软件**。依赖由你用包管理器装，本项目只判断存在性与可用性（`deps.txt` + `omakase --doctor`）。
+- **从不安装软件**。依赖由你用包管理器装，本项目只判断存在性与可用性（`omakase doctor`）。
 - **不写回仓库**。产物进 `$XDG_CONFIG_HOME`，状态进 `$XDG_STATE_HOME`，仓库永远只读。
 
 ## 装
@@ -51,7 +51,6 @@ themes/      主题层：colors/、templates/、render.conf、palette.sh（声�
 tools/       开发工具：capture.sh（生成主题预览图，机器相关参数在 capture.conf）
 vendor/      第三方代码与资源（dynamic-wallpaper 子模块）
 tests/       纯 assert 的用例 + 静态检查
-deps.txt     依赖清单（doctor 也读它）
 ```
 
 ## 文档

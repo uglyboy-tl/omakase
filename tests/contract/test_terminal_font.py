@@ -149,3 +149,10 @@ def test_preview_without_imagemagick_reports_error(run, box: Sandbox, fonts, scr
     r = run("ui-terminal-font", "--preview", FAMILIES[0], env=env).assert_rc(1)
     notify = [call for call in box.called() if call.startswith("notify-send")]
     assert notify and "ImageMagick" in notify[-1], r
+
+
+def test_missing_fontconfig_list_exits_1(run, box: Sandbox):
+    env = {**box.bare_env("fc-list"), "DISPLAY": ":0"}
+    r = run("ui-terminal-font", "--list", env=env).assert_rc(1)
+    notify = [call for call in box.called() if call.startswith("notify-send")]
+    assert notify and "fontconfig" in notify[-1], r

@@ -161,3 +161,9 @@ exit 1
     while time.monotonic() < deadline and state_file(box).exists():
         time.sleep(0.05)
     assert not state_file(box).exists(), "下发失败后缓存要清掉"
+
+
+def test_get_without_backend_reports_missing_dependency(run, box: Sandbox):
+    env = box.bare_env("ddcutil", "brightnessctl", "xbacklight")
+    r = run("brightness", "get", env=env).assert_rc(1)
+    assert "亮度后端都没法用" in r.err, r

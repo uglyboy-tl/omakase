@@ -93,7 +93,7 @@ omakase power <动作>              电源动作
 | 保证 | 依据 |
 |---|---|
 | `omakase` 在 PATH | 插件只由 `omakase plugin run` 拉起；键位与 bar 里也一直写裸 `omakase` |
-| core 依赖已装 | `deps.txt` 的 core 分节，`doctor` 负责报告 |
+| core 依赖已装 | [`lib/requires.conf`](../lib/requires.conf)，`doctor` 负责报告 |
 | `requires` 里的命令存在 | `plugin_run` 在 exec 前校验，缺了根本不启动 |
 | 开关的依赖存在 | `plugin toggle` 开启前问 `toggle requires`，缺了拒绝开启并列出来 |
 | 图形会话 | 全部入口都在 X 里 |

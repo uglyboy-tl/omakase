@@ -2,17 +2,19 @@
 # api/clipboard/api.sh - 写剪贴板。后端目前只有 xclip；换后端只改 clipboard_put 一处。
 
 import core/args
-import core/console plugin/alias
+import core/console plugin/alias requires
 
 clipboard_put() {
-  local mime="$1" src="${2-}"
-  command -v xclip > /dev/null 2>&1 || return 1
-  # xclip 会 fork 一个后台进程持有选区；它继承了 stdout 的话，
+  local mime="$1" src="${2-}" cmd=""
+  requires_check_self || return 1
+  cmd="${REQUIRES_COMMANDS[0]:-}"
+  [ -n "$cmd" ] || return 1
+  # 后端会 fork 一个后台进程持有选区；它继承了 stdout 的话，
   # 调用方（如 $(omakase clipboard …)）会一直等管道 EOF。所以断开 stdout/stderr。
   if [ -z "$src" ]; then
-    xclip -selection clipboard -t "$mime" > /dev/null 2>&1
+    "$cmd" -selection clipboard -t "$mime" > /dev/null 2>&1
   else
-    xclip -selection clipboard -t "$mime" < "$src" > /dev/null 2>&1
+    "$cmd" -selection clipboard -t "$mime" < "$src" > /dev/null 2>&1
   fi
 }
 

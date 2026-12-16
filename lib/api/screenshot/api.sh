@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # api/screenshot/api.sh - 截图：区域 / 全屏，保存到截图目录并复制到剪贴板
 
-import core/args config api/notify api/clipboard/api plugin/alias
+import core/args config api/notify api/clipboard/api plugin/alias requires
 
-screenshot_require_maim() {
-  command -v maim > /dev/null 2>&1 && return 0
-  notify_error "截图需要 maim，请用你的包管理器装上"
-  return 1
+_SCREENSHOT_BIN=""
+
+screenshot_require_backend() {
+  requires_check_self || {
+    notify_error "截图不可用：缺 ${REQUIRES_MISSING:-后端}"
+    return 1
+  }
+  _SCREENSHOT_BIN="${REQUIRES_COMMANDS[0]:-}"
+  [ -n "$_SCREENSHOT_BIN" ] || {
+    notify_error "截图不可用：requires 里没有可用的后端命令"
+    return 1
+  }
 }
 
 screenshot_save_dir() {
@@ -16,14 +24,14 @@ screenshot_save_dir() {
   printf '%s\n' "$dir"
 }
 
-# 换后端（grim 等）只需改这里
+# 后端命令由 requires 描述文件决定
 _screenshot_shoot() { # <region|full>
-  if [ "$1" = region ]; then maim -s; else maim; fi
+  if [ "$1" = region ]; then "$_SCREENSHOT_BIN" -s; else "$_SCREENSHOT_BIN"; fi
 }
 
 screenshot_run() { # <region|full> <save|copy>
   local mode="$1" action="$2" dir file
-  screenshot_require_maim || return 1
+  screenshot_require_backend || return 1
 
   if [ "$action" = copy ]; then
     # 先落临时文件：直接管道的话，用户按 Esc 取消也会被当成"复制成功"

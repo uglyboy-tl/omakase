@@ -18,7 +18,8 @@ doctor() {
   doctor_paths
   doctor_config
   doctor_deps
-  doctor_backends
+  doctor_deps_audit
+  doctor_features
   doctor_session
   doctor_render_conf
   doctor_plugins
@@ -37,7 +38,7 @@ _register() {
   args.init "分段体检；--json 输出机器可读结果"
   args.add_options "json" "" "输出 JSON（状态 + 消息按分节组织）"
   args.add_options "verbose" "" "人读输出展开全部检查项（含通过项与信息明细）"
-  args.add_subcommand deps "依赖清单：一行一包「<包名>\t<分节>\t<present|missing>」，--missing 只列缺的" deps_cli
+  args.add_subcommand deps "组件依赖：一行「<组件>\t<需求>\t<present|missing>」，--missing 只列缺的" deps_cli
   args.add_subcommand artifacts "产物清单：本项目会写入的文件（一行一个绝对路径）" artifacts_cli
 }
 
@@ -51,6 +52,7 @@ main() {
   render_fonts_load
   _report_begin "$format" "$verbose"
   trap 'rm -f "$_REPORT_FILE"' EXIT
+  deps_prepare
   doctor
   _report_finish
   [ "$_REPORT_BAD" -eq 0 ]

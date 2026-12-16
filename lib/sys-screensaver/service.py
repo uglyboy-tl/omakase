@@ -686,7 +686,7 @@ if __name__ == "__main__":
     if {"-h", "--help"} & argv:
         print(
             "omakase sys-screensaver [--check] - 屏保兜底服务（实现 org.freedesktop.ScreenSaver；"
-            "unit 用，前台运行；--check 出体检行给 doctor）"
+            "unit 用，前台运行；--check 出体检行）"
         )
         sys.exit(0)
     if "--check" in argv:

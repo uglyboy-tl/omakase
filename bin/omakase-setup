@@ -313,37 +313,40 @@ disable_unit() { # <unit>
   say "  - $unit"
 }
 
-# 必装命令取自 deps.txt 的 core 分节（唯一来源）：[cmd: a|b] 取第一个可用的写法
+# 核心需求与 doctor 共用 lib/requires.conf：一行「<组件>\t<级别>\t<检查项>\t<说明>」
 CORE_CMDS=()
 load_core_cmds() {
-  local line section="" pkg comment
+  local owner level spec
   CORE_CMDS=()
-  while IFS= read -r line; do
-    case "$line" in
-      '# ===== '*)
-        section="${line#\# ===== }"
-        section="${section%% =====*}"
-        continue
-        ;;
-      '' | '#'*) continue ;;
-    esac
-    [ "$section" = core ] || continue
-    pkg="${line%%[[:space:]]*}"
-    comment="${line:${#pkg}}"
-    if [[ $comment =~ \[cmd:[[:space:]]*([^]|]+) ]]; then
-      CORE_CMDS+=("${BASH_REMATCH[1]}")
-    else
-      CORE_CMDS+=("$pkg")
-    fi
-  done < "$ROOT/deps.txt"
+  [ -f "$ROOT/lib/requires.conf" ] || return 1
+  while IFS=$'\t' read -r owner level spec _ || [ -n "$owner" ]; do
+    owner="${owner#"${owner%%[![:space:]]*}"}"
+    case "$owner" in '' | '#'*) continue ;; esac
+    [ "$owner" = core ] || continue
+    [ "$level" = bad ] || continue
+    case "$spec" in cmd:?*) ;; *) continue ;; esac
+    CORE_CMDS+=("${spec#cmd:}")
+  done < "$ROOT/lib/requires.conf"
 }
 
 check_required() {
-  load_core_cmds
+  if ! load_core_cmds; then
+    warn "缺少核心依赖声明：$ROOT/lib/requires.conf"
+    return 1
+  fi
   local missing=()
-  local cmd
-  for cmd in ${CORE_CMDS[@]+"${CORE_CMDS[@]}"}; do
-    command -v "$cmd" > /dev/null 2>&1 || missing+=("$cmd")
+  local spec alt ok
+  local -a alts=()
+  for spec in ${CORE_CMDS[@]+"${CORE_CMDS[@]}"}; do
+    ok=0
+    IFS='|' read -r -a alts <<< "$spec"
+    for alt in "${alts[@]}"; do
+      if command -v "$alt" > /dev/null 2>&1; then
+        ok=1
+        break
+      fi
+    done
+    [ "$ok" = 1 ] || missing+=("$spec")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
     warn "缺少核心依赖：${missing[*]}"

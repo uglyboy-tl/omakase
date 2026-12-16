@@ -10,7 +10,7 @@ omakase doctor
 ```
 
 安装器只链 `bin/`、装 unit 并启动、首次渲染主题；不装依赖，不覆盖文件（覆盖前备份）。
-依赖清单见 [`deps.txt`](../deps.txt)，`omakase doctor deps --missing` 列缺口。
+依赖声明由各组件自己提供（核心在 [`lib/requires.conf`](../lib/requires.conf)，功能/插件/壁纸/渲染/屏保从各自声明读取）；`omakase doctor deps --missing` 列缺口。
 
 ## 命令
 

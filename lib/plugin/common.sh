@@ -4,7 +4,7 @@
 # 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
 
 # 路径走 core/path，同进程求值（不 fork，输出变量回传）
-import core/path
+import core/path requires
 
 path.config_dir _PLUGIN_CONFIG_DIR
 path.state_dir _PLUGIN_STATE_ROOT
@@ -209,25 +209,16 @@ plugin_deps_missing() {
   _PLUGIN_MISSING=""
   read -r -a groups <<< "$1"
   for group in "${groups[@]}"; do
-    plugin_deps_ok "$group" || _PLUGIN_MISSING="${_PLUGIN_MISSING:+$_PLUGIN_MISSING }$group"
+    requires_spec_present "cmd:$group" || _PLUGIN_MISSING="${_PLUGIN_MISSING:+$_PLUGIN_MISSING }$group"
   done
   [ -z "$_PLUGIN_MISSING" ]
 }
 
-# <依赖组...>：组内 `a|b` 任一存在即通过
+# <依赖组...>：组内 `a|b` 任一存在即通过；与 requires 描述文件共用同一套探测
 plugin_deps_ok() {
-  local dep alt ok
-  local -a alts=()
+  local dep
   for dep in "$@"; do
-    ok=""
-    IFS='|' read -r -a alts <<< "$dep"
-    for alt in "${alts[@]}"; do
-      command -v "$alt" > /dev/null 2>&1 && {
-        ok=1
-        break
-      }
-    done
-    [ -n "$ok" ] || return 1
+    requires_spec_present "cmd:$dep" || return 1
   done
   return 0
 }

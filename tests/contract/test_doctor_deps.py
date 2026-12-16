@@ -1,7 +1,4 @@
-"""doctor 的依赖清单：三列格式、--missing 是子集、退出码只看 core。
-
-全部用模块级共享沙盒：`doctor deps` 只读探测，一条 0.4 秒，五条用例重复跑就是两秒。
-"""
+"""doctor 的组件依赖表：三列格式、--missing 是子集、退出码只看 core。"""
 
 from __future__ import annotations
 
@@ -25,7 +22,7 @@ def test_each_dependency_has_three_columns(deps: list[str]):
 
 
 def test_core_dependency_with_bash_present(deps: list[str]):
-    assert "bash\tcore\tpresent" in "\n".join(deps)
+    assert "core\tbash\tpresent" in "\n".join(deps)
 
 
 def test_missing_is_subset_of_full_list(deps: list[str], missing: list[str]):
@@ -34,7 +31,7 @@ def test_missing_is_subset_of_full_list(deps: list[str], missing: list[str]):
 
 
 def test_exit_code_depends_on_core_only(run_shared, missing: list[str]):
-    core_missing = [line for line in missing if line.split("\t")[1:2] == ["core"]]
+    core_missing = [line for line in missing if line.split("\t")[0:1] == ["core"]]
     expected = 1 if core_missing else 0
     assert run_shared("doctor", "deps", "--missing").rc == expected, core_missing
 
@@ -44,5 +41,14 @@ def test_extra_positional_is_usage_error(run_shared, argv: tuple[str, ...]):
     run_shared(*argv).assert_rc(1)
 
 
-def test_library_dependency_is_parsed(deps: list[str]):
-    assert any(line.startswith("libxss1\tfeature\t") for line in deps), deps
+def test_library_dependency_is_declared_by_screensaver(deps: list[str]):
+    assert any(line.startswith("sys-screensaver\tlib:Xss\t") for line in deps), deps
+
+
+def test_component_requirements_are_aggregated(deps: list[str]):
+    text = "\n".join(deps)
+    assert "api/volume\twpctl|pactl|amixer\t" in text
+    assert "plugin/bluetooth\tbluetoothctl\t" in text
+    assert "toggle/polybar-float\tpicom\t" in text
+    assert "wallpaper/feh\tfeh\t" in text
+    assert "render\trofi\t" in text

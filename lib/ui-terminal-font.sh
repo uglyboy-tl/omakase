@@ -3,7 +3,7 @@
 #
 # 只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args core/path config api/notify
+import core/args core/path config api/notify requires
 
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
 
@@ -13,18 +13,23 @@ FONT_PREVIEW_DIR="$FONT_CACHE_DIR/font-preview"
 FONT_INDEX="$FONT_PREVIEW_DIR/index"
 
 font_require_fontconfig() {
-  command -v fc-list > /dev/null 2>&1 && return 0
-  notify_error "字体功能需要 fontconfig（缺 fc-list），请用你的包管理器装上"
+  requires_check_self && return 0
+  notify_error "字体功能需要 fontconfig（缺 ${REQUIRES_MISSING:-fc-list}）"
   return 1
 }
 
 # 样张要真渲染：缺 ImageMagick 就报错，不静默降级（缺不缺由 `omakase doctor` 体检）
+_FONT_MAGICK=""
 font_require_magick() {
-  if command -v magick > /dev/null 2>&1 || command -v convert > /dev/null 2>&1; then
-    return 0
-  fi
-  notify_error "字体样张需要 ImageMagick（magick 或 convert），请用你的包管理器装上"
-  return 1
+  requires_check_self || {
+    notify_error "字体样张不可用：缺 ${REQUIRES_MISSING:-依赖}"
+    return 1
+  }
+  _FONT_MAGICK="${REQUIRES_OPTIONAL_COMMANDS[0]:-}"
+  [ -n "$_FONT_MAGICK" ] || {
+    notify_error "字体样张需要 ImageMagick（${REQUIRES_OPTIONAL_MISSING:-可选依赖}）"
+    return 1
+  }
 }
 
 _font_installed() {
@@ -189,12 +194,8 @@ font_preview() {
   [ -n "$font_file" ] && [ -f "$font_file" ] || return 0
   printf '%s' "$font_families" | tr ',' '\n' | grep -Fqx -- "$family" || return 0
 
-  local magick_bin
-  magick_bin="$(command -v magick || command -v convert || true)"
-  [ -n "$magick_bin" ] || {
-    notify_error "字体样张需要 ImageMagick（magick 或 convert）"
-    return 1
-  }
+  font_require_magick || return 1
+  local magick_bin="$_FONT_MAGICK"
 
   # 字体本身缺的字形会留白
   local icons sample tmp

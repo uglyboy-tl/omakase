@@ -3,7 +3,7 @@
 
 import core/args
 import core/console
-import config plugin/alias
+import config plugin/alias requires
 
 # notify-send 客户端：有图形会话且有命令才发，成功返回 0（SELECTOR_UI 只描述选择界面，不代表会话）
 _notify_send() {
@@ -24,8 +24,12 @@ OSD_TIMEOUT_MS=1500
 
 # dunstify 客户端：只有指示条用得上（进度条 + 原位替换）；不可用时返回 1，由调用方退回 notify-send
 _dunstify_osd() { # <0-100> <文本>
-  command -v dunstify > /dev/null 2>&1 && pgrep -x dunst > /dev/null 2>&1 || return 1
-  dunstify -r 2593 -t "$OSD_TIMEOUT_MS" "$2" -h "int:value:$1"
+  local cmd=""
+  requires_check_self || return 1
+  cmd="${REQUIRES_COMMANDS[0]:-}"
+  [ -n "$cmd" ] || return 1
+  pgrep -x dunst > /dev/null 2>&1 || return 1
+  "$cmd" -r 2593 -t "$OSD_TIMEOUT_MS" "$2" -h "int:value:$1"
 }
 
 notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
