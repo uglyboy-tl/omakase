@@ -25,7 +25,7 @@
 ```bash
 uv sync                             # 首次 / 改了 pyproject 之后
 uv run pre-commit run --all-files    # 静态检查 + 格式化（钩子清单见 .pre-commit-config.yaml）
-uv run pytest                       # 全部用例（449 条，~15 秒），参数直通 pytest
+uv run pytest                       # 全部用例，参数直通 pytest
 ```
 
 - 检查与格式化只有 `.pre-commit-config.yaml` 一处定义；钩子里的工具一律 `uv run --frozen <工具>`，

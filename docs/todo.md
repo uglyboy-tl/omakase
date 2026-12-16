@@ -94,24 +94,12 @@
 ## 测试体系
 
 - [ ] 覆盖率第二批（剩下的缺口都需要真桌面或 pty）：
-  - [ ] `menu/selector.sh` 的图标预览分支（rofi `-theme` + `_rofi_icon_worker`）
-  - [ ] 多轮菜单：连选两项后 `-selected-row` 回到上次位置
   - [ ] `tools/capture.sh` 完整流程（tmux 布局 → 切分辨率 → ghostty → 截图 → 还原）
-  - [ ] `lib/sys-sxhkd.sh`（守护进程）、`lib/sys-screensaver/service.py`（D-Bus 服务）
-  - [ ] `plugins/bluetooth` 的菜单交互（扫描 / 配对 / 连接）
-  - [ ] `lib/python/image_cache.py` 的缓存失效路径（不依赖桌面，可纯函数测）
-- [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 与 bash 都不到一半；
-      `lib/python/image_preview.py` 仍几乎为 0；`lib/sys-screensaver/service.py` 的状态机已有单测，
-      D-Bus/GLib 主循环未测
+- [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 主线已高覆盖，剩余是
+      `image_preview.py` / `service.py` 的长尾错误处理；`service.py` 的 D-Bus/GLib 主循环用假模块测了接线，
+      真 D-Bus 会话集成不在自动化内
 - [ ] 属性测试第二批（收益递减，有真实 bug 再补）：`ansi_to_ansi` 往返、`image_cache` 幂等、
-      `lib/config.sh` 读任意坏配置不崩
-- [ ] `tests/conftest.py` 里的 `--product-cov` 接线（约 100 行：pytest_addoption / configure /
-      unconfigure + sitecustomize + BASH_ENV）挪到 `tests/support/product_cov.py`，conftest 只留 fixture
-- [ ] 仓库数据契约收口到 `tests/unit/test_repo_data.py`：插件 conf 合法、主题键与模板引用一致、
-      render.conf 每行可解析；可选：pre-commit 加 local hook 只跑它
-- [ ] 覆盖率补的优先级：先 `lib/python/image_preview.py` → 再补 `tools/capture.sh`、`sys-sxhkd`、
-      `sys-screensaver` 的 D-Bus 主循环这类 pty / 真环境
-- [ ] `AGENTS.md` 的用例条数（写 449，实际 476）会漂：删掉数字只留命令
+      `lib/config.sh` 读任意坏配置不崩（注意 local.conf 是 source 的 shell，范围只含坏值/坏格式）
 - [ ] 常驻进程的空闲开销没有护栏：perf 现在守启动 / 菜单 / 渲染，`sys-session --watch` 每 5s 一次
       `_x_inode`（xprop）、屏保服务每 TICK 醒一次都没人看着；给「空闲 N 分钟内的 fork / 唤醒次数」立预算
       （omarchy 用 LD_PRELOAD shim 守空闲 30s 零 fork；我们 `support/trace.py` 数 bash 进程就够）
