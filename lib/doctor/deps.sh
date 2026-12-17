@@ -60,6 +60,7 @@ _deps_record() { # <级别> <检查项> <说明>
 _deps_plugin_rows() {
   local id dir requires group
   while IFS=$'\t' read -r id dir _ _ _ requires; do
+    [ "$requires" = "-" ] && requires=""
     [ -n "$requires" ] || continue
     for group in $requires; do
       printf 'plugin/%s\tbad\tcmd:%s\t%s\n' "$id" "$group" "$id"
@@ -117,7 +118,7 @@ _deps_source_map() {
   done < <(printf '%s\n' "${_DEPS_FILES[@]}")
 
   while IFS=$'\t' read -r id dir _ _ bin _; do
-    if [ -n "$bin" ] && [ -f "$dir/$bin" ]; then
+    if [ "$bin" != "-" ] && [ -n "$bin" ] && [ -f "$dir/$bin" ]; then
       printf 'plugin/%s\tplugin/%s\t%s\n' "$id" "$id" "$dir/$bin"
     fi
     if [ -x "$dir/toggle" ]; then
@@ -210,10 +211,27 @@ deps_cli() {
   args.has "-m" "--missing" && _DEPS_ONLY_MISSING=1
   deps_prepare
 
-  local owner level spec label
-  while IFS=$'\t' read -r owner level spec label; do
+  local owner level spec label key line
+  local -a rows=()
+  local -A seen_toggle=()
+  mapfile -t rows < <(_deps_all_rows)
+  # 同一插件的 plugin.conf requires 与 toggle requires 重复声明时，以开关的为准只报一次
+  for line in "${rows[@]}"; do
+    IFS=$'\t' read -r owner level spec label <<< "$line"
+    case "$owner" in
+      toggle/*) seen_toggle["${owner#*/}"$'\t'"$spec"]=1 ;;
+    esac
+  done
+  for line in "${rows[@]}"; do
+    IFS=$'\t' read -r owner level spec label <<< "$line"
     [ -n "$owner" ] || continue
+    case "$owner" in
+      plugin/*)
+        key="${owner#*/}"$'\t'"$spec"
+        [ -z "${seen_toggle[$key]:-}" ] || continue
+        ;;
+    esac
     _deps_emit "$owner" "$level" "$spec"
-  done < <(_deps_all_rows)
+  done
   return "$_DEPS_RC"
 }

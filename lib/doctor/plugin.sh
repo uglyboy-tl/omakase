@@ -16,14 +16,9 @@ doctor_plugin_scan() {
     bin="$_PLUGIN_FIELD"
     plugin_field requires
     requires="$_PLUGIN_FIELD"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$dir" "$fp" "$name" "$bin" "$requires"
+    # 空列用 - 占位：消费端都是 `IFS=$'\t' read`，连续 TAB 会被当空白折叠导致列错位
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$dir" "$fp" "${name:--}" "${bin:--}" "${requires:--}"
   done < <(plugin_scan_dirs)
-}
-
-# <id> <fp> <requires>：blocked 优先，然后 bundled / enabled / disabled
-doctor_plugin_state() {
-  plugin_state "$1" "$2" "$3"
-  printf '%s' "$_PLUGIN_STATE"
 }
 
 # 已启用的第三方 id（render 产物的范围）
@@ -150,6 +145,7 @@ doctor_plugin_conf_keys() {
   local -a bad=()
   declared=" $(doctor_conf_keys | tr '\n' ' ') "
   while IFS=$'\t' read -r id dir fp name bin requires; do
+    [ "$bin" = "-" ] && continue
     [ -n "$bin" ] || continue
     file="$dir/$bin"
     [ -f "$file" ] || continue
@@ -174,7 +170,9 @@ _plugins_list() {
   local id dir fp name bin requires state any=0
   while IFS=$'\t' read -r id dir fp name bin requires; do
     any=1
-    state="$(doctor_plugin_state "$id" "$fp" "$requires")"
+    [ "$requires" = "-" ] && requires=""
+    plugin_state "$id" "$fp" "$requires"
+    state="$_PLUGIN_STATE"
     case "$state" in
       enabled | bundled) _ok "$(printf '%-12s %s' "$id" "$name")" ;;
       disabled) _note "$(printf '%-12s %s（未启用）' "$id" "$name")" ;;
@@ -260,12 +258,46 @@ doctor_state() {
   [ "$any" = 1 ] || _ok "启用列表与开关状态都指向现存插件"
 }
 
+# <插件组> <开关组>：开关组的每个候选都在插件组里（开关更严格，满足它必满足插件组）
+_requires_group_subset() {
+  local alt IFS='|'
+  local -A p=()
+  local -a alts=()
+  read -r -a alts <<< "$1"
+  for alt in "${alts[@]}"; do p[$alt]=1; done
+  read -r -a alts <<< "$2"
+  for alt in "${alts[@]}"; do
+    [ -n "${p[$alt]:-}" ] || return 1
+  done
+  return 0
+}
+
+# <plugin.conf requires> <toggle requires>：插件级每组都被开关的某组覆盖
+_requires_covers() {
+  local pg tg ok
+  local -a pgs=() tgs=()
+  read -r -a pgs <<< "$1"
+  read -r -a tgs <<< "$2"
+  for pg in "${pgs[@]}"; do
+    ok=0
+    for tg in "${tgs[@]}"; do
+      if _requires_group_subset "$pg" "$tg"; then
+        ok=1
+        break
+      fi
+    done
+    [ "$ok" = 1 ] || return 1
+  done
+  return 0
+}
+
 doctor_toggles() {
   local id dir fp name bin requires any=0 rc
   _report_section 开关
   while IFS=$'\t' read -r id dir fp name bin requires; do
     [ -x "$dir/toggle" ] || continue
     any=1
+    [ "$requires" = "-" ] && requires=""
     # requires 是插件脚本，卡死的插件不能把体检一起拖住
     rc=0
     plugin_toggle_requires "$dir" || rc=$?
@@ -280,6 +312,9 @@ doctor_toggles() {
         continue
         ;;
     esac
+    if [ -n "$requires" ] && ! _requires_covers "$requires" "$_PLUGIN_TOGGLE_REQUIRES_OUT"; then
+      _bad "$(printf '%-20s %s：plugin.conf 的 requires（%s）没有被 toggle requires（%s）覆盖' "$id" "$name" "$requires" "${_PLUGIN_TOGGLE_REQUIRES_OUT:-空}")" "把 plugin.conf requires 的组补进 toggle requires（纯开关两份相同），或删掉多余的 plugin.conf requires"
+    fi
     if plugin_deps_missing "$_PLUGIN_TOGGLE_REQUIRES_OUT"; then
       local mark
       mark="$(doctor_mark "$(doctor_plugin_toggle_state "$id")")"
