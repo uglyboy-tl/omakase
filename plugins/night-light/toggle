@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# night-light - 夜间色温开关：启动 / 停止 redshift 或 gammastep
+# 契约: requires | <0|1> [settle]
+#
+# 插件只管进程启停与 gamma 复位，配置文件由使用者自己提供（或走后端自身默认）。
+
+set -euo pipefail
+
+_backend() {
+  command -v redshift 2> /dev/null || command -v gammastep 2> /dev/null || true
+}
+
+# settle 阶段等 WM 就绪：xrandr 换模式会重置 gamma，早于 bspwm 启动会白设一次
+_wait_wm() {
+  local i
+  for ((i = 0; i < 50; i++)); do
+    xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q 'window id' && return 0
+    sleep 0.2
+  done
+  return 0
+}
+
+_any_running() {
+  pgrep -x redshift > /dev/null 2>&1 || pgrep -x gammastep > /dev/null 2>&1
+}
+
+_start() {
+  local settle="${1:-}" backend name tries=3 i
+  [ -n "$settle" ] && tries=15
+  [ -n "$settle" ] && _wait_wm
+  backend="$(_backend)"
+  [ -n "$backend" ] || {
+    printf '缺少 redshift 或 gammastep\n' >&2
+    return 1
+  }
+  name="${backend##*/}"
+  _any_running && return 0
+  setsid "$backend" > /dev/null 2>&1 < /dev/null &
+  for ((i = 0; i < tries; i++)); do
+    sleep 0.2
+    pgrep -x "$name" > /dev/null 2>&1 && return 0
+  done
+  printf '%s 启动失败（无配置且 geoclue 不可用时需自己写配置文件）\n' "$name" >&2
+  return 1
+}
+
+_stop() {
+  local settle="${1:-}" backend name tries=1 i failed=0
+  backend="$(_backend)"
+  [ -n "$backend" ] || return 0
+  [ -n "$settle" ] && tries=15
+  for name in redshift gammastep; do
+    pgrep -x "$name" > /dev/null 2>&1 || continue
+    pkill -x "$name" 2> /dev/null || true
+    for ((i = 0; i < tries; i++)); do
+      pgrep -x "$name" > /dev/null 2>&1 || break
+      sleep 0.2
+    done
+    if pgrep -x "$name" > /dev/null 2>&1; then
+      pkill -9 -x "$name" 2> /dev/null || true
+      sleep 0.2
+    fi
+    if pgrep -x "$name" > /dev/null 2>&1; then
+      printf '无法停止 %s：进程仍在运行（可能被 AppArmor 等策略拦了信号）\n' "$name" >&2
+      failed=1
+    fi
+  done
+  # 杀进程不保证清掉已写入的 gamma ramp，显式 reset
+  "$backend" -x > /dev/null 2>&1 || true
+  [ "$failed" = 0 ]
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    requires) printf '%s\n' "redshift|gammastep" ;;
+    1) _start "${2:-}" ;;
+    0) _stop "${2:-}" ;;
+    *)
+      printf '用法: toggle requires | 0 | 1 [settle]\n' >&2
+      exit 2
+      ;;
+  esac
+fi
