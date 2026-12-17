@@ -104,14 +104,14 @@ plugin_read_dir() { # <dir>
   return 0
 }
 
-# 遍历用户 + 仓库插件目录，用户优先（同 id 覆盖）
+# 遍历仓库 + 用户插件目录：内置在前（list.conf 顺序），用户在后（同 id 覆盖内置）
 # 每行 id<TAB>dir<TAB>first_party<TAB>；坏目录由 doctor 单独检查。
 plugin_scan_dirs() {
   local dir id line
   local -A row_of=() emitted=()
   local -a ids=()
 
-  # 用户目录：存 id→目录，按 plugins.conf 的 enabled 顺序输出，其余按目录名
+  # 先收集用户目录：同名覆盖内置，并留到最后输出
   for dir in "$_PLUGIN_USER_DIR"/*/; do
     [ -d "$dir" ] || continue
     plugin_read_dir "$dir" || continue
@@ -119,6 +119,20 @@ plugin_scan_dirs() {
     row_of[$_PLUGIN_ID]="${dir%/}"
     ids+=("$_PLUGIN_ID")
   done
+
+  # 内置：list.conf 就是清单与顺序；被用户覆盖的同 id 就在原位置输出用户版
+  if [ -r "$_PLUGIN_REPO_DIR/list.conf" ]; then
+    while IFS= read -r id; do
+      if [ -n "${row_of[$id]:-}" ]; then
+        emitted[$id]=1
+        printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
+      else
+        printf '%s\t%s\t1\t\n' "$id" "$_PLUGIN_REPO_DIR/$id"
+      fi
+    done < "$_PLUGIN_REPO_DIR/list.conf"
+  fi
+
+  # 用户插件按 plugins.conf 的 enabled 顺序排，其余按目录名
   plugin_enabled "" || true
   for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
     [ -n "${row_of[$id]:-}" ] && [ -z "${emitted[$id]:-}" ] || continue
@@ -127,16 +141,8 @@ plugin_scan_dirs() {
   done
   for id in "${ids[@]}"; do
     [ -n "${emitted[$id]:-}" ] && continue
-    emitted[$id]=1
     printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
   done
-
-  # 内置：list.conf 就是清单与顺序（一行一个 id）；emitted 跳过用户覆盖
-  [ -r "$_PLUGIN_REPO_DIR/list.conf" ] || return 0
-  while IFS= read -r id; do
-    [ -z "${emitted[$id]:-}" ] || continue
-    printf '%s\t%s\t1\t\n' "$id" "$_PLUGIN_REPO_DIR/$id"
-  done < "$_PLUGIN_REPO_DIR/list.conf"
 }
 # <id>：第三方是否在启用列表里
 # 进程内缓存：render/ui-keys/merged_ids 会按插件循环调用，不能每次重读 plugins.conf

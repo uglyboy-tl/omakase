@@ -1,4 +1,4 @@
-"""内置插件清单：list.conf 顺序、缺失当空；用户插件按 enabled 顺序再按目录名。"""
+"""插件顺序：内置按 list.conf，用户插件排后（覆盖内置的就地替换），再按 enabled/目录名。"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def test_list_conf_orders_builtins(sh, box):
     env = {"PLUGINS_USER_DIR": str(user), "PLUGINS_REPO_DIR": str(repo)}
     r = sh(PRELUDE + "plugin_scan_dirs", env=env).assert_rc(0)
     ids = [line.split("\t")[0] for line in r.out.splitlines()]
-    assert ids == ["u", "c", "a"], ids
+    assert ids == ["c", "a", "u"], ids
 
 
 def test_without_list_conf_treats_builtins_empty(sh, box):
@@ -56,4 +56,26 @@ def test_user_plugins_follow_enabled_order_then_directory_order(sh, box):
     }
     r = sh(PRELUDE + "plugin_scan_dirs", env=env).assert_rc(0)
     ids = [line.split("\t")[0] for line in r.out.splitlines()]
-    assert ids == ["u3", "u1", "u2", "r1"], ids
+    assert ids == ["r1", "u3", "u1", "u2"], ids
+
+
+def test_user_plugin_overriding_builtin_keeps_builtin_position(sh, box):
+    user = box.root / "user"
+    repo = box.root / "repo"
+    user.mkdir()
+    repo.mkdir()
+    for pid in ("a", "b", "c"):
+        make_plugin(repo, pid)
+    (repo / "list.conf").write_text("a\nb\nc\n")
+    (user / "other").mkdir()
+    (user / "other" / "plugin.conf").write_text("id=b\nname=用户版 b\n")
+    make_plugin(user, "u")
+    env = {"PLUGINS_USER_DIR": str(user), "PLUGINS_REPO_DIR": str(repo)}
+    r = sh(PRELUDE + "plugin_scan_dirs", env=env).assert_rc(0)
+    rows = [line.split("\t") for line in r.out.splitlines()]
+    assert [(row[0], row[1], row[2]) for row in rows] == [
+        ("a", str(repo / "a"), "1"),
+        ("b", str(user / "other"), "0"),
+        ("c", str(repo / "c"), "1"),
+        ("u", str(user / "u"), "0"),
+    ], rows
