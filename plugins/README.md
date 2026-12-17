@@ -36,7 +36,10 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 `menu_label` 非空就是菜单项，有可执行的 `toggle` 就是开关。文件在就是声明，没有第二份配置。
 
 `bin` 与 `toggle` 都不是必填：只放 `render.conf`（扩充主题产物）、只有 `toggle`（纯开关）
-的插件都合法。开关的依赖写在 `toggle requires` 里，不写进 `plugin.conf`。
+的插件都合法。`plugin.conf` 的 `requires` 是插件级前提（`run` / `menu` / `list` / `info` /
+`doctor` 只看它，不进目录探别的能力）；开关运行时只看 `toggle requires`。有 `toggle` 时，
+`requires` 的每一组都必须在 `toggle requires` 里有覆盖（纯开关两份相同；可多写仅开关需要的
+依赖），否则插件 blocked 仍能开开关；`doctor` 会报这种不一致。
 
 ## 命令
 

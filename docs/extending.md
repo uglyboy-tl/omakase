@@ -60,7 +60,8 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 ```
 
 级别 `bad` 缺了功能不可启用，`note` 缺了仍可用但降级；检查项 `cmd:命令|备选` / `py:模块` / `lib:库名`。
-核心运行时在 `lib/requires.conf`（只允许 `cmd:`，安装器也读这一份）；插件/开关沿用 `plugin.conf` 的 `requires` 与 `toggle requires`；
+核心运行时在 `lib/requires.conf`（只允许 `cmd:`，安装器也读这一份）；插件级依赖写 `plugin.conf`
+的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
 渲染目标写 `render.conf`；壁纸预设放 `lib/ui-wallpaper.requires.conf`。
 
 组件里用 `lib/requires.sh` 的 `requires_check_self` 做快速启用判断，结果看

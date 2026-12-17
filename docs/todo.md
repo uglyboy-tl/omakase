@@ -11,14 +11,6 @@
   - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
     `ABOUT_FALLBACK` 已拆成 `about_output()`）
 
-## doctor 优化
-
-- [ ] 依赖方向：现在 `source themes/palette.sh` 取 `theme_names` 与渲染声明函数（诊断工具读内部）。
-      要彻底断开可给 themes/cli 加 `--names` 子命令，或让 doctor 调 `omakase ui-theme --list`（多一次进程）。
-- [ ] 换 python 的判据（不满足就别换）：它吃同层 bash 的私有状态（`plugin_scan_dirs` 的 `_PLUGIN_*`、
-      `render_fonts_load`、`KEYS_LABEL`），换语言要么重写扫描（两份会漂）要么全走子进程。
-      判据：当「结构化输出」的比例超过「跑命令」时再翻，例如要并发探 50+ 依赖或出 HTML 报告。
-
 ## 能力层（lib/api）
 
 - [ ] `lib/api/{brightness,clipboard,screenshot}/api.sh` 保留目录形态（`<名字>/api.sh`）不是命名没统一：
@@ -27,25 +19,14 @@
 
 ## 功能缺口（参考 omarchy 的菜单，按「X11 通用 / 我们的分层能不能落」筛过）
 
-- [ ] 开关型（最便宜：写一个插件 toggle 就进开关页、doctor 和菜单，不新增命令面）：
-  - [ ] 触控板开关：`xinput` 启停设备（omarchy 的 Hardware > Enable/Disable Touchpad）
 - [ ] 日常操作缺口：
-  - [ ] Wi-Fi / 网络菜单：后端探测 nmcli / iwctl，列网络、连接、断开（omarchy 的 System > Wi-Fi；
-        我们连 api 层都没有，是现在最大的功能空缺）
-  - [ ] 音频输出设备切换：`wpctl set-default` / `pactl set-default-sink`（omarchy 的 Audio 选择器；
-        现在 `volume` 只管音量/静音，不管给哪个设备）
   - [ ] 剪贴板历史：X11 上要个常驻记录（如 clipmenu/clipmenud 或自写），菜单选一条写回 `omakase clipboard`；
         omarchy 的 Trigger > Clipboard History
   - [ ] 夜间色温：gammastep / redshift 二选一，开/关 + 定时（omarchy 的 Hyprsunset；X11 通用）
   - [ ] 显示管理页：xrandr 列输出、开关、镜像、主屏（我们现在只拿 xrandr 给弹窗定位；
         omarchy 的 Hardware 里的笔记本屏/镜像开关）
   - [ ] 输入法 / 键盘布局：fcitx5 启停切换（现在只渲染它的主题）+ setxkbmap 布局切换
-  - [ ] 默认应用页：浏览器 / 终端 / 编辑器的 xdg-mime 注册（omarchy 的 Defaults）
   - [ ] Emoji 选择器：列表 + rofi/fzf，选中走 `omakase clipboard`（omarchy 的 Trigger > Emoji）
-- [ ] 中等投入：
-  - [ ] 录屏：ffmpeg x11grab + 音频，开始/停止 toggle，落 `screenshot_dir`（omarchy 的 Capture > Screenrecord）
-  - [ ] Web App 生成：给 URL 生成 `~/.local/share/applications/*.desktop`（Chromium `--app=` 等）
-        并能在菜单里增删（omarchy 的 Install > Web App）
 - 明确不搬：系统包的安装/卸载、包渠道与内核、Secure Boot/TPM/快照回滚/重置（系统层，不碰；
   用户级二进制小工具另见「小工具安装」）；
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
@@ -65,7 +46,7 @@
   - [ ] 依赖声明仍只探测不装，但可标「可由 binup 装」，doctor 的缺项一起给这条建议
   - [ ] `omakase-setup --uninstall` 不清理 binup 装的工具（属于用户自己的用户级目录），只提示一句
 - [ ] 第一批候选（「功能缺口」里需要外部命令的）：剪贴板历史（clipmenu / greenclip）、夜间色温
-      （gammastep / redshift）、录屏（ffmpeg），以包目录里实际有的为准
+      （gammastep / redshift），以包目录里实际有的为准
 
 ## menu 优化
 

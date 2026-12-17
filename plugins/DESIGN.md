@@ -88,6 +88,9 @@ omakase power <动作>              电源动作
 `requires` 必须快速返回：只输出依赖清单，不做探测/网络/设备查询。`omakase` 最多等 0.1s
 （`TOGGLE_REQUIRES_TIMEOUT` 可覆盖），超时按实现不合规处理，`doctor` 会报出来。
 
+`plugin.conf` 的 `requires` 是插件级前提，`plugin toggle` 只看 `toggle requires`。有 `toggle`
+时前者必须是后者的子集（纯开关两份相同），否则 `blocked` 的插件仍能开开关。
+
 ## 六、系统已经保证的事
 
 | 保证 | 依据 |
