@@ -71,7 +71,7 @@ omakase config <键>...            读配置（一行一个、与参数同序）
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
 omakase clipboard [-t <mime>] [文件]  写剪贴板
-omakase ui-polybar-popup --width <px>  弹窗定位：按 polybar 的位置给 rofi 出 -theme-str
+omakase ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按 polybar 位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
 omakase power <动作>              电源动作
 ```
 

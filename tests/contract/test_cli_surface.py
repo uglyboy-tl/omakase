@@ -98,7 +98,7 @@ def test_unknown_input_exits_1(run, argv: tuple[str, ...]):
         (("power", "bogus"), "不接受位置参数"),
         (("plugin", "bogus"), "不接受位置参数"),
         (("menu", "bogus"), "不接受位置参数"),
-        (("ui-polybar-popup",), "需要 --width"),
+        (("ui-polybar-popup",), "需要 <theme.rasi>"),
         (("notify",), "缺少要发送的文本"),
         (("config",), "用法"),
         (("ui-theme", "no-such-theme"), ""),

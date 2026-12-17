@@ -44,11 +44,9 @@ _pick() {
   local prompt="$1" width
   shift
   width=$(($# * 112 + 40))
-  # 宽度由 ui-polybar-popup 一并写进主题片段（跟 polybar 的实际位置走）
-  mapfile -t POS < <(omakase ui-polybar-popup --width "$width" 2> /dev/null || true)
   printf '%s\n' "$@" |
-    rofi -dmenu -theme "$THEME" ${POS[@]+"${POS[@]}"} \
-      -format i -p "$prompt" -selected-row 0
+    omakase ui-polybar-popup "$THEME" --width "$width" -- \
+      -dmenu -format i -p "$prompt" -selected-row 0
 }
 
 # rofi 异常时可能给出空、非数字或越界下标，直接索引会在 set -u 下报错退出
@@ -59,9 +57,7 @@ _valid_index() {
 
 _confirm() {
   local answer
-  # 371px 与 powermenu.rasi 里 window 的宽度一致
-  mapfile -t POS < <(omakase ui-polybar-popup --width 371 2> /dev/null || true)
-  answer="$(printf '否\n是\n' | rofi -dmenu -theme "$THEME" ${POS[@]+"${POS[@]}"} -p "$1")" || return 1
+  answer="$(printf '否\n是\n' | omakase ui-polybar-popup "$THEME" -- -dmenu -p "$1")" || return 1
   [ "$answer" = "是" ]
 }
 

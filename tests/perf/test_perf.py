@@ -22,14 +22,35 @@ pytestmark = pytest.mark.perf
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import budgets  # noqa: E402
 
-WEIGHT_CASES = [(b.argv, b.pids, b.commands) for b in budgets.WEIGHT]
-RATIO_CASES = [(b.argv, b.ratio) for b in budgets.RATIO]
+
+def _need(value, what: str):
+    assert value is not None, f"budgets.txt 缺 {what}"
+    return value
+
+
+def _budget(value, name: str):
+    return _need(value, name)
+
+
+WEIGHT_CASES = [
+    (b.argv, _need(b.pids, "weight pids"), _need(b.commands, "weight commands"))
+    for b in budgets.WEIGHT
+]
+RATIO_CASES = [(b.argv, _need(b.ratio, "ratio")) for b in budgets.RATIO]
+
+
+def seed_popup_theme(box: Sandbox) -> str:
+    theme = box.config / "rofi" / "test.rasi"
+    theme.parent.mkdir(parents=True, exist_ok=True)
+    theme.write_text("window { width: 400px; }\n")
+    return str(theme)
 
 
 @pytest.mark.parametrize("argv,max_pids,max_commands", WEIGHT_CASES)
 def test_command_weight_stays_within_budget(
     box: Sandbox, argv: tuple[str, ...], max_pids: int, max_commands: int
 ):
+    argv = tuple(seed_popup_theme(box) if part == "<theme>" else part for part in argv)
     trace = trace_run(box, list(argv), extra_env={"DISPLAY": ":0"})
     assert trace.result.rc in (0, 1, 2), trace.result  # 2 = 语义上的「无事可做」
     assert trace.bash_processes <= max_pids, (
@@ -60,7 +81,10 @@ def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: floa
 
     用例自己播种字体与样张索引：默认沙盒的 fc-list 没有输出，那里量不出这个回归。
     """
-    assert budgets.FONTS is not None, "budgets.txt 缺 fonts 行"
+    fonts = _budget(budgets.FONTS, "fonts")
+    pids = _need(fonts.pids, "fonts pids")
+    commands = _need(fonts.commands, "fonts commands")
+    ratio_budget = _need(fonts.ratio, "fonts ratio")
     families = [f"Mono F{i}" for i in range(6)]
     pairs = "".join(f"{name}\t100\n" for name in families)
     names = "".join(f"{name}\n" for name in families)
@@ -83,21 +107,19 @@ def test_font_page_batches_thumbnails(benchmark, box: Sandbox, baseline_ms: floa
         index.append(f"{name}\t{png}")
     (cache / "index").write_text("\n".join(index) + "\n")
 
-    trace = trace_run(box, list(budgets.FONTS.argv), extra_env={"DISPLAY": ":0"})
+    trace = trace_run(box, list(fonts.argv), extra_env={"DISPLAY": ":0"})
     assert trace.result.rc == 0, trace.result
-    assert trace.bash_processes <= budgets.FONTS.pids, (
-        f"菜单页起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.FONTS.pids}）："
+    assert trace.bash_processes <= pids, (
+        f"菜单页起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）："
         "样张退回逐行 worker 时会随字体数线性增长"
     )
-    assert trace.commands <= budgets.FONTS.commands, (
-        f"菜单页执行了 {trace.commands} 条命令（上限 {budgets.FONTS.commands}）"
-    )
+    assert trace.commands <= commands, f"菜单页执行了 {trace.commands} 条命令（上限 {commands}）"
 
-    fastest = _measure(benchmark, box, budgets.FONTS.argv)
+    fastest = _measure(benchmark, box, fonts.argv)
     ratio = fastest / baseline_ms
-    limit = _ratio_limit(budgets.FONTS.ratio, baseline_ms)
+    limit = _ratio_limit(ratio_budget, baseline_ms)
     assert ratio <= limit, (
-        f"字体页 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.FONTS.ratio, baseline_ms)}）："
+        f"字体页 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(ratio_budget, baseline_ms)}）："
         "逐行 worker 会让每个字体各起一次完整进程"
     )
 
@@ -107,7 +129,10 @@ def test_plugin_run_baseline(benchmark, box: Sandbox, baseline_ms: float):
 
     用例播种一个只 exit 0 的第三方插件：真插件里的逻辑会把预算盖住，量不到这一段。
     """
-    assert budgets.PLUGIN is not None, "budgets.txt 缺 plugin 行"
+    plugin = _budget(budgets.PLUGIN, "plugin")
+    pids = _need(plugin.pids, "plugin pids")
+    commands = _need(plugin.commands, "plugin commands")
+    ratio_budget = _need(plugin.ratio, "plugin ratio")
     directory = box.plugin("noop", where="user")
     impl = directory / "impl"
     impl.write_text("#!/usr/bin/env bash\nexit 0\n")
@@ -119,38 +144,39 @@ def test_plugin_run_baseline(benchmark, box: Sandbox, baseline_ms: float):
     }
     assert run_cli(box, ["plugin", "enable", "noop"], extra_env=env).assert_rc(0)
 
-    assert "<noop>" in budgets.PLUGIN.argv, "plugin 行的 argv 里要有 <noop> 占位（用例自己播种）"
-    argv = ["noop" if part == "<noop>" else part for part in budgets.PLUGIN.argv]
+    assert "<noop>" in plugin.argv, "plugin 行的 argv 里要有 <noop> 占位（用例自己播种）"
+    argv = ["noop" if part == "<noop>" else part for part in plugin.argv]
     trace = trace_run(box, argv, extra_env=env)
     assert trace.result.rc == 0, trace.result
-    assert trace.bash_processes <= budgets.PLUGIN.pids, (
-        f"`plugin run` 起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.PLUGIN.pids}）："
+    assert trace.bash_processes <= pids, (
+        f"`plugin run` 起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）："
         "它应当直接 exec，多一层 $( ) 或子 shell 就是回归"
     )
-    assert trace.commands <= budgets.PLUGIN.commands, (
-        f"`plugin run` 执行了 {trace.commands} 条命令（上限 {budgets.PLUGIN.commands}）："
+    assert trace.commands <= commands, (
+        f"`plugin run` 执行了 {trace.commands} 条命令（上限 {commands}）："
         "入口不该拉配置/渲染/path 那些重东西"
     )
     fastest = _measure(benchmark, box, tuple(argv), env)
     ratio = fastest / baseline_ms
-    limit = _ratio_limit(budgets.PLUGIN.ratio, baseline_ms)
+    limit = _ratio_limit(ratio_budget, baseline_ms)
     assert ratio <= limit, (
         f"`plugin run` min {fastest:.0f}ms = {ratio:.1f}x `-v`"
-        f"（{_limit_note(budgets.PLUGIN.ratio, baseline_ms)}）"
+        f"（{_limit_note(ratio_budget, baseline_ms)}）"
     )
 
 
 def test_menu_page_weight(box: Sandbox):
     """菜单页的进程数 / 命令数（`budgets.MENU`）：图标 worker 每个候选行一条，掉进串行就会翻倍。"""
+    menu = _budget(budgets.MENU, "menu")
+    pids = _need(menu.pids, "menu pids")
+    commands = _need(menu.commands, "menu commands")
     box.stub("rofi", exit_code=1)
-    trace = trace_run(box, list(budgets.MENU.argv), extra_env={"DISPLAY": ":0"})
+    trace = trace_run(box, list(menu.argv), extra_env={"DISPLAY": ":0"})
     assert trace.result.rc == 0, trace.result
-    assert trace.bash_processes <= budgets.MENU.pids, (
-        f"菜单页起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.MENU.pids}）"
+    assert trace.bash_processes <= pids, (
+        f"菜单页起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）"
     )
-    assert trace.commands <= budgets.MENU.commands, (
-        f"菜单页执行了 {trace.commands} 条命令（上限 {budgets.MENU.commands}）"
-    )
+    assert trace.commands <= commands, f"菜单页执行了 {trace.commands} 条命令（上限 {commands}）"
 
 
 def test_entry_does_not_load_renderer_or_plugins(box: Sandbox):
@@ -217,15 +243,17 @@ def test_latency_ratio_across_machines(
 
 def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
     """换主题要真渲染：两套主题交替，别让「同主题短路」把测量变成空转（约 8x `-v`）。"""
+    theme = _budget(budgets.THEME, "theme")
+    pids = _need(theme.pids, "theme pids")
+    commands = _need(theme.commands, "theme commands")
+    ratio_budget = _need(theme.ratio, "theme ratio")
     trace = trace_run(box, ["ui-theme", "dracula"], extra_env={"DISPLAY": ":0"})
     assert trace.result.rc == 0, trace.result
-    assert trace.bash_processes <= budgets.THEME.pids, (
-        f"全量渲染起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.THEME.pids}）："
+    assert trace.bash_processes <= pids, (
+        f"全量渲染起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）："
         "渲染是单进程引擎一次调用，多出来的层会让渲染串行化"
     )
-    assert trace.commands <= budgets.THEME.commands, (
-        f"全量渲染执行了 {trace.commands} 条命令（上限 {budgets.THEME.commands}）"
-    )
+    assert trace.commands <= commands, f"全量渲染执行了 {trace.commands} 条命令（上限 {commands}）"
     themes = ("nord", "dracula")
     turn = {"i": 0}
 
@@ -236,34 +264,40 @@ def test_theme_render_latency(benchmark, box: Sandbox, baseline_ms: float):
     benchmark.pedantic(apply_next, rounds=budgets.THEME_ROUNDS, iterations=1, warmup_rounds=1)
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    limit = _ratio_limit(budgets.THEME.ratio, baseline_ms)
+    limit = _ratio_limit(ratio_budget, baseline_ms)
     assert ratio <= limit, (
-        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.THEME.ratio, baseline_ms)}）"
+        f"换主题 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(ratio_budget, baseline_ms)}）"
     )
 
 
 def test_theme_same_short_circuit(benchmark, box: Sandbox, baseline_ms: float):
     """同主题且输入未变：只算签名与检查产物，不重新渲染（约 6x `-v`）。"""
+    same = _budget(budgets.SAME, "same")
+    pids = _need(same.pids, "same pids")
+    commands = _need(same.commands, "same commands")
+    ratio_budget = _need(same.ratio, "same ratio")
     run_cli(box, ["ui-theme", "nord"], extra_env={"DISPLAY": ":0"})
     trace = trace_run(box, ["ui-theme", "nord"], extra_env={"DISPLAY": ":0"})
     assert trace.result.rc == 0, trace.result
-    assert trace.bash_processes <= budgets.SAME.pids, (
-        f"同主题短路起了 {trace.bash_processes} 个 bash 进程（上限 {budgets.SAME.pids}）"
+    assert trace.bash_processes <= pids, (
+        f"同主题短路起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）"
     )
-    assert trace.commands <= budgets.SAME.commands, (
-        f"同主题短路执行了 {trace.commands} 条命令（上限 {budgets.SAME.commands}）"
+    assert trace.commands <= commands, (
+        f"同主题短路执行了 {trace.commands} 条命令（上限 {commands}）"
     )
     fastest = _measure(benchmark, box, ("ui-theme", "nord"))
     ratio = fastest / baseline_ms
-    limit = _ratio_limit(budgets.SAME.ratio, baseline_ms)
+    limit = _ratio_limit(ratio_budget, baseline_ms)
     assert ratio <= limit, (
-        f"同主题短路 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(budgets.SAME.ratio, baseline_ms)}）："
+        f"同主题短路 min {fastest:.0f}ms = {ratio:.1f}x `-v`（{_limit_note(ratio_budget, baseline_ms)}）："
         "这条路不该走渲染引擎"
     )
 
 
 def test_menu_open_latency(benchmark, box: Sandbox, baseline_ms: float):
     """菜单首屏：串了 bash + rofi，按与 `-v` 的比值卡（现在约 19x）。"""
+    menu = _budget(budgets.MENU, "menu")
+    ratio_budget = _need(menu.ratio, "menu ratio")
     box.stub("rofi", exit_code=1)
     benchmark.pedantic(
         run_cli,
@@ -275,7 +309,7 @@ def test_menu_open_latency(benchmark, box: Sandbox, baseline_ms: float):
     )
     fastest = benchmark.stats.stats.min * 1000
     ratio = fastest / baseline_ms
-    limit = _ratio_limit(budgets.MENU.ratio, baseline_ms)
+    limit = _ratio_limit(ratio_budget, baseline_ms)
     assert ratio <= limit, (
-        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），{_limit_note(budgets.MENU.ratio, baseline_ms)}"
+        f"菜单首屏是 `-v` 的 {ratio:.1f}x（{fastest:.0f}ms），{_limit_note(ratio_budget, baseline_ms)}"
     )

@@ -19,8 +19,17 @@ def sh_toggle(box: Sandbox, pid: str, arg: str):
     return run_unit(box, f'bash "$OMAKASE_HOME/plugins/{pid}/toggle" {arg}')
 
 
+def seed_theme(box: Sandbox, rel: str, width: int = 400):
+    theme = box.config / rel
+    theme.parent.mkdir(parents=True, exist_ok=True)
+    theme.write_text(f"window {{ width: {width}px; }}\n")
+    return theme
+
+
 def rofi_answers(box: Sandbox, *answers: str) -> None:
     """假 rofi：按顺序返回预设行（空串 = Esc）。"""
+    seed_theme(box, "rofi/plugins/launcher/launcher.rasi", 400)
+    seed_theme(box, "rofi/plugins/powermenu/powermenu.rasi", 371)
     fake_rofi(box, answers=list(answers))
 
 
@@ -31,6 +40,102 @@ def test_launcher_shows_drun_with_popup_args(run, box: Sandbox, script):
     assert "-show drun" in call, call
     theme = box.config / "rofi" / "plugins" / "launcher" / "launcher.rasi"
     assert f"-theme {theme}" in call, call
+
+
+def popup_geometry_stubs(script, box: Sandbox) -> None:
+    script("bspc", "printf '10\\n'\n")
+    script(
+        "xdotool",
+        """case "$*" in
+  *getmouselocation*) printf 'X=700\\nY=20\\nSCREEN=0\\n' ;;
+  *getwindowgeometry*) printf 'WINDOW=1\\nX=10\\nY=5\\nWIDTH=3420\\nHEIGHT=36\\n' ;;
+esac
+""",
+    )
+    script("xrandr", "printf 'DP-0 connected 3440x1440+0+0\\n'\n")
+    script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
+
+
+def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbox):
+    theme = seed_theme(box, "rofi/test.rasi", 500)
+    popup_geometry_stubs(script, box)
+    run(
+        "ui-polybar-popup", str(theme), "--", "-dmenu", "-p", "hi", env={"DISPLAY": ":0"}
+    ).assert_rc(0)
+    call = next(call for call in box.called() if call.startswith("rofi"))
+    assert f"-theme {theme}" in call, call
+    assert (
+        "-theme-str window { location: north west; anchor: north west; width: 500px; "
+        "x-offset: 450px; y-offset: 46px; }" in call
+    ), call
+    assert "-monitor DP-0" in call, call
+    assert call.endswith("-dmenu -p hi"), call
+
+    run(
+        "ui-polybar-popup",
+        str(theme),
+        "--width",
+        "600",
+        "--",
+        "-dmenu",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(0)
+    call = [call for call in box.called() if call.startswith("rofi")][-1]
+    assert "width: 600px; x-offset: 400px;" in call, call
+
+
+def test_popup_without_display_still_launches_rofi(script, run, box: Sandbox):
+    theme = seed_theme(box, "rofi/no-display.rasi", 400)
+    script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
+    run("ui-polybar-popup", str(theme), "--", "-dmenu", env={"DISPLAY": ""}).assert_rc(0)
+    call = next(call for call in box.called() if call.startswith("rofi"))
+    assert call == f"rofi -theme {theme} -dmenu", call
+
+
+@pytest.mark.parametrize(
+    "theme_text,args,needle",
+    [
+        ("window { }\n", [], "读取不到宽度"),
+        ("other { width: 400px; }\n", [], "读取不到宽度"),
+        ("window { width: 400px; }\n", ["--width", "0"], "正整数"),
+        ("window { width: 400px; }\n", ["--width", ""], "正整数"),
+        ("window { width: 400px; }\n", ["--width", "0400"], None),
+    ],
+)
+def test_popup_width_override_validation(
+    script, run, box: Sandbox, theme_text: str, args: list[str], needle: str | None
+):
+    theme = seed_theme(box, "rofi/bad.rasi")
+    theme.write_text(theme_text)
+    script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
+    r = run("ui-polybar-popup", str(theme), *args, "--", "-dmenu", env={"DISPLAY": ""})
+    if needle is None:
+        r.assert_rc(0)
+        call = next(call for call in box.called() if call.startswith("rofi"))
+        assert call == f"rofi -theme {theme} -dmenu", call
+        return
+    r.assert_rc(1)
+    assert needle in r.err, r
+    assert not [call for call in box.called() if call.startswith("rofi")], box.called()
+
+
+def test_calendar_passes_theme_and_treats_warning_esc_as_cancel(script, run, box: Sandbox):
+    theme = seed_theme(box, "rofi/plugins/calendar/calendar.rasi", 440)
+    script(
+        "rofi",
+        f'printf "rofi %s\\n" "$*" >> {box.calls}\nprintf "rofi warning: font\n" >&2\nexit 1\n',
+    )
+    run("plugin", "run", "calendar").assert_rc(0)
+    call = next(call for call in box.called() if call.startswith("rofi"))
+    assert f"-theme {theme}" in call, call
+    assert "-theme-str listview { lines:" in call, call
+
+
+def test_calendar_reports_popup_error(run, box: Sandbox):
+    r = run("plugin", "run", "calendar")
+    r.assert_rc(1)
+    # 主题文件不存在时 popup 直接把原因写到 stderr，calendar 不得当 Esc 吞掉
+    assert "读取不到宽度" in r.err, r
 
 
 def test_launcher_passes_extra_args_through(run, box: Sandbox, script):
@@ -209,5 +314,6 @@ def test_powermenu_out_of_range_index_is_ignored(run, box: Sandbox, script):
 
 def test_powermenu_escape_exits_cleanly(run, box: Sandbox, script):
     """rofi 返回非 0（Esc / 点到窗口外）：菜单退出，不报错。"""
+    seed_theme(box, "rofi/plugins/powermenu/powermenu.rasi", 371)
     script("rofi", "exit 1\n")
     run("plugin", "run", "powermenu", env={"DISPLAY": ":0"}).assert_rc(0)

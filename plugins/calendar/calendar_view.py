@@ -18,7 +18,6 @@ THEME = os.path.join(CONFIG_HOME, "rofi", "plugins", "calendar", "calendar.rasi"
 WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 OUT_MARK = "·"
 BLANK = " "
-WIDTH = 440  # 与 calendar.rasi 里 window 的宽度一致
 
 PREV_YEAR, PREV_MONTH, TODAY, NEXT_MONTH, NEXT_YEAR = "«", "‹", "󰃭", "›", "»"
 TOOLBAR = [PREV_YEAR, PREV_MONTH, BLANK, TODAY, BLANK, NEXT_MONTH, NEXT_YEAR]
@@ -49,34 +48,15 @@ def month_grid(year, month):
     return entries, rows, selected_index
 
 
-def popup_args():
-    """弹窗位置：以点击的 date 模块为中心展开，太靠边由 ui-polybar-popup 夹回屏内。
-
-    见 lib/ui-polybar-popup.sh；取不到时返回空表，rofi 落回主题里的默认位置，不致于不弹。
-    """
-    try:
-        proc = subprocess.run(
-            [
-                "omakase",
-                "ui-polybar-popup",
-                "--width",
-                str(WIDTH),
-            ],
-            text=True,
-            capture_output=True,
-        )
-    except OSError:
-        return []
-    return [line for line in proc.stdout.splitlines() if line.strip()]
-
-
 def run_rofi(prompt, entries, rows, selected_row):
+    # 定位与宽度由 ui-polybar-popup 统一处理：读 calendar.rasi 的 window width 并直接启动 rofi
     cmd = [
-        "rofi",
+        "omakase",
+        "ui-polybar-popup",
+        THEME,
+        "--",
         "-dmenu",
         "-no-custom",
-        "-theme",
-        THEME,
         "-theme-str",
         f"listview {{ lines: {rows}; }}",
         "-p",
@@ -154,8 +134,18 @@ def run_rofi(prompt, entries, rows, selected_row):
         "-kb-custom-5",
         "Control+t",
     ]
-    cmd += popup_args()
-    proc = subprocess.run(cmd, input="\n".join(entries), text=True, capture_output=True)
+    try:
+        proc = subprocess.run(cmd, input="\n".join(entries), text=True, capture_output=True)
+    except OSError as exc:
+        sys.stderr.write(f"calendar-view.py: 无法启动 omakase ui-polybar-popup：{exc}\n")
+        raise SystemExit(1) from exc
+    popup_error = proc.returncode == 1 and "omakase ui-polybar-popup:" in proc.stderr
+    if proc.returncode not in (0, 1) or popup_error:
+        message = (
+            proc.stderr.strip() or f"calendar-view.py: 弹窗启动失败（退出码 {proc.returncode}）"
+        )
+        sys.stderr.write(message + "\n")
+        raise SystemExit(1)
     return proc.returncode, proc.stdout.strip()
 
 

@@ -152,3 +152,42 @@ def test_gap_values(sh, gap: str, expected: str):
         'printf "%s %s" "$POPUP_MARGIN" "$POPUP_GAP"',
     )
     assert out == expected, out
+
+
+def test_theme_width_reads_direct_window_width(sh, box):
+    """只认顶层 window 里的直接 px，忽略注释和嵌套选择器的 width。"""
+    path = box.root / "test.rasi"
+    path.write_text(
+        "/* width: 999px; */\n"
+        '@import "omakase-base"\n'
+        "window {\n"
+        "  /* width: 888px; */\n"
+        "  width: 400px;\n"
+        "}\n"
+        "element-text { width: 38px; }\n"
+    )
+    out = sh(PRELUDE + f'_popup_theme_width "{path}"').assert_rc(0).out
+    assert out == "400", out
+
+
+def test_theme_width_accepts_single_line_window(sh, box):
+    path = box.root / "test.rasi"
+    path.write_text("window { width: 440px; }\n")
+    out = sh(PRELUDE + f'_popup_theme_width "{path}"').assert_rc(0).out
+    assert out == "440", out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "window { width: calc(100% - 10px); }\n",
+        "window { width: 0px; }\n",
+        "window { width: 400; }\n",
+        "window { }\n",
+        "other { width: 400px; }\n",
+    ],
+)
+def test_theme_width_rejects_computed_or_missing(sh, box, text: str):
+    path = box.root / "bad.rasi"
+    path.write_text(text)
+    sh(PRELUDE + f'_popup_theme_width "{path}"').assert_rc(1)

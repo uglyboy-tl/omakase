@@ -9,8 +9,9 @@
 #         弹窗与 bar 之间用一半（比 bspwm 的缝隙小，让人看出它是从 bar 上长出来的）。
 # 太靠边时夹取到显示器内，永不抛出屏幕；指针不在 bar 上时退到 bar 右端作为中心点。
 #
-# 输出是逐行 rofi 参数（-theme-str 片段 + -monitor），调用方 mapfile -t 接走即可。无图形会话或取不到几何时什么也不输出、返回 0，
-# rofi 落到主题里的默认位置，不会因为定位失败而不弹。
+# 直接启动 rofi：<theme.rasi> [--width <px>] -- <rofi 参数...>。
+# 宽度默认读主题顶层 window 的直接 width: <N>px；--width 用于动态宽度（按项数算宽度时）。
+# 无图形会话或取不到几何时仍启动 rofi，只是不加定位参数，落到主题里的默认位置。
 #
 # 三路采集（bspc / xdotool / xrandr）互不依赖，用进程替换并行跑，
 # 读 fd 时才等；每路只输出原始文本，解析统一放父进程（子 shell 改不了全局量）。
@@ -262,38 +263,128 @@ _popup_displays() {
   _popup_parse_displays <<< "$out"
 }
 
+# 读 rasi 顶层 window 块里的直接 width: <N>px；注释与嵌套选择器的 width 不算
+_popup_theme_width() { # <rasi>
+  local file="$1" width
+  [ -r "$file" ] || return 1
+  width=$(awk '
+    function trim(s) {
+      gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s)
+      return s
+    }
+    function take_width(s,   v) {
+      s = trim(s)
+      if (s !~ /^width[ \t]*:[ \t]*[0-9]+px$/) return 0
+      sub(/^width[ \t]*:[ \t]*/, "", s)
+      sub(/px$/, "", s)
+      found = s + 0
+      return 1
+    }
+    {
+      line = $0
+      outline = ""
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1); d = substr(line, i, 2)
+        if (comment) {
+          if (d == "*/") { comment = 0; i++ }
+          continue
+        }
+        if (str) {
+          outline = outline c
+          if (c == "\\") { i++; outline = outline substr(line, i, 1); continue }
+          if (c == "\"") str = 0
+          continue
+        }
+        if (c == "\"") { str = 1; outline = outline c; continue }
+        if (c == "/" && d == "/*") { comment = 1; i++; continue }
+        if (c == "/" && d == "//") break
+        outline = outline c
+      }
+      if (trim(outline) !~ /^@import/) text = text outline "\n"
+    }
+    END {
+      depth = 0; win = 0; sel = ""; decl = ""; found = ""
+      for (i = 1; i <= length(text); i++) {
+        c = substr(text, i, 1)
+        if (depth == 0) {
+          if (c == "{") {
+            win = (trim(sel) == "window"); sel = ""; decl = ""; depth = 1
+          } else if (c == ";") sel = ""
+          else sel = sel c
+          continue
+        }
+        if (c == "{") { depth++; continue }
+        if (c == "}") {
+          if (win && depth == 1 && take_width(decl)) { print found; exit 0 }
+          depth--
+          if (depth == 0) win = 0
+          decl = ""
+          continue
+        }
+        if (win && depth == 1) {
+          if (c == ";") {
+            if (take_width(decl)) { print found; exit 0 }
+            decl = ""
+          } else decl = decl c
+        }
+      }
+      exit 1
+    }
+  ' "$file") || return 1
+  case "$width" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$width" -gt 0 ] || return 1
+  printf '%s' "$width"
+}
+
 popup_theme_str() {
   printf 'window { location: %s; anchor: %s; width: %spx; x-offset: %spx; y-offset: %spx; }\n' \
     "$POPUP_LOC" "$POPUP_LOC" "$POPUP_W" "$POPUP_OX" "$POPUP_OY"
 }
 
-popup_rofi_args() {
-  printf '%s\n' -theme-str
-  popup_theme_str
-  if [ -n "$POPUP_DISPLAY_NAME" ]; then
-    printf '%s\n' -monitor "$POPUP_DISPLAY_NAME"
-  fi
-}
-
 ui_polybar_popup_cli() {
-  args.init "弹窗定位：按 polybar 的实际位置给 rofi 输出逐行参数（-theme-str 与 -monitor）"
-  args.add_options "width" "" "弹窗宽度（px，必填；会写进输出的主题片段）" "VALUE"
+  args.init "弹窗：按 polybar 的实际位置直接启动 rofi（主题须在 window 里直接写 width: <N>px）"
+  args.add_options "ARG" "theme.rasi" "rofi 主题文件（读其中顶层 window 的 width）"
+  args.add_options "width" "" "覆盖主题宽度（px；动态宽度时用）" "VALUE"
+  args.add_options "NOTICE" "用 -- 分隔并原样转发后面的 rofi 参数"
   args.process "$@"
 
-  local width=""
+  local _args_name theme="" width=""
+  args.args _args_name
+  declare -n pos="$_args_name"
+  theme="${pos[0]:-}"
+  local -a rofi_extra=("${pos[@]:1}")
+  if [ -z "$theme" ]; then
+    console.stderr "omakase ui-polybar-popup: 需要 <theme.rasi>（用 -- 分隔 rofi 参数）"
+    return 1
+  fi
   args.get.into width "--width" || true
-  case "$width" in
-    '' | *[!0-9]*)
-      console.stderr "omakase ui-polybar-popup: 需要 --width <px>"
+  if args.has "--width"; then
+    case "$width" in
+      '' | *[!0-9]*)
+        console.stderr "omakase ui-polybar-popup: --width 必须是正整数：$width"
+        return 1
+        ;;
+    esac
+    width=$((10#$width))
+    if [ "$width" -le 0 ]; then
+      console.stderr "omakase ui-polybar-popup: --width 必须是正整数：$width"
       return 1
-      ;;
-  esac
+    fi
+  elif ! width=$(_popup_theme_width "$theme"); then
+    console.stderr "omakase ui-polybar-popup: 读取不到宽度（需在 window 里直接写 width: <N>px）：$theme"
+    return 1
+  fi
   POPUP_W="$width"
 
   _popup_probe
   _popup_apply_gap
-  _popup_pick_display || return 0
-
-  popup_compute
-  popup_rofi_args
+  local -a cmd=(rofi -theme "$theme")
+  if _popup_pick_display; then
+    popup_compute
+    cmd+=(-theme-str "$(popup_theme_str)")
+    if [ -n "$POPUP_DISPLAY_NAME" ]; then
+      cmd+=(-monitor "$POPUP_DISPLAY_NAME")
+    fi
+  fi
+  exec "${cmd[@]}" ${rofi_extra[@]+"${rofi_extra[@]}"}
 }

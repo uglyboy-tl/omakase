@@ -32,7 +32,7 @@ ui-wallpaper --list            | 3  | 581  | 1.8  | both   | 内置+用户目录
 ui-wallpaper --preview all     | 1  | 1059 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
 ui-wallpaper --refresh         | 1  | 599  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
 ui-keys                        | 1  | 405  | 3.4  | both   | 键位批量解析：单次 Python 引擎 + 元数据
-ui-polybar-popup --width 400   | 5  | 450  | 1.4  | weight | 弹窗定位（每次点击）
+ui-polybar-popup <theme> -- -dmenu | 5 | 450 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
 
 # ---- 主题渲染 ----
 ui-theme <名>                  | 6  | 1301 | 6.0  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路

@@ -114,19 +114,6 @@ def test_theme_str_shape(sh):
     ), r
 
 
-def test_rofi_args_include_monitor_for_multiple_displays(sh):
-    code = (
-        f"{PRELUDE}\n"
-        + "\n".join(
-            f"{k}={v}" for k, v in {**BASELINE, "POPUP_PTR_X": 1600, "POPUP_PTR_Y": 20}.items()
-        )
-        + "\npopup_compute\npopup_rofi_args"
-    )
-    r = sh(code).assert_rc(0)
-    assert "-theme-str" in r.out_lines, r
-    assert "DP-0" in r.out_lines, r
-
-
 def test_without_graphical_session_nothing_is_collected(sh):
     code = f"""{PRELUDE}
 unset DISPLAY WAYLAND_DISPLAY

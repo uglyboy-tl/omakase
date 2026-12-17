@@ -1,11 +1,5 @@
 # 待办
 
-- [ ] 弹窗宽度在代码与模板里各写一份（两处来源，改一处忘另一处会让「贴 bar 弹出」和「定位失败回落主题默认位置」宽度不一致）：
-  - [ ] `launcher`：`ui-polybar-popup --width 400` + `launcher.rasi.tpl` 的 `width: 400px`
-  - [ ] `powermenu`：`--width 371`（主菜单按项数另算）+ `powermenu.rasi.tpl` 的 `width: 371px`
-  - [ ] `calendar`：`calendar_view.py` 的 `WIDTH = 440` + `calendar.rasi.tpl` 的 `width: 440px`
-  - [ ] 倾向：删掉模板里的 `width`，宽度只由 `ui-polybar-popup` 经 `-theme-str` 带进去
-
 - [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把几件互不相关的事塞在一起）：
   - [ ] 依赖 `fastfetch` 时直接跑它，缺失时回落；要不要统一成「总是用 omakase 自己的输出」待定
   - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
@@ -85,8 +79,6 @@
 
 ## 测试体系
 
-- [ ] 覆盖率第二批（剩下的缺口都需要真桌面或 pty）：
-  - [ ] `tools/capture.sh` 完整流程（tmux 布局 → 切分辨率 → ghostty → 截图 → 还原）
 - [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 主线已高覆盖，剩余是
       `image_preview.py` / `service.py` 的长尾错误处理；`service.py` 的 D-Bus/GLib 主循环用假模块测了接线，
       真 D-Bus 会话集成不在自动化内
