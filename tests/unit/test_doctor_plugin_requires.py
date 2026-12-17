@@ -27,6 +27,7 @@ def test_plugin_scan_keeps_requires_when_bin_empty(sh, box: Sandbox):
     repo = box.root / "repo"
     user = box.root / "user"
     (repo / "pure").mkdir(parents=True)
+    (repo / "list.conf").write_text("pure\n")
     user.mkdir()
     (repo / "pure" / "plugin.conf").write_text("id=pure\nname=纯开关\nrequires=foo|bar\n")
     (repo / "pure" / "toggle").write_text("#!/bin/sh\nexit 0\n")
@@ -43,6 +44,7 @@ def test_plugin_scan_keeps_columns_when_name_empty(sh, box: Sandbox):
     repo = box.root / "repo"
     user = box.root / "user"
     (repo / "bad").mkdir(parents=True)
+    (repo / "list.conf").write_text("bad\n")
     user.mkdir()
     (repo / "bad" / "plugin.conf").write_text("id=bad\nrequires=foo\n")
     env = {"PLUGINS_REPO_DIR": str(repo), "PLUGINS_USER_DIR": str(user)}

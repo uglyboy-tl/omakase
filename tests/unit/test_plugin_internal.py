@@ -25,6 +25,12 @@ def plugin_dir(root, pid: str, *, conf: str = "", files: dict[str, str] | None =
     if not impl.exists():
         impl.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\"\n")
     impl.chmod(0o755)
+    list_conf = root / "list.conf"
+    entries = list_conf.read_text().splitlines() if list_conf.exists() else []
+    if text.startswith("id=") or "\nid=" in text:
+        if pid not in entries:
+            entries.append(pid)
+    list_conf.write_text("\n".join(entries) + ("\n" if entries else ""))
     return directory
 
 

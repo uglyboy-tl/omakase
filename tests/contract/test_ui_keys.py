@@ -28,6 +28,7 @@ def make_env(box: Sandbox) -> dict[str, str]:
         impl.write_text("#!/bin/sh\nexit 0\n")
         impl.chmod(0o755)
         (directory / "bindings.sxhkd").write_text(f"super + {pid[0]}\n\tomakase plugin run {pid}\n")
+    (repo / "list.conf").write_text("withlabel\nnolabel\n")
     return {
         "SXHKD_CONF_DIR": str(sxhkd),
         "PLUGINS_REPO_DIR": str(repo),
@@ -59,6 +60,19 @@ def test_key_files_and_labels(sh, box: Sandbox):
     assert f"{sxhkd / 'conf.d' / 'extra.sxhkd'}\t" in lines
     assert f"{repo / 'withlabel' / 'bindings.sxhkd'}\t带标签" in lines
     assert f"{repo / 'nolabel' / 'bindings.sxhkd'}\t" in lines
+
+
+def test_key_files_skip_plugin_conf_links(sh, box: Sandbox):
+    env = make_env(box)
+    sxhkd = box.home / "sxhkd"
+    repo = box.home / "plugins-repo"
+    link = sxhkd / "conf.d" / "omakase-plugin-withlabel.sxhkd"
+    link.symlink_to(repo / "withlabel" / "bindings.sxhkd")
+    r = sh("import ui-keys\n_keys_files", env=env).assert_rc(0)
+    lines = r.out_lines
+    assert sum(1 for line in lines if "withlabel" in line) == 1, lines
+    assert not any(line.startswith(str(link)) for line in lines), lines
+    assert f"{repo / 'withlabel' / 'bindings.sxhkd'}\t带标签" in lines
 
 
 def test_rows_use_plugin_name_as_label(sh, box: Sandbox):

@@ -33,6 +33,12 @@ def plugins(box: Sandbox) -> dict[str, str]:
         impl = directory / "impl"
         impl.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\"\n")
         impl.chmod(0o755)
+        if where == "repo":
+            list_conf = repo / "list.conf"
+            entries = list_conf.read_text().splitlines() if list_conf.exists() else []
+            if pid not in entries:
+                entries.append(pid)
+                list_conf.write_text("\n".join(entries) + "\n")
         return directory
 
     mk(repo, "alpha")

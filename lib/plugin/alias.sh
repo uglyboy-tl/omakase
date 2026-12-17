@@ -30,37 +30,25 @@ plugin_alias_exec() {
   exit $?
 }
 
-# <命令名>：声明了该 alias 的插件 id（用户目录优先，再找仓库）
+# <命令名>：声明了该 alias 的插件 id（沿用 plugin_scan_dirs 的清单与顺序）
 plugin_alias_owner() {
-  local want="$1" user_dir repo_dir root dir file line id aliases a
-  user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-}}"
-  if [ -z "$user_dir" ]; then
-    path.config_dir user_dir
-    user_dir="$user_dir/plugins"
-  fi
-  repo_dir="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
-  for root in "$user_dir" "$repo_dir"; do
-    [ -d "$root" ] || continue
-    for dir in "$root"/*/; do
-      file="${dir}plugin.conf"
-      [ -f "$file" ] || continue
-      # 先把 id 与 alias 都收完再判：plugin.conf 里两行的先后不能影响结果
-      id=""
-      aliases=""
-      while IFS= read -r line; do
-        case "$line" in
-          id=*) id="${line#id=}" ;;
-          alias=*) aliases+="${line#alias=} " ;;
-        esac
-      done < "$file"
-      [ -n "$id" ] || continue
-      for a in $aliases; do
-        [ "$a" = "$want" ] && {
-          printf '%s' "$id"
-          return 0
-        }
-      done
+  local want="$1" id dir file line aliases a
+  import plugin/common
+  while IFS=$'\t' read -r id dir _; do
+    file="$dir/plugin.conf"
+    [ -r "$file" ] || continue
+    aliases=""
+    while IFS= read -r line; do
+      case "$line" in
+        alias=*) aliases+="${line#alias=} " ;;
+      esac
+    done < "$file"
+    for a in $aliases; do
+      [ "$a" = "$want" ] && {
+        printf '%s' "$id"
+        return 0
+      }
     done
-  done
+  done < <(plugin_scan_dirs)
   return 1
 }

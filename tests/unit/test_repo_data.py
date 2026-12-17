@@ -86,3 +86,11 @@ def test_plugin_render_confs_are_well_formed():
             else:
                 assert not out.startswith("/") and ".." not in out.split("/"), out
             assert marker in ("", "always"), f"{conf}:{no} 标记非法：{marker}"
+
+
+def test_list_conf_lists_every_first_party_plugin():
+    ids = (PLUGINS / "list.conf").read_text().splitlines()
+    dirs = {p.name for p in PLUGINS.iterdir() if p.is_dir()}
+    assert all(line and line == line.strip() and not line.startswith("#") for line in ids)
+    assert len(ids) == len(set(ids)), "list.conf 有重复 id"
+    assert set(ids) == dirs, f"list.conf 与插件目录不一致：{set(ids) ^ dirs}"

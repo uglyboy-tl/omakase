@@ -35,6 +35,7 @@ def toggles(box: Sandbox) -> dict[str, str]:
     plugin("ghost", GHOST, "id=ghost\nname=缺依赖\nbin=impl\n")
     plugin("broken", BROKEN)
     plugin("empty", None, "id=empty\nname=空插件\nbin=impl\n")
+    (root / "list.conf").write_text("broken\nempty\nghost\nplain\n")
     user = box.root / "user-plugins"
     user.mkdir()
     repo = box.root / "none"

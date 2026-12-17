@@ -22,7 +22,6 @@
 - [ ] 日常操作缺口：
   - [ ] 剪贴板历史：X11 上要个常驻记录（如 clipmenu/clipmenud 或自写），菜单选一条写回 `omakase clipboard`；
         omarchy 的 Trigger > Clipboard History
-  - [ ] 夜间色温：gammastep / redshift 二选一，开/关 + 定时（omarchy 的 Hyprsunset；X11 通用）
   - [ ] 显示管理页：xrandr 列输出、开关、镜像、主屏（我们现在只拿 xrandr 给弹窗定位；
         omarchy 的 Hardware 里的笔记本屏/镜像开关）
   - [ ] 输入法 / 键盘布局：fcitx5 启停切换（现在只渲染它的主题）+ setxkbmap 布局切换
@@ -71,6 +70,18 @@
       只是当时决定不管。照 omarchy 的形态做轻量版：`migrations/<时间戳>.sh` + 每用户完成标记
       （`$XDG_STATE_HOME/omakase/migrations/<名>`），setup 升级时按序执行没做过的；脚本幂等，
       失败不写标记（下次重试）。平时目录为空，只有真改布局才加文件
+
+## 内置插件停用
+
+- [ ] 允许用用户配置停用第一方插件（当前 `manage.sh` 拒绝第一方启用/停用，状态固定 `bundled`）：
+      - 状态：`plugins.conf` 需新增 `disabled=`（现有 `enabled=` 只表达第三方白名单），
+        `plugin_state` / `plugin_require_enabled` / `plugin_active_dirs` / menu / toggle 统一查
+      - 静态装配要先解决：`plugins/polybar.ini` 手写 include 的第一方模块、`setup` 预先链的
+        `omakase-plugin-*.sxhkd` 不会随 disable 退场（菜单隐藏了但 bar/键位还在）
+      - 开关：`plugin toggle --apply-all` 直接遍历 state 文件，disable 后登录仍会启动后端；
+        还需决定 disable 时旧状态是清掉还是保留
+      - 渲染：disable 后 `render.conf` 产物要停更（已有旧产物是否清理另定）
+      - 建议先只开放无静态装配的纯 `menu_label`/`toggle` 内置插件；带 bar/键位/渲染的等生成式装配
 
 ## 测试体系
 

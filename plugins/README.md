@@ -35,11 +35,11 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 槽位不靠字段声明：有 `polybar.ini` 就是 bar 模块，`bindings.sxhkd` 非空就是键位，
 `menu_label` 非空就是菜单项，有可执行的 `toggle` 就是开关。文件在就是声明，没有第二份配置。
 
-`bin` 与 `toggle` 都不是必填：只放 `render.conf`（扩充主题产物）、只有 `toggle`（纯开关）
-的插件都合法。`plugin.conf` 的 `requires` 是插件级前提（`run` / `menu` / `list` / `info` /
-`doctor` 只看它，不进目录探别的能力）；开关运行时只看 `toggle requires`。有 `toggle` 时，
-`requires` 的每一组都必须在 `toggle requires` 里有覆盖（纯开关两份相同；可多写仅开关需要的
-依赖），否则插件 blocked 仍能开开关；`doctor` 会报这种不一致。
+`bin` 与 `toggle` 都不是必填：只放 `render.conf` 或只有 `toggle` 的插件都合法。
+`plugin.conf` 的 `requires` 是插件级前提，开关运行只看 `toggle requires`；有 `toggle` 时前者的每组
+都要被后者覆盖。
+
+内置插件清单与顺序在 `plugins/list.conf`（一行一个 id）；增删内置插件时同步修改。
 
 ## 命令
 

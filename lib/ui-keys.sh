@@ -30,11 +30,22 @@ KEYS_ALIGN=0
 # 输出 file<TAB>label
 _keys_files() {
   local f dir line name
+  local -a plugin_files=()
   sxhkd_conf_files > /dev/null
-  for f in "${SXHKD_CONF_FILES[@]}"; do printf '%s\t\n' "$f"; done
   plugin_active_dirs > /dev/null
   for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
-    [ -f "$dir/bindings.sxhkd" ] || continue
+    [ -f "$dir/bindings.sxhkd" ] && plugin_files+=("$dir/bindings.sxhkd")
+  done
+  # 跳过 sxhkd 实际加载的插件派生文件（conf.d 链接 / 第三方拼接），避免无标签副本先占键位
+  for f in "${SXHKD_CONF_FILES[@]}"; do
+    [ "$f" -ef "$_PLUGIN_OUT_SXHKD" ] && continue
+    for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
+      [ "$f" -ef "$dir/bindings.sxhkd" ] && continue 2
+    done
+    printf '%s\t\n' "$f"
+  done
+  for f in "${plugin_files[@]}"; do
+    dir="${f%/bindings.sxhkd}"
     name=""
     while IFS= read -r line; do
       case "$line" in
@@ -45,7 +56,7 @@ _keys_files() {
           ;;
       esac
     done < "$dir/plugin.conf"
-    printf '%s\t%s\n' "$dir/bindings.sxhkd" "$name"
+    printf '%s\t%s\n' "$f" "$name"
   done
 }
 

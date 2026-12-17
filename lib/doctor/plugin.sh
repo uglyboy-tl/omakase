@@ -36,12 +36,45 @@ doctor_plugin_enabled_ids() {
   return 0
 }
 
-# 坏目录（id 缺失/非法）：一行一个「目录（原因）」
+# 坏目录：dir<TAB>原因<TAB>修复建议（用户目录 id 缺失/非法；仓库相对 list.conf 的偏差）
 doctor_plugin_bad_dirs() {
-  local id dir reason
-  while IFS=$'\t' read -r id dir _ reason; do
-    [ -n "$reason" ] && printf '%s（%s）\n' "$dir" "$reason"
-  done < <(plugin_scan_dirs --bad)
+  local root="$_PLUGIN_REPO_DIR" dir name line
+  local -A listed=()
+  for dir in "$_PLUGIN_USER_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    plugin_read_dir "$dir" || {
+      printf '%s\t%s\t%s\n' "${dir%/}" "$_PLUGIN_BAD" '给该插件目录写合法 id 的 plugin.conf，或删掉这个目录'
+      continue
+    }
+  done
+  [ -d "$root" ] || return 0
+  if [ ! -r "$root/list.conf" ]; then
+    printf '%s\t%s\t%s\n' "$root/list.conf" '内置插件清单不存在或不可读' '恢复 plugins/list.conf 或重新检出仓库'
+    return 0
+  fi
+  while IFS= read -r line; do
+    listed[$line]=1
+  done < "$root/list.conf"
+  for dir in "$root"/*/; do
+    [ -d "$dir" ] || continue
+    name="${dir%/}"
+    name="${name##*/}"
+    if [ -z "${listed[$name]:-}" ]; then
+      printf '%s\t%s\t%s\n' "${dir%/}" '未列入 plugins/list.conf' '把该目录加入 plugins/list.conf 或删掉该目录'
+      continue
+    fi
+    [ -f "${dir}plugin.conf" ] || continue
+    if ! plugin_read_dir "$dir"; then
+      printf '%s\t%s\t%s\n' "${dir%/}" "$_PLUGIN_BAD" '给该插件目录写合法 id 的 plugin.conf，或删掉这个目录'
+      continue
+    fi
+    if [ "$_PLUGIN_ID" != "$name" ]; then
+      printf '%s\t%s\t%s\n' "${dir%/}" "目录名必须等于 id：$_PLUGIN_ID" '让目录名与 plugin.conf 的 id 一致'
+    fi
+  done
+  for name in "${!listed[@]}"; do
+    [ -f "$root/$name/plugin.conf" ] || printf '%s\t%s\t%s\n' "$root/$name" 'list.conf 列出了但缺少 plugin.conf' '补全该插件目录，或从 plugins/list.conf 移除这个 id'
+  done
 }
 
 # 插件清单：一行一个「id<TAB>名称<TAB>别名列表」。全部在本进程内拼好：
@@ -184,9 +217,9 @@ _plugins_list() {
 
 # 目录 id 缺失/非法与 alias 冲突：插件会静默消失或静默失效，必须报出来
 _plugins_bad() {
-  local bad kind alias who
-  while IFS= read -r bad; do
-    [ -n "$bad" ] && _bad "$bad" "给该插件目录写合法 id 的 plugin.conf，或删掉这个目录"
+  local kind alias who dir reason fix
+  while IFS=$'\t' read -r dir reason fix; do
+    [ -n "$dir" ] && _bad "$dir（$reason）" "$fix"
   done < <(doctor_plugin_bad_dirs)
   while IFS=$'\t' read -r kind alias who; do
     [ -n "$kind" ] || continue

@@ -18,7 +18,7 @@ _PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}
 _PLUGIN_TOGGLE_TIMEOUT="${TOGGLE_REQUIRES_TIMEOUT:-0.1}"
 
 declare -g _PLUGIN_DIR="" _PLUGIN_CONF="" _PLUGIN_FIRST_PARTY=0 _PLUGIN_ID="" _PLUGIN_MISSING=""
-declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_TOGGLE_REQUIRES_OUT=""
+declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_TOGGLE_REQUIRES_OUT="" _PLUGIN_BAD=""
 declare -ga _PLUGIN_ENABLED_CACHE=()
 declare -g _PLUGIN_ENABLED_CACHE_LOADED=0
 declare -ga _PLUGIN_LINES=()
@@ -87,37 +87,57 @@ plugin_find() {
   return 1
 }
 
-# 遍历用户 + 仓库插件目录，用户优先（同 id 覆盖）
-# 每行 id<TAB>dir<TAB>first_party<TAB>bad_reason，正常行第 4 列为空。
-# 坏目录（id 缺失/非法）默认跳过，给 --bad 时以 id="-" 输出，第 4 列写原因。
-plugin_scan_dirs() {
-  local show_bad=0
-  [ "${1:-}" = "--bad" ] && show_bad=1
-  local root dir rbad
-  local -A seen=()
-  for root in "$_PLUGIN_USER_DIR" "$_PLUGIN_REPO_DIR"; do
-    [ -d "$root" ] || continue
-    for dir in "$root"/*/; do
-      mapfile -t _PLUGIN_LINES 2> /dev/null < "${dir}plugin.conf" || continue
-      if ! _plugin_lines_id; then
-        [ "$show_bad" = 1 ] && printf -- '-\t%s\t0\t%s\n' "${dir%/}" 'plugin.conf 里没有有效 id'
-        continue
-      fi
-      case "$_PLUGIN_ID" in
-        '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
-          [ "$show_bad" = 1 ] && printf -- '-\t%s\t0\t%s\n' "${dir%/}" "id 只能用字母数字与 . _ -，且不以符号开头：$_PLUGIN_ID"
-          continue
-          ;;
-      esac
-      [ -n "${seen[$_PLUGIN_ID]:-}" ] && continue
-      seen[$_PLUGIN_ID]=1
-      rbad=0
-      [ "$root" = "$_PLUGIN_REPO_DIR" ] && rbad=1
-      printf '%s\t%s\t%s\t\n' "$_PLUGIN_ID" "${dir%/}" "$rbad"
-    done
-  done
+# 读 <dir>/plugin.conf 并校验 id：成功写 _PLUGIN_ID，失败写 _PLUGIN_BAD
+plugin_read_dir() { # <dir>
+  _PLUGIN_ID=""
+  _PLUGIN_BAD="plugin.conf 里没有有效 id"
+  _PLUGIN_LINES=()
+  mapfile -t _PLUGIN_LINES 2> /dev/null < "$1/plugin.conf" || return 1
+  _plugin_lines_id || return 1
+  case "$_PLUGIN_ID" in
+    '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
+      _PLUGIN_BAD="id 只能用字母数字与 . _ -，且不以符号开头：$_PLUGIN_ID"
+      return 1
+      ;;
+  esac
+  _PLUGIN_BAD=""
+  return 0
 }
 
+# 遍历用户 + 仓库插件目录，用户优先（同 id 覆盖）
+# 每行 id<TAB>dir<TAB>first_party<TAB>；坏目录由 doctor 单独检查。
+plugin_scan_dirs() {
+  local dir id line
+  local -A row_of=() emitted=()
+  local -a ids=()
+
+  # 用户目录：存 id→目录，按 plugins.conf 的 enabled 顺序输出，其余按目录名
+  for dir in "$_PLUGIN_USER_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    plugin_read_dir "$dir" || continue
+    [ -n "${row_of[$_PLUGIN_ID]:-}" ] && continue
+    row_of[$_PLUGIN_ID]="${dir%/}"
+    ids+=("$_PLUGIN_ID")
+  done
+  plugin_enabled "" || true
+  for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
+    [ -n "${row_of[$id]:-}" ] && [ -z "${emitted[$id]:-}" ] || continue
+    emitted[$id]=1
+    printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
+  done
+  for id in "${ids[@]}"; do
+    [ -n "${emitted[$id]:-}" ] && continue
+    emitted[$id]=1
+    printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
+  done
+
+  # 内置：list.conf 就是清单与顺序（一行一个 id）；emitted 跳过用户覆盖
+  [ -r "$_PLUGIN_REPO_DIR/list.conf" ] || return 0
+  while IFS= read -r id; do
+    [ -z "${emitted[$id]:-}" ] || continue
+    printf '%s\t%s\t1\t\n' "$id" "$_PLUGIN_REPO_DIR/$id"
+  done < "$_PLUGIN_REPO_DIR/list.conf"
+}
 # <id>：第三方是否在启用列表里
 # 进程内缓存：render/ui-keys/merged_ids 会按插件循环调用，不能每次重读 plugins.conf
 plugin_enabled() {
