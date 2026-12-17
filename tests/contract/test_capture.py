@@ -12,8 +12,8 @@ SCRIPT = 'bash "$OMAKASE_HOME/tools/capture.sh"'
 
 
 @pytest.mark.parametrize("argv", ["out.png", "--all"])
-def test_missing_output_config_refuses_to_run(sh, argv: str):
-    """仓库里的 capture.conf 故意留空 capture_output：没配就拍不到别人的显示器。"""
+def test_empty_xout_refuses_to_run(sh, argv: str):
+    """显式把 XOUT 置空时不拍（避免拍到别人的显示器）。"""
     r = sh(f"{SCRIPT} {argv}", env={"XOUT": ""}).assert_rc(1)
     assert "capture_output" in r.err, r
 

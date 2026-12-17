@@ -3,10 +3,10 @@
 
 set -euo pipefail
 
-OMAKASE_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+TOOLS_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+OMAKASE_HOME="$(cd "$TOOLS_DIR/.." && pwd)"
 source "$OMAKASE_HOME/lib/core/import.sh"
 import core/path
-path.config_dir CAPTURE_CONFIG_DIR
 path.state_dir CAPTURE_STATE_DIR
 COLORS_DIR="$OMAKASE_HOME/themes/colors"
 STATE_FILE="$CAPTURE_STATE_DIR/theme/current"
@@ -49,12 +49,10 @@ while [ $# -gt 0 ]; do
 done
 [ "$ALL" = 1 ] || [ -n "$OUT" ] || usage
 
-# 显示器相关：仓库默认 + 用户覆盖，环境变量优先级最高（两个 conf 都是本项目的格式，固定路径）
+# 显示器相关：脚本同目录的 capture.conf + 环境变量覆盖
 # shellcheck disable=SC1090
-for f in "$OMAKASE_HOME/tools/capture.conf" "$CAPTURE_CONFIG_DIR/capture.conf"; do
-  [ -f "$f" ] && . "$f"
-done
-XOUT="${XOUT:-${capture_output:-}}"
+. "$TOOLS_DIR/capture.conf"
+XOUT="${XOUT-${capture_output-}}"
 MODE_CAPTURE="${MODE_CAPTURE:-${capture_mode:-2560x1440}}"
 RATE_CAPTURE="${RATE_CAPTURE:-${capture_rate:-60}}"
 MODE_NATIVE="${MODE_NATIVE:-${capture_mode_native:-2560x1440}}"
@@ -62,7 +60,7 @@ RATE_NATIVE="${RATE_NATIVE:-${capture_rate_native:-60}}"
 DESKTOP="${DESKTOP:-${capture_desktop:-I}}"
 
 if [ -z "$XOUT" ]; then
-  echo "需要先配置 capture_output（xrandr 输出名，例如 DP-0）：写进 ~/.config/omakase/capture.conf" >&2
+  echo "需要先配置 capture_output（xrandr 输出名，例如 DP-0）：写进 tools/capture.conf" >&2
   exit 1
 fi
 SESSION="theme-shot"
