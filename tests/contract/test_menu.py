@@ -252,7 +252,7 @@ def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     assert root.splitlines() == ["主题", "壁纸", "终端字体", "系统", "关于"], root
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     system = cancel.read_text()
-    assert "插件开关" in system and "体检" in system, system
+    assert "插件功能" in system and "功能开关" in system and "体检" in system, system
 
 
 def test_doctor_page_shows_final_report(run, box: Sandbox, cancel, script):

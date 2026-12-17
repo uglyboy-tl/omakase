@@ -22,4 +22,4 @@ plugin_run() {
   omakase plugin run "$id"
 }
 
-menu_loop "插件" plugin_items plugin_run
+menu_loop "插件功能" plugin_items plugin_run

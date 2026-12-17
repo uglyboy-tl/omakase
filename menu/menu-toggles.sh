@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# menu-toggles.sh - 开关页：列出「标签<TAB><空><TAB><空><TAB>开/关」（GUI 靠 rofi tab-stops 分列），选中即翻转
+# menu-toggles.sh - 功能开关页：列出「标签<TAB><空><TAB><空><TAB>开/关」（GUI 靠 rofi tab-stops 分列），选中即翻转
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "开关页：列出开关，选中即翻转" "$@"
+page_boot "功能开关页：列出插件开关，选中即翻转" "$@"
 
 # 菜单项与 rows 同序：用行号回查 id，名称重名也不会取错
 toggle_items() {
@@ -30,4 +30,4 @@ toggle_run() {
   omakase plugin toggle "$key" > /dev/null || return 0
 }
 
-menu_loop "开关" toggle_items toggle_run
+menu_loop "功能开关" toggle_items toggle_run

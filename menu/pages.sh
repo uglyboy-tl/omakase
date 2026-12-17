@@ -11,8 +11,8 @@ MENU_PAGE_TABLE=(
   'terminal-font|终端字体|root|换终端字体'
   'system|系统|root|系统设置'
   # plugins 页在没有任何插件菜单项时由 menu-system.sh 隐藏
-  'plugins|插件|system|插件菜单'
-  'toggles|插件开关|system|插件开关'
+  'plugins|插件功能|system|插件提供的功能入口'
+  'toggles|功能开关|system|插件提供的开关'
   'keys|快捷键|system|快捷键一览'
   'doctor|体检|system|体检与修复建议'
   'about|关于|root|关于'
