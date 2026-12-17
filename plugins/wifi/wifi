@@ -4,7 +4,6 @@
 
 set -euo pipefail
 
-DIVIDER="────────────"
 MENU_THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-menu.rasi"
 WDEV=""
 SSIDS=()
@@ -104,7 +103,6 @@ menu() {
     if [ "${INUSE[$i]}" = "*" ]; then mark="*"; else mark=""; fi
     items+=("$mark"$'\t'"${SSIDS[$i]}")
   done
-  items+=("$DIVIDER" "返回")
 
   choice="$(pick "无线网络" "${items[@]}")" || return 0
   [ -n "$choice" ] || return 0

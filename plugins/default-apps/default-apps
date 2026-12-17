@@ -3,8 +3,6 @@
 
 set -euo pipefail
 
-DIVIDER="────────────"
-
 # 类别|mime（第一个是主 mime，用来显示当前默认）；分类表参考 xdgctl 的 mimetypes.h
 CATEGORY_ROWS=(
   '浏览器|text/html x-scheme-handler/http x-scheme-handler/https'
@@ -169,28 +167,20 @@ category_menu() { # <标签> <mimes>
   done < <(candidates_for "$mimes")
 
   if [ "${#items[@]}" -eq 0 ]; then
-    items+=("（无可用应用）")
-    ids+=("noop")
+    omakase notify "$label：没有可用应用"
+    return 0
   fi
-  items+=("$DIVIDER" "返回")
-  ids+=("noop" "back")
 
   choice="$(pick "$label" "${items[@]}")" || return 0
   [ -n "$choice" ] || return 0
   index_of idx "$choice" "${items[@]}" || return 0
   id="${ids[$idx]}"
-  case "$id" in
-    noop) ;;
-    back) return 0 ;;
-    *)
-      if set_default "$id" "$mimes"; then
-        omakase notify "已设为默认：${DESKTOP_NAME[$id]:-$id}（$label）"
-      else
-        omakase notify -e "设置默认失败：$id"
-        return 1
-      fi
-      ;;
-  esac
+  if set_default "$id" "$mimes"; then
+    omakase notify "已设为默认：${DESKTOP_NAME[$id]:-$id}（$label）"
+  else
+    omakase notify -e "设置默认失败：$id"
+    return 1
+  fi
 }
 
 main_menu() {
@@ -211,18 +201,12 @@ main_menu() {
       fi
       rows+=("$row")
     done
-    items+=("$DIVIDER" "返回")
-    rows+=("noop" "back")
 
     choice="$(pick "默认应用" "${items[@]}")" || return 0
     [ -n "$choice" ] || return 0
     index_of idx "$choice" "${items[@]}" || continue
     row="${rows[$idx]}"
-    case "$row" in
-      noop) ;;
-      back) return 0 ;;
-      *) category_menu "${row%%|*}" "${row#*|}" ;;
-    esac
+    category_menu "${row%%|*}" "${row#*|}"
   done
 }
 

@@ -114,7 +114,7 @@ def test_toggles_page_lists_plugin_toggles(run, box: Sandbox, cancel):
     run("menu", "toggles", env={"DISPLAY": ":0"}).assert_rc(0)
     items = cancel.read_text()
     # 仓库里的 dunst-pause / polybar-float 都有 toggle；GUI 用空列跳过前两个停靠点，状态靠第三停靠点右对齐
-    assert any(line == "免打扰\t\t\t关" for line in items.splitlines()), items
+    assert any(line == "Dunst 免打扰\t\t\t关" for line in items.splitlines()), items
 
 
 def test_keys_page_shows_framework_labels(run, box: Sandbox, cancel):
@@ -215,7 +215,7 @@ def test_toggles_page_tui_keeps_inline_status(run, box: Sandbox, script):
     script("fzf", f"cat > {rows}\nexit 1\n")
     run("menu", "toggles", "--tui", env={"DISPLAY": ":0"}).assert_rc(0)
     got = rows.read_text()
-    assert "免打扰：关" in got
+    assert "Dunst 免打扰：关" in got
     assert "\t" not in got, repr(got)
 
 

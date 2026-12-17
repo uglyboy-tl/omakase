@@ -3,7 +3,6 @@
 
 set -euo pipefail
 
-DIVIDER="────────────"
 MENU_THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-menu.rasi"
 BACKEND=""
 SINK_IDS=()
@@ -126,7 +125,6 @@ menu() {
     if [ "${SINK_IDS[$i]}" = "$SINK_DEFAULT" ]; then mark="*"; else mark=""; fi
     items+=("$mark"$'\t'"${SINK_NAMES[$i]}")
   done
-  items+=("$DIVIDER" "返回")
 
   choice="$(pick "音频输出" "${items[@]}")" || return 0
   [ -n "$choice" ] || return 0
