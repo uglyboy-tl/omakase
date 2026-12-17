@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# touchpad - 触控板开关：xinput enable / disable 设备
+# 契约: requires | <0|1> [settle]
+
+set -euo pipefail
+
+# 从 xinput 设备名里认触控板（常见的 Synaptics/ELAN/SynPS/2 都会带 TouchPad/Touchpad/触摸板）
+find_touchpad() {
+  local name id
+  while IFS= read -r name; do
+    case "${name,,}" in
+      *touchpad* | *触摸板* | *触控板*) ;;
+      *) continue ;;
+    esac
+    id="$(xinput list --id-only "$name" 2> /dev/null | head -n1 || true)"
+    if [ -n "$id" ]; then
+      printf '%s\n' "$id"
+      return 0
+    fi
+  done < <(xinput list --name-only 2> /dev/null)
+  return 1
+}
+
+set_touchpad() {
+  local state="$1" settle="${2:-}" tries=1 i id=""
+  [ -n "$settle" ] && tries=15
+  for ((i = 0; i < tries; i++)); do
+    id="$(find_touchpad || true)"
+    [ -n "$id" ] && break
+    [ "$i" -lt $((tries - 1)) ] && sleep 0.2
+  done
+  if [ -z "$id" ]; then
+    # 关的时候设备不存在也算「已关」，登录重放不该失败
+    [ "$state" = 0 ] && return 0
+    printf '未找到触控板\n' >&2
+    return 1
+  fi
+  if [ "$state" = 1 ]; then
+    xinput enable "$id"
+  else
+    xinput disable "$id"
+  fi
+}
+
+case "${1:-}" in
+  requires) printf '%s\n' "xinput" ;;
+  0 | 1) set_touchpad "$1" "${2:-}" ;;
+  *)
+    printf '用法: toggle requires | 0 | 1 [settle]\n' >&2
+    exit 2
+    ;;
+esac

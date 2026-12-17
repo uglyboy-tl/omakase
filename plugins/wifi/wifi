@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# wifi - 无线网络插件：nmcli 列无线网络，连接到选中的或断开当前连接
+# requires=nmcli wpa_cli：wpa_cli 随 wpasupplicant，用来挡掉没有无线环境的机器；实际操作走 nmcli
+
+set -euo pipefail
+
+DIVIDER="────────────"
+MENU_THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-menu.rasi"
+WDEV=""
+SSIDS=()
+INUSE=()
+
+pick() {
+  local prompt="$1"
+  shift
+  local -a theme_arg=()
+  [ -f "$MENU_THEME" ] && theme_arg=(-theme "$MENU_THEME")
+  printf '%s\n' "$@" | rofi -dmenu "${theme_arg[@]}" -p "$prompt"
+}
+
+index_of() {
+  local -n __out="$1"
+  local want="$2"
+  shift 2
+  local item n=0
+  for item in "$@"; do
+    if [ "$item" = "$want" ]; then
+      __out="$n"; return 0
+    fi
+    n=$((n + 1))
+  done
+  __out=-1
+  return 1
+}
+
+# 找第一块无线设备（nmcli 设备清单里 TYPE=wifi 的第一项）
+find_wifi_device() {
+  local line device type rest
+  WDEV=""
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    device="${line%%:*}"
+    rest="${line#*:}"
+    type="${rest%%:*}"
+    if [ "$type" = wifi ]; then
+      WDEV="$device"
+      return 0
+    fi
+  done < <(nmcli -t -f DEVICE,TYPE device 2> /dev/null || true)
+  return 1
+}
+
+# <nmcli -t 转义串>：还原 `\:` 与 `\\` 转义
+_unescape_nmcli() {
+  local s="$1" out="" c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [ "$c" = '\' ] && [ $((i + 1)) -lt "${#s}" ]; then
+      i=$((i + 1))
+      c="${s:i:1}"
+    fi
+    out+="$c"
+  done
+  printf '%s' "$out"
+}
+
+# <nmcli wifi list 输出，一行 IN-USE:SSID:SIGNAL>：同名 SSID 只留先出现（信号最高）的一条
+parse_wifi_list() {
+  local inuse ssid rest line
+  local -A seen=()
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    inuse="${line%%:*}"
+    [ "$inuse" = "*" ] || inuse=""
+    # 从两端切：inuse 与 signal 不含冒号，中间的 SSID 可能被转义成 `\:`
+    rest="${line#*:}"
+    ssid="$(_unescape_nmcli "${rest%:*}")"
+    [ -n "$ssid" ] || continue
+    if [ -n "${seen[$ssid]:-}" ]; then continue; fi
+    seen[$ssid]=1
+    SSIDS+=("$ssid")
+    INUSE+=("$inuse")
+  done
+}
+
+menu() {
+  local i mark choice idx ssid
+  local -a items=()
+
+  if ! find_wifi_device; then
+    omakase notify "没有检测到无线网卡"
+    return 0
+  fi
+
+  SSIDS=()
+  INUSE=()
+  parse_wifi_list < <(nmcli -t -f IN-USE,SSID,SIGNAL device wifi list 2> /dev/null || true)
+  if [ "${#SSIDS[@]}" -eq 0 ]; then
+    omakase notify "没有发现无线网络"
+    return 0
+  fi
+
+  for i in "${!SSIDS[@]}"; do
+    if [ "${INUSE[$i]}" = "*" ]; then mark="*"; else mark=""; fi
+    items+=("$mark"$'\t'"${SSIDS[$i]}")
+  done
+  items+=("$DIVIDER" "返回")
+
+  choice="$(pick "无线网络" "${items[@]}")" || return 0
+  [ -n "$choice" ] || return 0
+  index_of idx "$choice" "${items[@]}" || return 0
+  [ "$idx" -lt "${#SSIDS[@]}" ] || return 0
+  ssid="${SSIDS[$idx]}"
+
+  if [ "${INUSE[$idx]}" = "*" ]; then
+    if nmcli device disconnect "$WDEV" > /dev/null 2>&1; then
+      omakase notify "已断开无线网络：$ssid"
+    else
+      omakase notify -e "断开失败：$ssid"
+    fi
+  elif nmcli device wifi connect "$ssid" > /dev/null 2>&1; then
+    omakase notify "已连接无线网络：$ssid"
+  else
+    omakase notify -e "连接失败：$ssid（需要密码或认证时用 nmtui）"
+  fi
+}
+
+main() {
+  menu
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

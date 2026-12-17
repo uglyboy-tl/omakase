@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# audio-output - 音频输出插件：列出 sink，选中后用 wpctl / pactl 切换默认输出
+
+set -euo pipefail
+
+DIVIDER="────────────"
+MENU_THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-menu.rasi"
+BACKEND=""
+SINK_IDS=()
+SINK_NAMES=()
+SINK_DEFAULT=""
+
+# 从 stdin 的 `wpctl status` 解析 Audio > Sinks 段（无音频段时数组留空）
+parse_wpctl_status() {
+  local line id name in_sinks=0
+  SINK_IDS=()
+  SINK_NAMES=()
+  SINK_DEFAULT=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      *'Sinks:'*)
+        in_sinks=1; continue
+        ;;
+      *'Sources:'* | *'Filters:'* | *'Streams:'*)
+        if [ "$in_sinks" = 1 ]; then break; fi
+        continue
+        ;;
+      'Video'*)
+        if [ "$in_sinks" = 1 ]; then break; fi
+        continue
+        ;;
+    esac
+    [ "$in_sinks" = 1 ] || continue
+    [[ $line =~ ^[^0-9]*([0-9]+)\.[[:space:]]*([^[]*) ]] || continue
+    id="${BASH_REMATCH[1]}"
+    name="${BASH_REMATCH[2]}"
+    name="${name%"${name##*[![:space:]]}"}"
+    [ -n "$name" ] || name="sink $id"
+    SINK_IDS+=("$id")
+    SINK_NAMES+=("$name")
+    if [[ ${line%%[0-9]*} == *'*'* ]]; then SINK_DEFAULT="$id"; fi
+  done
+}
+
+# <默认 sink 名>：从 stdin 的 `pactl list short sinks` 解析
+parse_pactl_sinks() {
+  local line id name rest
+  SINK_IDS=()
+  SINK_NAMES=()
+  SINK_DEFAULT=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    id="${line%%$'\t'*}"
+    rest="${line#*$'\t'}"
+    name="${rest%%$'\t'*}"
+    [ -n "$name" ] || continue
+    SINK_IDS+=("$id")
+    SINK_NAMES+=("$name")
+    if [ "$name" = "${1:-}" ]; then SINK_DEFAULT="$id"; fi
+  done
+}
+
+load_sinks() {
+  SINK_IDS=()
+  SINK_NAMES=()
+  SINK_DEFAULT=""
+  BACKEND=""
+  if command -v wpctl > /dev/null 2>&1; then
+    local status
+    status="$(wpctl status 2> /dev/null || true)"
+    parse_wpctl_status <<< "$status"
+    [ "${#SINK_IDS[@]}" -gt 0 ] && BACKEND=wpctl
+  fi
+  # wpctl 在但 PipeWire 没跑（或只有 PulseAudio）时没有 sink：回落 pactl
+  if [ -z "$BACKEND" ] && command -v pactl > /dev/null 2>&1; then
+    local list def
+    list="$(pactl list short sinks 2> /dev/null || true)"
+    def="$(pactl get-default-sink 2> /dev/null || true)"
+    parse_pactl_sinks "$def" <<< "$list"
+    [ "${#SINK_IDS[@]}" -gt 0 ] && BACKEND=pactl
+  fi
+}
+
+set_sink() { # <index>
+  local id="${SINK_IDS[$1]}" name="${SINK_NAMES[$1]}"
+  case "$BACKEND" in
+    wpctl) wpctl set-default "$id" ;;
+    pactl) pactl set-default-sink "$name" ;;
+    *) return 1 ;;
+  esac
+}
+
+pick() {
+  local prompt="$1"
+  shift
+  local -a theme_arg=()
+  [ -f "$MENU_THEME" ] && theme_arg=(-theme "$MENU_THEME")
+  printf '%s\n' "$@" | rofi -dmenu "${theme_arg[@]}" -p "$prompt"
+}
+
+index_of() {
+  local -n __out="$1"
+  local want="$2"
+  shift 2
+  local item n=0
+  for item in "$@"; do
+    if [ "$item" = "$want" ]; then
+      __out="$n"; return 0
+    fi
+    n=$((n + 1))
+  done
+  __out=-1
+  return 1
+}
+
+menu() {
+  local i mark choice idx
+  local -a items=()
+  load_sinks
+  if [ "${#SINK_IDS[@]}" -eq 0 ]; then
+    omakase notify -e "没有可切换的音频输出设备"
+    return 0
+  fi
+
+  for i in "${!SINK_IDS[@]}"; do
+    if [ "${SINK_IDS[$i]}" = "$SINK_DEFAULT" ]; then mark="*"; else mark=""; fi
+    items+=("$mark"$'\t'"${SINK_NAMES[$i]}")
+  done
+  items+=("$DIVIDER" "返回")
+
+  choice="$(pick "音频输出" "${items[@]}")" || return 0
+  [ -n "$choice" ] || return 0
+  index_of idx "$choice" "${items[@]}" || return 0
+  [ "$idx" -lt "${#SINK_IDS[@]}" ] || return 0
+
+  if set_sink "$idx"; then
+    omakase notify "已切换音频输出：${SINK_NAMES[$idx]}"
+  else
+    omakase notify -e "切换音频输出失败：${SINK_NAMES[$idx]}"
+    return 1
+  fi
+}
+
+main() {
+  menu
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

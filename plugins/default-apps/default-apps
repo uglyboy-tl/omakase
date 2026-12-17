@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# default-apps - 默认应用插件：按类别列出可用应用，选中后用 xdg-mime 注册为默认
+
+set -euo pipefail
+
+DIVIDER="────────────"
+
+# 类别|mime（第一个是主 mime，用来显示当前默认）；分类表参考 xdgctl 的 mimetypes.h
+CATEGORY_ROWS=(
+  '浏览器|text/html x-scheme-handler/http x-scheme-handler/https'
+  '文件管理器|inode/directory'
+  '文本编辑器|text/plain'
+  '图像查看器|image/jpeg image/png image/gif image/webp image/svg+xml'
+  'PDF 阅读器|application/pdf'
+  '视频播放器|video/mp4 video/x-matroska video/webm'
+  '音频播放器|audio/mpeg audio/ogg audio/flac'
+  '邮件客户端|x-scheme-handler/mailto message/rfc822'
+  '压缩包管理|application/zip application/x-tar application/x-7z-compressed'
+  '种子下载|application/x-bittorrent x-scheme-handler/magnet'
+  # 以下四类照 xdgctl 的 mimetypes.h 备着，需要时取消注释即可（注释掉的不参与菜单）
+  # '代码编辑器|text/x-csrc text/x-python text/x-javascript application/x-shellscript'
+  # '文字处理|application/vnd.openxmlformats-officedocument.wordprocessingml.document application/msword application/vnd.oasis.opendocument.text'
+  # '电子表格|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/vnd.ms-excel application/vnd.oasis.opendocument.spreadsheet'
+  # '演示文稿|application/vnd.openxmlformats-officedocument.presentationml.presentation application/vnd.ms-powerpoint application/vnd.oasis.opendocument.presentation'
+)
+
+DESKTOP_IDS=()
+declare -gA DESKTOP_NAME=() DESKTOP_MIMES=() DESKTOP_HIDDEN=() _DESKTOP_SEEN=() _DESKTOP_DELETED=()
+
+# <desktop 的 MimeType 值> <空格分隔的目标 mime>
+has_mime() {
+  local mimes=";$1;" want
+  for want in $2; do
+    if [[ $mimes == *";$want;"* ]]; then return 0; fi
+  done
+  return 1
+}
+
+# 扫 XDG applications 目录：用户目录优先，同名 desktop 只取先出现的一份
+scan_desktops() {
+  local dir f id line entry name mimes hidden deleted rest d
+  local -a dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
+
+  rest="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  while [ -n "$rest" ]; do
+    d="${rest%%:*}"
+    if [ "$d" = "$rest" ]; then rest=""; else rest="${rest#*:}"; fi
+    if [ -n "$d" ]; then dirs+=("$d/applications"); fi
+  done
+
+  DESKTOP_IDS=()
+  DESKTOP_NAME=()
+  DESKTOP_MIMES=()
+  DESKTOP_HIDDEN=()
+  _DESKTOP_SEEN=()
+  _DESKTOP_DELETED=()
+
+  for dir in "${dirs[@]}"; do
+    [ -d "$dir" ] || continue
+    for f in "$dir"/*.desktop; do
+      [ -f "$f" ] || continue
+      id="${f##*/}"
+      entry=0 name="" mimes="" hidden=0 deleted=0
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+          '[Desktop Entry]') entry=1 ;;
+          '['*) entry=0 ;;
+          Name=*)
+            if [ "$entry" = 1 ] && [ -z "$name" ]; then name="${line#Name=}"; fi
+            ;;
+          MimeType=*)
+            if [ "$entry" = 1 ] && [ -z "$mimes" ]; then mimes="${line#MimeType=}"; fi
+            ;;
+          NoDisplay=true)
+            if [ "$entry" = 1 ]; then hidden=1; fi
+            ;;
+          Hidden=true)
+            if [ "$entry" = 1 ]; then deleted=1; fi
+            ;;
+        esac
+      done < "$f"
+
+      if [ -n "${_DESKTOP_SEEN[$id]:-}" ]; then
+        # 用户用 Hidden=true 删掉同名条目时，后面的同名项一并不算
+        if [ "${_DESKTOP_DELETED[$id]:-}" = 1 ]; then continue; fi
+        # 同名覆盖（用户目录优先）常省略 MimeType：显示属性用覆盖项，MimeType 取并集
+        if [ -n "$mimes" ]; then
+          DESKTOP_MIMES[$id]="${DESKTOP_MIMES[$id]:+${DESKTOP_MIMES[$id]};}$mimes"
+        fi
+        continue
+      fi
+      _DESKTOP_SEEN[$id]=1
+      if [ "$deleted" = 1 ]; then
+        _DESKTOP_DELETED[$id]=1
+        continue
+      fi
+
+      # NoDisplay=true 只影响菜单是否显示，不代表应用不存在（不少默认程序就是这种条目）
+      DESKTOP_IDS+=("$id")
+      DESKTOP_NAME[$id]="${name:-$id}"
+      DESKTOP_MIMES[$id]="$mimes"
+      DESKTOP_HIDDEN[$id]="$hidden"
+    done
+  done
+}
+
+# <mimes>：输出 `id<TAB>名称`，能打开其中任一 mime 的应用
+# 同名条目合并（如 Edge 的 com.microsoft.Edge.desktop 与 microsoft-edge.desktop），
+# 优先保留 NoDisplay 非 true 的那份
+candidates_for() {
+  local id name pass
+  local -A seen=()
+  for pass in 0 1; do
+    for id in "${DESKTOP_IDS[@]}"; do
+      [ "${DESKTOP_HIDDEN[$id]}" = "$pass" ] || continue
+      has_mime "${DESKTOP_MIMES[$id]}" "$1" || continue
+      name="${DESKTOP_NAME[$id]}"
+      if [ -n "${seen[$name]:-}" ]; then continue; fi
+      seen[$name]=1
+      printf '%s\t%s\n' "$id" "$name"
+    done
+  done
+}
+
+set_default() { # <desktop-id> <mimes>
+  local mime
+  for mime in $2; do
+    xdg-mime default "$1" "$mime" || return 1
+  done
+}
+
+MENU_THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/omakase-menu.rasi"
+
+pick() {
+  local prompt="$1"
+  shift
+  local -a theme_arg=()
+  # 两列靠 TSV 的 TAB 分列，对齐由菜单主题的 tab-stops 负责（同快捷键页）
+  [ -f "$MENU_THEME" ] && theme_arg=(-theme "$MENU_THEME")
+  printf '%s\n' "$@" | rofi -dmenu "${theme_arg[@]}" -p "$prompt"
+}
+
+index_of() {
+  local -n __out="$1"
+  local want="$2"
+  shift 2
+  local item n=0
+  for item in "$@"; do
+    if [ "$item" = "$want" ]; then
+      __out="$n"; return 0
+    fi
+    n=$((n + 1))
+  done
+  __out=-1
+  return 1
+}
+
+category_menu() { # <标签> <mimes>
+  local label="$1" mimes="$2" main_mime="${2%% *}"
+  local cur id name mark choice idx
+  local -a items=() ids=()
+
+  cur="$(xdg-mime query default "$main_mime" 2> /dev/null || true)"
+  while IFS=$'\t' read -r id name; do
+    [ -n "$id" ] || continue
+    if [ "$id" = "$cur" ]; then mark="*"; else mark=""; fi
+    items+=("$mark"$'\t'"$name")
+    ids+=("$id")
+  done < <(candidates_for "$mimes")
+
+  if [ "${#items[@]}" -eq 0 ]; then
+    items+=("（无可用应用）")
+    ids+=("noop")
+  fi
+  items+=("$DIVIDER" "返回")
+  ids+=("noop" "back")
+
+  choice="$(pick "$label" "${items[@]}")" || return 0
+  [ -n "$choice" ] || return 0
+  index_of idx "$choice" "${items[@]}" || return 0
+  id="${ids[$idx]}"
+  case "$id" in
+    noop) ;;
+    back) return 0 ;;
+    *)
+      if set_default "$id" "$mimes"; then
+        omakase notify "已设为默认：${DESKTOP_NAME[$id]:-$id}（$label）"
+      else
+        omakase notify -e "设置默认失败：$id"
+        return 1
+      fi
+      ;;
+  esac
+}
+
+main_menu() {
+  local row label mimes cur choice idx
+  local -a items=() rows=()
+
+  while true; do
+    items=()
+    rows=()
+    for row in "${CATEGORY_ROWS[@]}"; do
+      label="${row%%|*}"
+      mimes="${row#*|}"
+      cur="$(xdg-mime query default "${mimes%% *}" 2> /dev/null || true)"
+      if [ -n "$cur" ]; then
+        items+=("$label"$'\t'"${DESKTOP_NAME[$cur]:-$cur}")
+      else
+        items+=("$label"$'\t'"未设置")
+      fi
+      rows+=("$row")
+    done
+    items+=("$DIVIDER" "返回")
+    rows+=("noop" "back")
+
+    choice="$(pick "默认应用" "${items[@]}")" || return 0
+    [ -n "$choice" ] || return 0
+    index_of idx "$choice" "${items[@]}" || continue
+    row="${rows[$idx]}"
+    case "$row" in
+      noop) ;;
+      back) return 0 ;;
+      *) category_menu "${row%%|*}" "${row#*|}" ;;
+    esac
+  done
+}
+
+main() {
+  scan_desktops
+  main_menu
+}
+
+# 被 source 时不自动执行（测试可以逐函数调）
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi
