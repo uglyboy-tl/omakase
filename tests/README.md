@@ -81,6 +81,7 @@ bash 走 `BASH_ENV` + xtrace。`lib/core/` 是 bashlet 上游逐字拷贝、由�
 
 ## 不在自动化范围
 
+- `tools/` 开发工具（如 `capture.sh`）：不是运行时产品，不写测试。
 - `bin/omakase-setup`：改系统状态，靠 `--dry-run` 人工过。
 - `vendor/`：第三方。
 - 端到端（`setup → 渲染 → doctor → uninstall`）：见 `docs/known-issues.md`。
