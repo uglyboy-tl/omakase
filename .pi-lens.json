@@ -1,0 +1,9 @@
+{
+  "languages": {
+    "shell": {
+      "format": {
+        "enabled": false
+      }
+    }
+  }
+}
