@@ -1,14 +1,14 @@
 # 性能护栏的预算：唯一来源。改这里，不需要动 Python。
 #
 # 列：命令 | bash 进程 ≤ | 执行命令 ≤ | 实测倍数 | 用法 | 说明
-#   - 空位写 `-`。倍数写 `-` 的两种情况：`-v` 是分母本身；其余是耗时由外部后端或交互
-#     主导（真机换后端就变），只锁结构指标
+#   - 空位写 `-`。倍数写 `-` 的几种情况：`-v` 是分母本身；耗时由外部后端或交互
+#     主导（真机换后端就变），只锁结构指标；idle 行只锁常驻进程的空闲结构指标
 #   - 倍数 = **实测值**：min(命令) ÷ min(`omakase -v`)，抵消机器快慢；容差统一在
 #     `budgets.py` 的 TOLERANCE（比例）+ NOISE_MS（绝对毫秒）；定值只写在那两个常量，这里不拄数字
 #   - 用法：weight（结构指标）/ ratio（参数化比值）/ menu（菜单首屏）/ theme（全量渲染，交替测）/
 #     same（同主题短路：签名未变就跳过渲染）/ fonts（字体页，用例自己播种字体与样张索引）/
-#     plugin（`plugin run` 基线，用例播种 no-op 插件）。后几种的 argv 含占位或用例自建环境，
-#     不进参数化的 weight/ratio 用例，由各自的专用用例同时断结构与耗时。
+#     plugin（`plugin run` 基线，用例播种 no-op 插件）/ idle（常驻进程空闲窗口）。后几种的 argv
+#     含占位或用例自建环境，不进参数化的 weight/ratio 用例，由各自的专用用例同时断结构与耗时。
 #   - 分组只是给人看的：按「同类命令相邻」排，加一行不必纠结位置。
 #
 # 预算是回归护栏，不是目标值：改动合理地增加了层数或工作量，就在同一次提交里改这里。
@@ -20,51 +20,54 @@
 #
 # 命令                         进程  命令数  实测   用法     说明
 # ---- 入口与只读查询 ----
--v                             | 1  | 338  | 1.0  | weight | 入口只加载 core/args（比值分母）
---help                         | 1  | 582  | 1.2  | both   | 帮助不扫插件目录（小分节用 bash 排序省 fork）
-config ui_font_size            | 1  | 427  | 1.0  | both   | 读配置不加载渲染器
-config ui_font_family ui_font_size nerd_font | 1 | 463 | 1.0 | both | 读配置（渲染与脚本都要）
+-v                             | 1  | 333  | 1.0  | weight | 入口只加载 core/args（比值分母）
+--help                         | 1  | 579  | 1.3  | both   | 帮助不扫插件目录（小分节用 bash 排序省 fork）
+config ui_font_size            | 1  | 422  | 1.1  | both   | 读配置不加载渲染器
+config ui_font_family ui_font_size nerd_font | 1 | 458 | 1.1 | both | 读配置（渲染与脚本都要）
 
 # ---- UI：列表与查询 ----
-ui-theme --list                | 3  | 543  | 1.7  | both   | 主题列表不逐主题 fork
-ui-terminal-font --list        | 5  | 573  | 1.8  | weight | 字体页（fc-list）
-ui-wallpaper --list            | 3  | 581  | 1.8  | both   | 内置+用户目录合并排序；不逐风格起子进程
-ui-wallpaper --preview all     | 1  | 1059 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
-ui-wallpaper --refresh         | 1  | 599  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
-ui-keys                        | 1  | 405  | 3.4  | both   | 键位批量解析：单次 Python 引擎 + 元数据
-ui-polybar-popup <theme> -- -dmenu | 5 | 450 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
+ui-theme --list                | 3  | 538  | 1.8  | both   | 主题列表不逐主题 fork
+ui-terminal-font --list        | 5  | 568  | 1.8  | weight | 字体页（fc-list）
+ui-wallpaper --list            | 3  | 576  | 1.8  | both   | 内置+用户目录合并排序；不逐风格起子进程
+ui-wallpaper --preview all     | 1  | 1054 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
+ui-wallpaper --refresh         | 1  | 594  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
+ui-keys                        | 1  | 396  | 3.8  | both   | 键位批量解析：单次 Python 引擎 + 元数据
+ui-polybar-popup <theme> -- -dmenu | 5 | 446 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
 
 # ---- 主题渲染 ----
-ui-theme <名>                  | 6  | 1301 | 6.0  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
-ui-theme <同名>                | 1  | 1015 | 3.5  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
+ui-theme <名>                  | 6  | 1300 | 6.1  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
+ui-theme <同名>                | 1  | 1030 | 3.6  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
 # 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
-menu                           | 2  | 449  | 3.2  | both   | 首屏路由（不取页面数据）
-menu theme                     | 8  | 2370 | 6.4  | menu   | 主题页；current/list/previews 三项并行取
-menu keys                      | 4  | 933  | 7.5  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
-menu keys --tui                | 4  | 1017 | 7.0  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
-menu terminal-font             | 15 | 2556 | 6.3  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
-menu wallpaper                 | 8  | 2724 | 6.5  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
+menu                           | 2  | 446  | 3.2  | both   | 首屏路由（不取页面数据）
+menu theme                     | 8  | 2353 | 6.4  | menu   | 主题页；current/list/previews 三项并行取
+menu keys                      | 4  | 922  | 7.4  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
+menu keys --tui                | 4  | 1006 | 7.1  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
+menu terminal-font             | 15 | 2540 | 6.5  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
+menu wallpaper                 | 8  | 2707 | 6.6  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
-plugin list                    | 1  | 850  | 2.8  | both   | 插件清单不读渲染/菜单（含 7 个第一方插件的校验）
-plugin menu                    | 1  | 617  | 2.2  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
-plugin toggle --list           | 4  | 832  | 2.8  | both   | 每插件一次 requires 探活（含 stay-awake 的 bash 脚本），循环里多一次 fork 就会涨
-plugin paths bindings.sxhkd    | 1  | 510  | 2.0  | both   | 安装器取第一方键位文件路径
-plugin run <noop>              | 1  | 460  | 1.9  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
-plugin run launcher            | 6  | 905  | 3.6  | both   | polybar 点击
-plugin run powermenu           | 7  | 930  | 4.2  | both   | polybar 点击
-plugin run bluetooth --status  | 1  | 493  | 3.9  | both   | polybar 每 10s；固定 2 次 bluetoothctl（show + devices Connected）
-plugin run bluetooth           | 3  | 957  | 6.7  | both   | 点击/键位；一次 show 供四个状态，Paired/Connected 直接带名字（共 3 次）
+plugin list                    | 1  | 1275 | 2.7  | both   | 插件清单不读渲染/菜单（含 12 个第一方插件的校验）
+plugin menu                    | 1  | 844  | 2.3  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
+plugin toggle --list           | 6  | 953  | 3.0  | both   | 每插件一次 requires 探活（含 stay-awake 的 bash 脚本），循环里多一次 fork 就会涨
+plugin paths bindings.sxhkd    | 1  | 525  | 2.0  | both   | 安装器取第一方键位文件路径
+plugin run <noop>              | 1  | 455  | 2.0  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
+plugin run launcher            | 1  | 841  | 3.2  | both   | polybar 点击
+plugin run powermenu           | 6  | 1001 | 4.4  | both   | polybar 点击
+plugin run bluetooth --status  | 1  | 491  | 4.3  | both   | polybar 每 10s；固定 2 次 bluetoothctl（show + devices Connected）
+plugin run bluetooth           | 3  | 949  | 7.0  | both   | 点击/键位；一次 show 供四个状态，Paired/Connected 直接带名字（共 3 次）
 
 # ---- 会话与 systemd ----
-sys-session                    | 2  | 438  | 2.7  | both   | 登录时 oneshot（无事可做也退 0）
-sys-session --x-ready          | 1  | 411  | 1.5  | both   | 三个 unit 的 ExecStartPre
+sys-session                    | 1  | 433  | 2.8  | both   | 登录时 oneshot（无事可做也退 0）
+sys-session --x-ready          | 1  | 406  | 1.8  | both   | 三个 unit 的 ExecStartPre
+# idle：常驻进程的空闲观察窗（budgets.py 的 IDLE_SECONDS 秒）内的 bash 进程/命令上限；
+# 不许随轮询次数线性爆涨，屏保服务的空闲 tick 另由单测锁零 fork
+sys-session --watch            | 4  | 12   | -    | idle   | 每 5s 一次 _x_inode 探活；多一层循环或子 shell 都会超
 
 # ---- 键位触发的后端命令 ----
-volume get                     | 1  | 445  | 1.3  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
-volume up                      | 7  | 548  | 3.4  | both   | sxhkd 键位（后端降级链）
-brightness up                  | 4  | 654  | 2.9  | both   | sxhkd 键位（DDC/CI 回退）
-screenshot                     | 4  | 467  | 3.2  | both   | sxhkd 键位
-notify                         | 1  | 394  | 1.3  | both   | 插件与脚本常调
+volume get                     | 1  | 440  | 1.8  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
+volume up                      | 7  | 543  | 3.8  | both   | sxhkd 键位（后端降级链）
+brightness up                  | 4  | 600  | 3.3  | both   | sxhkd 键位（DDC/CI 回退）
+screenshot                     | 2  | 450  | 2.8  | both   | sxhkd 键位
+notify                         | 1  | 389  | 1.7  | both   | 插件与脚本常调

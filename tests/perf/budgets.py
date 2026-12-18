@@ -16,6 +16,8 @@ ROUNDS = 12
 WARMUP = 2
 MENU_ROUNDS = 5
 THEME_ROUNDS = 6
+# 常驻进程的空闲观察窗（秒）：里的 fork / 唤醒次数预算写在 budgets.txt 的 idle 行
+IDLE_SECONDS = 7.0
 
 # 表里的倍数是实测值，这里是允许的波动：沙盒 min 已经很稳（±5%），留出来的是跨机器
 # 的差（不同的 bash/awk/rofi 实现）。想整体放宽或收紧只改这一个数，不要往表里加余量。
@@ -33,11 +35,11 @@ class Budget:
     pids: int | None
     commands: int | None
     ratio: float | None
-    usage: str  # weight | ratio | both | menu | theme | same | fonts | plugin
+    usage: str  # weight | ratio | both | menu | theme | same | fonts | plugin | idle
     note: str
 
 
-USAGES = {"weight", "ratio", "both", "menu", "theme", "same", "fonts", "plugin"}
+USAGES = {"weight", "ratio", "both", "menu", "theme", "same", "fonts", "plugin", "idle"}
 
 
 def load(path: pathlib.Path | None = None) -> list[Budget]:
@@ -82,6 +84,7 @@ THEME = next((b for b in BUDGETS if b.usage == "theme"), None)
 SAME = next((b for b in BUDGETS if b.usage == "same"), None)
 FONTS = next((b for b in BUDGETS if b.usage == "fonts"), None)
 PLUGIN = next((b for b in BUDGETS if b.usage == "plugin"), None)
+IDLE = next((b for b in BUDGETS if b.usage == "idle"), None)
 assert MENU is not None and MENU.ratio is not None, "budgets.txt 缺 menu 行（用法列写 menu）"
 assert THEME is not None and THEME.ratio is not None, "budgets.txt 缺 theme 行（用法列写 theme）"
 assert SAME is not None and None not in (SAME.pids, SAME.commands, SAME.ratio), (
@@ -92,4 +95,7 @@ assert FONTS is not None and None not in (FONTS.pids, FONTS.commands, FONTS.rati
 )
 assert PLUGIN is not None and None not in (PLUGIN.pids, PLUGIN.commands, PLUGIN.ratio), (
     "budgets.txt 的 plugin 行要同时写出进程、命令数与倍数"
+)
+assert IDLE is not None and None not in (IDLE.pids, IDLE.commands), (
+    "budgets.txt 的 idle 行要同时写出进程与命令数"
 )
