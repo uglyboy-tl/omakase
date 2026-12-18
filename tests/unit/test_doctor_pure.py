@@ -94,7 +94,6 @@ def test_feature_requirements_come_from_descriptor_files(sh):
     r = sh("import doctor/deps\n_deps_descriptor_rows").assert_rc(0)
     rows = r.out.splitlines()
     assert any(row.startswith("api/volume\tbad\tcmd:wpctl|pactl|amixer\t") for row in rows), rows
-    assert any(row.startswith("api/screenshot\tbad\tcmd:maim\t") for row in rows), rows
     assert any(row.startswith("sys-screensaver\tbad\tlib:Xss\t") for row in rows), rows
     assert any(row.startswith("wallpaper/kde\tnote\tcmd:qdbus|qdbus6\t") for row in rows), rows
 
@@ -106,7 +105,9 @@ def test_wallpaper_preset_spec_lookup(sh):
 
 def test_deps_audit_detects_undeclared_and_unused_and_clean(sh, box: Sandbox):
     src = box.root / "comp.sh"
-    src.write_text('#!/usr/bin/env bash\nmissing_tool foo\nbash -n "$1"\n')
+    src.write_text(
+        '#!/usr/bin/env bash\nhelper() { :; }\nhelper\nmissing_tool foo\nbash -n "$1"\nawk 1\n'
+    )
     rows = (
         "R\tapi/demo\tbad\tcmd:bash\tBash\n"
         "R\tapi/demo\tnote\tcmd:unused_tool\tUnused\n"
@@ -118,6 +119,8 @@ def test_deps_audit_detects_undeclared_and_unused_and_clean(sh, box: Sandbox):
 """
     ).assert_rc(0)
     assert "api/demo\tundeclared\tcmd:missing_tool" in r.out, r
+    assert "cmd:helper" not in r.out, f"源文件内定义的函数调用不该算外部依赖：{r}"
+    assert "cmd:awk" not in r.out, "基础系统命令不该被当成组件依赖：" + r.out
     assert "api/demo\tunused\tcmd:unused_tool" in r.out, r
     assert "api/demo\tunused\tcmd:bash" not in r.out, r
 
@@ -161,8 +164,8 @@ def test_requires_descriptor_path_convention(sh):
     code = """import requires
 requires_descriptor_for_source "$OMAKASE_HOME/lib/api/volume.sh"
 printf '%s|%s\n' "$_REQUIRES_SELF_OWNER" "${_REQUIRES_SELF_FILE##*/}"
-requires_descriptor_component "$OMAKASE_HOME/lib/api/brightness/requires.conf"
-requires_descriptor_for_source "$OMAKASE_HOME/lib/api/brightness/api.sh"
+requires_descriptor_component "$OMAKASE_HOME/lib/api/brightness.requires.conf"
+requires_descriptor_for_source "$OMAKASE_HOME/lib/api/brightness.sh"
 printf '%s\n' "$_REQUIRES_SELF_OWNER"
 """
     r = sh(code).assert_rc(0)

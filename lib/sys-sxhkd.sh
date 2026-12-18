@@ -42,9 +42,15 @@ _sxhkd_takeover() {
 }
 
 sxhkd_daemon() {
-  args.init "快捷键守护进程（前台运行，由 systemd unit 拉起）"
+  args.init "快捷键守护进程（前台运行，由 systemd unit 拉起；--restart 重载 unit）"
   args.add_options "replace" "" "先清掉已有的 sxhkd 实例再启动（unit 用）"
+  args.add_options "restart" "" "重启 systemd unit（框架键位 super+Escape 用）"
   args.process "$@"
+
+  if args.has "--restart"; then
+    systemctl --user restart omakase-sxhkd.service
+    return
+  fi
 
   command -v sxhkd > /dev/null 2>&1 || {
     printf 'sxhkd 未安装，请用你的包管理器装上\n' >&2

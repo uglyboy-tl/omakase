@@ -42,7 +42,7 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 
 | 谁来调 | 实现 | 命令名 |
 |---|---|---|
-| 人、菜单、插件、unit | `lib/api/<名字>/api.sh` 或 `lib/<名字>.sh` | 无前缀 |
+| 人、菜单、插件、unit | `lib/api/<名字>/api.sh` 或 `lib/api/<名字>.sh` | 无前缀 |
 | 人手动操作 | `lib/ui-<名字>.sh` | `ui-<名字>` |
 | 只由 unit 或安装器 | `lib/sys-<名字>.sh` | `sys-<名字>` |
 
@@ -67,6 +67,10 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 组件里用 `lib/requires.sh` 的 `requires_check_self` 做快速启用判断，结果看
 `REQUIRES_MISSING` / `REQUIRES_OPTIONAL_MISSING`，后端顺序在 `REQUIRES_COMMANDS`；
 不要在代码里再写一遍命令列表。doctor 会自动收集所有组件并报启用状态，同时静态审计声明与源码是否一致。
+
+只声明「组件专有、可能缺、缺了会坏或需要 doctor 报出来」的依赖：`deps_audit.py` 的 `BASE_COMMANDS`
+已把 coreutils / util-linux / procps 等系统工具与 `BASE_LIBS` 的 libX11 当基线，不要重复写；
+运行时已有降级且不需要 doctor 报告的（如 api/screenshot 的外部工具）也不要再声明。
 
 ## 加常驻服务
 

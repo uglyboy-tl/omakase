@@ -85,3 +85,9 @@ def test_daemon_replace_flag_kills_even_in_systemd(run, box: Sandbox, script):
     env = {"SXHKD_CONF_DIR": conf, "INVOCATION_ID": "1"}
     run("sys-sxhkd", "--replace", env=env).assert_rc(0)
     assert "pkill -x sxhkd" in box.called(), box.called()
+
+
+def test_restart_restarts_systemd_unit(run, box: Sandbox, script):
+    script("systemctl", f"""printf 'systemctl %s\\n' "$*" >> {box.calls}""")
+    run("sys-sxhkd", "--restart").assert_rc(0)
+    assert "systemctl --user restart omakase-sxhkd.service" in box.called(), box.called()

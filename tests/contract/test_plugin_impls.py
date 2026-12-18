@@ -198,7 +198,8 @@ def float_stubs(script, box: Sandbox) -> None:
 def test_polybar_float_requires(script, box: Sandbox):
     float_stubs(script, box)
     r = sh_toggle(box, "polybar-float", "requires")
-    assert "xprop" in r.out and "picom" in r.out, r
+    assert "picom" in r.out and "xdotool" in r.out, r
+    assert "xprop" not in r.out, "xprop 是 core 依赖，插件不再重复声明"
 
 
 def test_polybar_float_sets_and_removes_property(script, run, box: Sandbox):

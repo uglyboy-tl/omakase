@@ -21,8 +21,8 @@ def test_each_dependency_has_three_columns(deps: list[str]):
     assert not bad, bad
 
 
-def test_core_dependency_with_bash_present(deps: list[str]):
-    assert "core\tbash\tpresent" in "\n".join(deps)
+def test_core_dependency_with_python3_present(deps: list[str]):
+    assert "core\tpython3\tpresent" in "\n".join(deps)
 
 
 def test_missing_is_subset_of_full_list(deps: list[str], missing: list[str]):

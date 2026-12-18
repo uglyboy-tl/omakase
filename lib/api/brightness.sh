@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# api/brightness/api.sh - 亮度：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
+# api/brightness.sh - 亮度：外接屏走 ddcutil（DDC/CI），内置屏回退 brightnessctl / xbacklight
 
 import core/args core/cache config api/notify plugin/alias requires
 

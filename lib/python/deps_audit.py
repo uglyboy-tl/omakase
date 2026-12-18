@@ -30,7 +30,24 @@ test times trap true type typeset ulimit umask unalias unset wait . [ ]] ! { } [
 )
 
 
-def collect_functions(root: pathlib.Path) -> set[str]:
+# 基础系统工具（coreutils / util-linux / procps / sed / awk 等）不列入组件依赖：
+# 它们属于系统基线，缺了不是某个组件能单独降级的问题，逐个声明只会制造噪音。
+BASE_COMMANDS = set(
+    """
+awk basename bash cat chmod cp cut date dirname expr find flock grep head hostname id ln ls
+md5sum mkdir mkfifo mktemp mv paste pgrep pkill readlink realpath rm sed seq setsid sha256sum sh
+sleep sort stat tail tee timeout touch tr uname uniq wc whoami xargs
+""".split()
+)
+# X11 是桌面基础环境；libX11 缺了整个会话都起不来，不作为组件级依赖重复声明
+BASE_LIBS = {"X11"}
+
+
+def _add_functions(funcs: set[str], text: str) -> None:
+    funcs.update(re.findall(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*\(\)", text, re.M))
+
+
+def collect_functions(root: pathlib.Path, extra_files: tuple[str, ...] = ()) -> set[str]:
     funcs: set[str] = set()
     for base in ("lib", "bin", "menu", "plugins", "themes", "tools"):
         top = root / base
@@ -54,9 +71,15 @@ def collect_functions(root: pathlib.Path) -> set[str]:
                 text = p.read_text(errors="ignore")
             except OSError:
                 continue
-            funcs.update(
-                re.findall(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*\(\)", text, re.M)
-            )
+            _add_functions(funcs, text)
+    # 用户插件（~/.config/omakase/plugins/…）不在仓库目录内，但同样要识别它自己的函数，
+    # 否则会把 helper 调用误报成未声明的命令依赖
+    for name in extra_files:
+        try:
+            text = pathlib.Path(name).read_text(errors="ignore")
+        except OSError:
+            continue
+        _add_functions(funcs, text)
     return funcs
 
 
@@ -515,9 +538,19 @@ def main(argv: list[str]) -> int:
         return 2
     root = pathlib.Path(argv[1])
     rows, owner_unit, sources = parse_input(sys.stdin.read())
-    funcs = collect_functions(root)
+    root_resolved = root.resolve()
+    extra_files = tuple(
+        dict.fromkeys(
+            src
+            for paths in sources.values()
+            for src in paths
+            if not pathlib.Path(src).resolve().is_relative_to(root_resolved)
+        )
+    )
+    funcs = collect_functions(root, extra_files)
 
-    baseline_cmds: set[str] = set()
+    baseline_cmds: set[str] = set(BASE_COMMANDS)
+    baseline_libs: set[str] = set(BASE_LIBS)
     declared: dict[str, dict[str, set[str]]] = {}
     for owner, _level, spec, _label in rows:
         unit = owner_unit.get(owner)
@@ -556,7 +589,7 @@ def main(argv: list[str]) -> int:
             print(f"{unit}\tundeclared\tcmd:{c}")
         for m in sorted(used_py - entry["py"]):
             print(f"{unit}\tundeclared\tpy:{m}")
-        for libname in sorted(used_lib - entry["lib"]):
+        for libname in sorted(used_lib - entry["lib"] - baseline_libs):
             print(f"{unit}\tundeclared\tlib:{libname}")
         dynamic = any(
             k in text

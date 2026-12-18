@@ -46,6 +46,6 @@ set_float() {
 }
 
 case "${1:-}" in
-  requires) printf '%s\n' "picom polybar xdotool xprop" ;;
+  requires) printf '%s\n' "picom polybar xdotool" ;;
   0 | 1) set_float "$1" "${2:-}" ;;
 esac

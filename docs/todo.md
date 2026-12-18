@@ -7,9 +7,10 @@
 
 ## 能力层（lib/api）
 
-- [ ] `lib/api/{brightness,clipboard,screenshot}/api.sh` 保留目录形态（`<名字>/api.sh`）不是命名没统一：
-      这几块后续还要扩展，先别把 `api.sh` 拍平成 `lib/api/<名字>.sh`；扩展做完再决定收不收拢。
-      （`notify.sh` / `volume.sh` 目前是平的；`power/` 有多个子命令所以是目录。）
+- [ ] `lib/api/clipboard/api.sh` 保留目录形态（`<名字>/api.sh`）不是命名没统一：
+      后续可能扩展后端（剪贴板有多套同类命令），先别拍平成 `lib/api/<名字>.sh`；
+      扩展做完再决定收不收拢。（`notify.sh` / `volume.sh` / `brightness.sh` 已拍平；
+      `screenshot/` 带内置 X11 脚本所以是目录；`power/` 有多个子命令所以是目录。）
 
 ## 功能缺口（参考 omarchy 的菜单，按「X11 通用 / 我们的分层能不能落」筛过）
 

@@ -7,15 +7,12 @@
 source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
 import core/args config api/power/logout api/power/screensaver plugin/alias
 
-# 重启进固件设置：systemd 251+ 支持 --firmware-setup（需要 UEFI）；
-# legacy BIOS 或老 systemd 上退回到 reboot2bios（装了才用）
+# 重启进固件设置：systemd 251+ 的 --firmware-setup（需要 UEFI）
 _power_reboot_bios() {
-  if systemctl reboot --firmware-setup 2> /dev/null; then
-    return 0
-  fi
-  command -v reboot2bios > /dev/null 2>&1 && exec reboot2bios
-  printf '无法进入固件设置：需要 UEFI + systemd ≥ 251，或安装 reboot2bios\n' >&2
-  return 1
+  systemctl reboot --firmware-setup || {
+    printf '无法进入固件设置：需要 UEFI + systemd ≥ 251\n' >&2
+    return 1
+  }
 }
 
 # sleep 前先锁屏：配了 locker_command 才值得锁（没配只会出无认证遮罩）；

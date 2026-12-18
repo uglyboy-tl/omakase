@@ -37,9 +37,9 @@ _register_commands() {
   args.add_subcommand_from config config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
   args.add_subcommand_from api/notify notify "发一条通知 notify [-e|--error] <文本>" notify_cli
   args.add_subcommand_from api/clipboard/api clipboard "写剪贴板 clipboard [-t <mime>] [文件]，不给文件就读 stdin" clipboard_cli
-  args.add_subcommand_from api/screenshot/api screenshot "截图 screenshot [region|full|copy|copy-full]" screenshot_cli
+  args.add_subcommand_from api/screenshot/api screenshot "截图 screenshot [full|region]（region 需配置支持选区的 screenshot_tool）" screenshot_cli
   args.add_subcommand_from api/volume volume "音量 volume {up|down|mute}（后端自适应）" volume_cli
-  args.add_subcommand_from api/brightness/api brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
+  args.add_subcommand_from api/brightness brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
   args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>] [主题名]（all 为保留值）" "$OMAKASE_HOME/themes/cli"
@@ -51,7 +51,7 @@ _register_commands() {
   args.add_subcommand_exec doctor "分段体检（--json 机器可读；子命令 deps / artifacts）" "$OMAKASE_HOME/lib/doctor/cli.sh"
 
   args.add_subcommand_from sys-session sys-session "会话初始化：壁纸 → 熄屏策略 → 开关；--watch 常驻监听 X 重建" session_cli
-  args.add_subcommand_from sys-sxhkd sys-sxhkd "快捷键守护进程（前台运行）" sxhkd_daemon
+  args.add_subcommand_from sys-sxhkd sys-sxhkd "快捷键守护进程 sys-sxhkd [--replace|--restart]（前台运行；--restart 重启 unit）" sxhkd_daemon
   args.add_subcommand_exec sys-screensaver "屏保服务：实现 org.freedesktop.ScreenSaver（unit 用）" "$OMAKASE_HOME/lib/sys-screensaver/service.py"
 }
 
