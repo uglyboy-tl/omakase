@@ -107,6 +107,33 @@ doctor_conf_default() {
   printf '%s' "$found"
 }
 
+# <值>：没有落在引号外/未转义的空格；用 shell 写法判断而不是只看首尾引号
+_doctor_conf_value_ok() {
+  local value="$1" i ch quote="" escaped=0
+  for ((i = 0; i < ${#value}; i++)); do
+    ch="${value:i:1}"
+    if [ "$escaped" = 1 ]; then
+      escaped=0
+      continue
+    fi
+    if [ "$ch" = '\' ] && [ "$quote" != "'" ]; then
+      escaped=1
+      continue
+    fi
+    case "$ch" in
+      \" | \')
+        if [ -z "$quote" ]; then
+          quote="$ch"
+        elif [ "$quote" = "$ch" ]; then
+          quote=""
+        fi
+        ;;
+      [[:space:]]) [ -n "$quote" ] || return 1 ;;
+    esac
+  done
+  return 0
+}
+
 # 本地配置：能解析、不写没声明的 key
 doctor_config_file() {
   _report_section '配置（生效值；`*` = 被本地配置覆盖）'
@@ -130,11 +157,9 @@ doctor_config_file() {
     key="${line%%=*}"
     key="${key//[[:space:]]/}"
     [ -n "${known[$key]:-}" ] || _bad "本地配置里未知 key：$key（不会生效）" "删掉这行；可用键见 defaults/default.conf 与插件 defaults.conf"
-    # 值含空格却没加引号：source 时会被当成「赋值 + 命令」，整行静默失效
-    case "${line#*=}" in
-      '' | \"*\" | \'*\') ;;
-      *[[:space:]]*) _bad "本地配置的值含空格但没加引号（整行不会生效）：$line" '把值包进双引号，如 key="a b"' ;;
-    esac
+    # 值含未转义空格却没加引号：source 时会被当成「赋值 + 命令」，整行静默失效
+    _doctor_conf_value_ok "${line#*=}" ||
+      _bad "本地配置的值含空格但没加引号（整行不会生效）：$line" '把值包进双引号，如 key="a b"'
   done < "$OMAKASE_CONF_LOCAL_FILE"
 }
 

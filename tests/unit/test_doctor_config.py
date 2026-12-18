@@ -91,6 +91,18 @@ def test_missing_screenshot_tool_is_a_note(sh, box: Sandbox):
     assert "回退内置全屏" in r.out, r
 
 
+def test_unquoted_space_in_value_is_reported(sh, box: Sandbox):
+    box.write_conf("ui_font_family=Sarasa UI SC\n")
+    r = sh("import doctor/config\ndoctor_config_file").assert_rc(0)
+    assert "没加引号" in r.out, r
+
+
+def test_escaped_or_quoted_spaces_are_accepted(sh, box: Sandbox):
+    box.write_conf('ui_font_family=更纱黑体\\ UI\\ SC\nmono_font_fallback="A B, C"\n')
+    r = sh("import doctor/config\ndoctor_config_file").assert_rc(0)
+    assert "没加引号" not in r.out, r
+
+
 def test_indented_comment_is_ignored(sh, box: Sandbox):
     box.write_conf("  # 缩进注释\nvolume_step=5\n")
     r = sh("import doctor/config\ndoctor_config_file\ndoctor_config_values").assert_rc(0)

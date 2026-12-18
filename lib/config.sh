@@ -183,7 +183,15 @@ config_set() {
     _config_rewrite_local "$key" ""
     return
   fi
-  printf -v quoted '%q' "$value"
+  if [[ $value =~ ^[A-Za-z0-9_./:@,+%-]*$ ]]; then
+    quoted="$value"
+  else
+    quoted="${value//\\/\\\\}"
+    quoted="${quoted//\"/\\\"}"
+    quoted="${quoted//\$/\\\$}"
+    quoted="${quoted//\`/\\\`}"
+    quoted="\"$quoted\""
+  fi
   _config_rewrite_local "$key" "$key=$quoted"
 }
 

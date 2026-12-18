@@ -57,6 +57,7 @@ def test_config_set_updates_in_place_and_preserves_other_lines(run, box: Sandbox
     text = (box.config / "omakase" / "local.conf").read_text()
     assert "# 注释" in text and "volume_step=7" in text, text
     assert "ui_font_family=OldFont" not in text, text
+    assert 'ui_font_family="Sarasa UI SC"' in text, text
     assert run("config", "ui_font_family").out.strip() == "Sarasa UI SC"
     assert box.files() == {"config/omakase/local.conf"}, box.files()
 
@@ -67,6 +68,16 @@ def test_config_set_appends_missing_key_and_quotes_values(run, box: Sandbox):
     run("config", "set", "screenshot_dir", value).assert_rc(0)
     text = (box.config / "omakase" / "local.conf").read_text()
     assert "volume_step=8" in text, text
+    assert "screenshot_dir=\"a 'quoted' \\$HOME value\"" in text, text
+    assert run("config", "screenshot_dir").out.strip() == value
+
+
+def test_config_set_escapes_quotes_backticks_and_backslashes(run, box: Sandbox):
+    value = r'say "hi" `cmd` $HOME \ end'
+    run("config", "set", "screenshot_dir", value).assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    expected = r'screenshot_dir="say \"hi\" \`cmd\` \$HOME \\ end"' + "\n"
+    assert text == expected, text
     assert run("config", "screenshot_dir").out.strip() == value
 
 
