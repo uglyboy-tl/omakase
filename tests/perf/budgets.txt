@@ -68,6 +68,6 @@ sys-session --watch            | 4  | 12   | -    | idle   | 每 5s 一次 _x_in
 # ---- 键位触发的后端命令 ----
 volume get                     | 1  | 445  | 1.8  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
 volume up                      | 7  | 550  | 3.6  | both   | sxhkd 键位（后端降级链）
-brightness up                  | 4  | 603  | 3.2  | both   | sxhkd 键位（DDC/CI 回退）
+brightness up                  | 3  | 595  | 2.9  | both   | sxhkd 键位（DDC/CI 回退）
 screenshot                     | 2  | 477  | 2.8  | both   | sxhkd 键位
 notify                         | 1  | 415  | 1.9  | both   | 插件与脚本常调
