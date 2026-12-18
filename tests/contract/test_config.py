@@ -49,3 +49,68 @@ def test_config_follows_xdg(run, box: Sandbox):
     """配置只从沙盒里的 XDG 读，不碰真实 ~/.config。"""
     write_conf(box, "ui_font_family=SandboxFont\n")
     assert run("config", "ui_font_family").out.strip() == "SandboxFont"
+
+
+def test_config_set_updates_in_place_and_preserves_other_lines(run, box: Sandbox):
+    write_conf(box, "# 注释\nvolume_step=7\nui_font_family=OldFont\n")
+    run("config", "set", "ui_font_family", "Sarasa UI SC").assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    assert "# 注释" in text and "volume_step=7" in text, text
+    assert "ui_font_family=OldFont" not in text, text
+    assert run("config", "ui_font_family").out.strip() == "Sarasa UI SC"
+    assert box.files() == {"config/omakase/local.conf"}, box.files()
+
+
+def test_config_set_appends_missing_key_and_quotes_values(run, box: Sandbox):
+    write_conf(box, "volume_step=8\n")
+    value = "a 'quoted' $HOME value"
+    run("config", "set", "screenshot_dir", value).assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    assert "volume_step=8" in text, text
+    assert run("config", "screenshot_dir").out.strip() == value
+
+
+def test_config_set_rejects_bad_key_or_unknown_key(run, box: Sandbox):
+    r = run("config", "set", "Bad-Key", "x").assert_rc(1)
+    assert "不合法" in r.err, r
+    r = run("config", "set", "no_such_key", "x").assert_rc(1)
+    assert "未知配置键" in r.err, r
+    assert not (box.config / "omakase" / "local.conf").exists()
+
+
+def test_config_set_requires_key_and_value(run, box: Sandbox):
+    r = run("config", "set").assert_rc(1)
+    assert "用法" in r.err, r
+    r = run("config", "set", "volume_step").assert_rc(1)
+    assert "用法" in r.err, r
+
+
+def test_config_set_default_removes_local_key(run, box: Sandbox):
+    write_conf(box, "# 保留注释\nvolume_step=9\nui_font_family=OldFont\n")
+    run("config", "set", "volume_step", "5").assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    assert "volume_step=" not in text, text
+    assert "# 保留注释" in text and "ui_font_family=OldFont" in text, text
+    assert run("config", "volume_step").out.strip() == "5"
+
+
+def test_config_set_default_does_not_create_local_conf(run, box: Sandbox):
+    run("config", "set", "ui_font_size", "12").assert_rc(0)
+    assert not (box.config / "omakase" / "local.conf").exists()
+
+
+def test_config_set_plugin_default_removes_key(run, box: Sandbox):
+    write_conf(box, "bluetooth_scan_seconds=20\n")
+    run("config", "set", "bluetooth_scan_seconds", "10").assert_rc(0)
+    assert "bluetooth_scan_seconds=" not in (box.config / "omakase" / "local.conf").read_text()
+    assert run("config", "bluetooth_scan_seconds").out.strip() == "10"
+
+
+def test_config_reset_removes_key_and_validates(run, box: Sandbox):
+    write_conf(box, "osd=none\nvolume_step=7\n")
+    run("config", "reset", "osd").assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    assert "osd=" not in text and "volume_step=7" in text, text
+    assert run("config", "osd").out.strip() == "dunst"
+    assert run("config", "reset", "no_such_key").assert_rc(1)
+    assert run("config", "reset").assert_rc(1)

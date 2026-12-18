@@ -18,8 +18,12 @@ omakase doctor
 omakase menu           设置菜单
 omakase ui-theme       换主题      --list / --current / --preview <名|all>（all 为保留值）
 omakase ui-wallpaper   换壁纸风格  --refresh 按当前时段重设
-omakase ui-terminal-font 换终端等宽字体
+omakase ui-font       换字体（--scope interface|terminal，默认 interface）
 omakase ui-keys        快捷键一览
+omakase config set     写配置到 local.conf（<键> <值>；值等于默认值时删掉该行，只允许 defaults 已声明的键）
+omakase config reset   删除 local.conf 里的配置行，恢复默认值
+omakase screenshot     截图 [full|region]；--choices 列出 screenshot_tool 可选后端
+omakase notify         发通知；--choices 列出 osd 可选后端
 omakase process        start | stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停
 omakase power          shutdown | reboot | bios | suspend | hibernate | logout | lock | screensaver
 omakase doctor         体检诊断（--verbose 展开全部；--json 机器可读；deps / artifacts 子命令）

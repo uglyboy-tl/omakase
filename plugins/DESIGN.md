@@ -68,6 +68,7 @@
 
 ```
 omakase config <键>...            读配置（一行一个、与参数同序）
+omakase config set <键> <值>     写配置到 local.conf（只写 defaults 已声明的键；默认值会删行）
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
 omakase ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按 polybar 位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
