@@ -88,7 +88,7 @@ def system_bin() -> Path:
 
 
 # 沙盒里默认打掉的「会真动手」的外部命令：测试忘了 stub 时宁可什么也不做，
-# 也别去关真实桌面（bspc）、写真实剪贴板（xclip）、发真实通知（notify-send）。
+# 也别去关真实桌面（bspc）、发真实通知（notify-send）。
 # 需要验证「命令不存在」时自己 unlink 掉。
 AUTOSTUB = (
     "systemctl",
@@ -101,7 +101,6 @@ AUTOSTUB = (
     "feh",
     "magick",
     "convert",
-    "xclip",
     "notify-send",
     "dunstify",
     "pgrep",

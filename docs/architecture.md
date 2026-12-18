@@ -31,7 +31,7 @@ defaults/   配置默认值与默认键位片段    vendor/   第三方代码   
 ## 命令
 
 命令名就是分组：`ui-*` 是人手敲的界面入口，`sys-*` 只由 unit 与安装器调，`plugin` 管插件，
-其余（`menu` `notify` `clipboard` `config` `screenshot` `volume` `brightness` `power`）
+其余（`menu` `notify` `config` `screenshot` `volume` `brightness` `power`）
 是人和插件都会用的东西。
 
 约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）。

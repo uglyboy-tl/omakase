@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # plugin/alias.sh - 插件 alias 的执行入口（设计见 plugins/DESIGN.md「三」）：
-# api 接管（notify / clipboard / screenshot / volume / brightness / power）与
+# api 接管（notify / screenshot / volume / brightness / power）与
 # 独立命令（`omakase <词>` 找不到内置子命令）都走这里。用户目录优先，再找仓库。
 
 import core/path

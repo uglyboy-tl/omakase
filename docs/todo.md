@@ -5,22 +5,15 @@
   - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
     `ABOUT_FALLBACK` 已拆成 `about_output()`）
 
-## 能力层（lib/api）
-
-- [ ] `lib/api/clipboard/api.sh` 保留目录形态（`<名字>/api.sh`）不是命名没统一：
-      后续可能扩展后端（剪贴板有多套同类命令），先别拍平成 `lib/api/<名字>.sh`；
-      扩展做完再决定收不收拢。（`notify.sh` / `volume.sh` / `brightness.sh` 已拍平；
-      `screenshot/` 带内置 X11 脚本所以是目录；`power/` 有多个子命令所以是目录。）
-
 ## 功能缺口（参考 omarchy 的菜单，按「X11 通用 / 我们的分层能不能落」筛过）
 
 - [ ] 日常操作缺口：
-  - [ ] 剪贴板历史：X11 上要个常驻记录（如 clipmenu/clipmenud 或自写），菜单选一条写回 `omakase clipboard`；
+  - [ ] 剪贴板历史：X11 上要个常驻记录（如 clipmenu/clipmenud 或自写），菜单选一条写回剪贴板（用 xclip）；
         omarchy 的 Trigger > Clipboard History
   - [ ] 显示管理页：xrandr 列输出、开关、镜像、主屏（我们现在只拿 xrandr 给弹窗定位；
         omarchy 的 Hardware 里的笔记本屏/镜像开关）
   - [ ] 输入法 / 键盘布局：fcitx5 启停切换（现在只渲染它的主题）+ setxkbmap 布局切换
-  - [ ] Emoji 选择器：列表 + rofi/fzf，选中走 `omakase clipboard`（omarchy 的 Trigger > Emoji）
+  - [ ] Emoji 选择器：列表 + rofi/fzf，选中写剪贴板（用 xclip，omarchy 的 Trigger > Emoji）
 - 明确不搬：系统包的安装/卸载、包渠道与内核、Secure Boot/TPM/快照回滚/重置（系统层，不碰；
   用户级二进制小工具另见「小工具安装」）；
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；

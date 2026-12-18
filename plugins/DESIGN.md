@@ -13,7 +13,7 @@
 | 每个人都需要的桌面基础功能 | 是 | 否 |
 | 别的部件会调它（可被组合） | 是 | 否 |
 
-按这三条，`notify` / `osd` / `clipboard` / `screenshot` / `volume` / `brightness` 都在系统侧
+按这三条，`notify` / `osd` / `screenshot` / `volume` / `brightness` 都在系统侧
 （无界面、人人要、或被别的能力复用）；`bluetooth`（有 rofi 菜单）、`launcher` / `powermenu` /
 `calendar`（本身就是一整套界面）在插件侧。
 
@@ -39,7 +39,7 @@
 | 词是 | 谁执行 |
 |---|---|
 | `menu` / `ui-*` / `sys-*` | 系统，不能被抢 |
-| `notify` `clipboard` `screenshot` `volume` `brightness` `power` | 插件可以接管 |
+| `notify` `screenshot` `volume` `brightness` `power` | 插件可以接管 |
 | 系统不认识的词 | 插件 |
 
 留口子的范围窄，是因为子命令带着快捷键、帮助和 `doctor` 检查项——那是系统与使用者
@@ -70,7 +70,6 @@
 omakase config <键>...            读配置（一行一个、与参数同序）
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
-omakase clipboard [-t <mime>] [文件]  写剪贴板
 omakase ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按 polybar 位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
 omakase power <动作>              电源动作
 ```
@@ -101,7 +100,7 @@ omakase power <动作>              电源动作
 | 开关的依赖存在 | `plugin toggle` 开启前问 `toggle requires`，缺了拒绝开启并列出来 |
 | 图形会话 | 全部入口都在 X 里 |
 | 配置已合并 | 系统 → 插件 → 用户，插件只读自己的键 |
-| 通知/指示条/剪贴板后端 | 三个 api 内部处理，插件不管后端 |
+| 通知/指示条后端 | 两个 api 内部处理，插件不管后端 |
 
 ## 七、身份与状态
 

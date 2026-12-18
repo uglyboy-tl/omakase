@@ -20,7 +20,6 @@ SUBCOMMANDS = [
     "plugin",
     "config",
     "notify",
-    "clipboard",
     "screenshot",
     "volume",
     "brightness",
@@ -164,9 +163,9 @@ def test_plugin_alias_fallback_does_not_crash(run):
     assert r.err.strip() or r.out.strip(), r
 
 
-@pytest.mark.parametrize("name", ["version", "ui-screensaver", "sys-screensaver-dbus"])
+@pytest.mark.parametrize("name", ["version", "ui-screensaver", "sys-screensaver-dbus", "clipboard"])
 def test_removed_subcommands_stay_removed(run, name: str):
-    """这些名字曾经是子命令：`-v` 才是版本，屏保归在 power / sys-screensaver 下。"""
+    """这些名字曾经是子命令：`-v` 才是版本，屏保归在 power / sys-screensaver 下，剪贴板直接调 xclip。"""
     run(name).assert_rc(1)
 
 
