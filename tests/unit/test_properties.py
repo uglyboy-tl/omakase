@@ -10,12 +10,14 @@ import calendar
 import importlib
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 from xml.etree import ElementTree
 
 import hypothesis
 from hypothesis import strategies as st
 
-from support.omakase import PY_LIB
+from support.omakase import PY_LIB, Sandbox, run_cli
 
 if str(PY_LIB) not in sys.path:
     sys.path.insert(0, str(PY_LIB))
@@ -137,3 +139,68 @@ def test_ansi_roundtrip_keeps_visible_text(parts: list[tuple[str, str]]):
     visible = "".join(c for c, _, _ in again if c != "\x00")
     expected = "".join(chunk for _, chunk in parts)
     assert visible.rstrip() == expected.rstrip()
+
+
+@hypothesis.settings(max_examples=20, deadline=None)
+@hypothesis.given(
+    st.integers(min_value=1, max_value=100),
+    st.integers(min_value=1, max_value=100),
+    st.integers(min_value=1, max_value=4000),
+    st.integers(min_value=1, max_value=4000),
+)
+def test_image_cache_get_is_idempotent(width: int, height: int, max_w: int, max_h: int):
+    """同一张 PNG 同一尺寸连取两次（无需缩小、跳过 ImageMagick 的路径）：字节相同，缓存稳定。"""
+    image_cache = importlib.import_module("image_cache")
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + (13).to_bytes(4, "big")
+        + b"IHDR"
+        + width.to_bytes(4, "big")
+        + height.to_bytes(4, "big")
+        + b"\x08\x06\x00\x00\x00"
+        + b"payload"
+    )
+    # 只要 max_w/max_h 不小于原图两倍就跳过 ImageMagick，不碰外部命令
+    max_w = max(max_w, width * 2)
+    max_h = max(max_h, height * 2)
+    with tempfile.TemporaryDirectory(prefix="omakase-prop-") as tmp:
+        root = Path(tmp)
+        src = root / "a.png"
+        src.write_bytes(png)
+        old_cache_dir = getattr(image_cache, "CACHE_DIR")
+        setattr(image_cache, "CACHE_DIR", root / "cache")
+        try:
+            first = image_cache.get_png_bytes(str(src), max_w, max_h)
+            cache_file = image_cache.cache_path(str(src), max_w, max_h)
+            first_cache = cache_file.read_bytes()
+            second = image_cache.get_png_bytes(str(src), max_w, max_h)
+            assert first == second == png
+            assert cache_file.read_bytes() == first_cache
+            assert first_cache == png
+        finally:
+            setattr(image_cache, "CACHE_DIR", old_cache_dir)
+
+
+# 坏配置里只放 `键=值` 形式：不引入命令替换 / 分号 / 退出关键字，范围是坏值与坏格式
+_conf_key = st.text(alphabet="abcdefghij_", min_size=1, max_size=6)
+_conf_value = st.text(
+    alphabet=st.sampled_from("'\"\\# =\t-._"),
+    max_size=12,
+)
+_conf_lines = st.lists(st.tuples(_conf_key, _conf_value), max_size=6)
+
+
+@hypothesis.settings(max_examples=20, deadline=None)
+@hypothesis.given(_conf_lines)
+def test_arbitrary_bad_config_does_not_crash(lines: list[tuple[str, str]]):
+    """local.conf 是 source 的 shell：任意坏值 / 引号不平衡都不能让配置读取崩掉。"""
+    body = "".join(f"{key}={value}\n" for key, value in lines)
+    with tempfile.TemporaryDirectory(prefix="omakase-prop-") as tmp:
+        sandbox = Sandbox(Path(tmp) / "box")
+        conf = sandbox.config / "omakase" / "local.conf"
+        conf.parent.mkdir(parents=True, exist_ok=True)
+        conf.write_text(body)
+        done = run_cli(sandbox, ["config", "ui_font_size"])
+    assert done.rc == 0, f"local.conf={body!r}\n{done.err}"
+    assert "unbound variable" not in done.err, done.err
+    assert "Traceback (most recent call last)" not in done.err, done.err

@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import io
 import struct
+import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -22,7 +23,7 @@ def make_png(width: int, height: int) -> bytes:
 
 @pytest.fixture
 def preview(py_lib):
-    import image_preview
+    import image_preview  # pyright: ignore[reportMissingImports]
 
     return image_preview
 
@@ -314,3 +315,72 @@ def test_main_handles_missing_non_kitty_and_kitty_render(preview, monkeypatch, t
     )
     assert preview.main([str(image)]) == 0
     assert called == [str(image)]
+
+
+def test_fcntl_missing_and_malformed_tmux_cell_size(preview, monkeypatch):
+    monkeypatch.setattr(preview, "fcntl", None)
+    assert preview._ioctl_winsize(1) is None
+
+    monkeypatch.setenv("TMUX", "x")
+    monkeypatch.setattr(
+        preview.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="8 16 3\n")
+    )
+    assert preview._tmux_cell_size() is None
+
+
+def test_tmux_client_term_success_failure_and_default_env(preview, monkeypatch):
+    monkeypatch.setenv("TMUX", "1")
+    monkeypatch.setattr(
+        preview.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="xterm-ghostty\n")
+    )
+    assert preview._tmux_client_term({"TMUX": "1"}) == "xterm-ghostty"
+    assert preview.kitty_env_hint({"TMUX": "1"})
+    monkeypatch.setattr(
+        preview.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no tmux"))
+    )
+    assert preview._tmux_client_term({"TMUX": "1"}) == ""
+
+    monkeypatch.delenv("TMUX", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("TERM_PROGRAM", raising=False)
+    monkeypatch.delenv("KITTY_WINDOW_ID", raising=False)
+    monkeypatch.delenv("GHOSTTY_RESOURCES_DIR", raising=False)
+    assert preview.kitty_env_hint() is False
+
+
+def test_terminal_geometry_swallows_tty_open_error(preview, monkeypatch):
+    monkeypatch.setattr(preview, "_geometry_from_fileno", lambda *a, **k: None)
+    monkeypatch.setattr(builtins, "open", lambda *a, **k: (_ for _ in ()).throw(OSError("no tty")))
+    monkeypatch.setattr(
+        preview.shutil,
+        "get_terminal_size",
+        lambda fallback=None: SimpleNamespace(columns=70, lines=20),
+    )
+    assert preview.get_terminal_geometry(
+        1, cell_width_px=8, cell_height_px=16
+    ) == preview.TerminalGeometry(70, 20, 8, 16)
+
+
+def test_build_render_bytes_reads_stream_geometry_and_main_bad_lines(
+    preview, monkeypatch, tmp_path, capsys
+):
+    buf = io.BytesIO()
+    with tempfile.TemporaryFile() as stream:
+        monkeypatch.setattr(
+            preview,
+            "get_terminal_geometry",
+            lambda fd, **k: preview.TerminalGeometry(80, 24, 10, 20),
+        )
+        out = preview.build_render_bytes(make_png(100, 100), out=stream, passthrough="none")
+    assert b"\x1b_G" in out and b"c=10,r=5" in out
+
+    image = tmp_path / "a.png"
+    png = make_png(10, 10)
+    image.write_bytes(png)
+    monkeypatch.setattr(preview, "kitty_env_hint", lambda env=None: True)
+    monkeypatch.setattr(preview.image_cache, "get_png_bytes", lambda *a, **k: png)
+    monkeypatch.setattr(preview.sys, "stdout", SimpleNamespace(buffer=buf))
+    monkeypatch.setenv("FZF_PREVIEW_COLUMNS", "80")
+    monkeypatch.setenv("FZF_PREVIEW_LINES", "bad")
+    assert preview.main([str(image)]) == 0
+    assert b"\x1b_G" in buf.getvalue()
