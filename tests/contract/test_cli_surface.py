@@ -27,7 +27,7 @@ SUBCOMMANDS = [
     "power",
     "ui-theme",
     "ui-wallpaper",
-    "ui-terminal-font",
+    "ui-font",
     "ui-keys",
     "ui-polybar-popup",
     "doctor",
@@ -103,7 +103,7 @@ def test_unknown_input_exits_1(run, argv: tuple[str, ...]):
         (("config",), "用法"),
         (("ui-theme", "no-such-theme"), ""),
         (("ui-wallpaper", "no-such-style"), ""),
-        (("ui-terminal-font", "no-such-font"), ""),
+        (("ui-font", "no-such-font"), ""),
     ],
 )
 def test_argument_misuse_exits_1(run, box: Sandbox, argv: tuple[str, ...], needle: str):

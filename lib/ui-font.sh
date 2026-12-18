@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# ui-terminal-font.sh - 终端等宽字体：列出 / 当前 / 切换（写一份 fontconfig drop-in）
+# ui-font.sh - 字体：界面字体（local.conf ui_font_family）或终端等宽字体（fontconfig drop-in）
 #
-# 只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
+# 终端字体只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
 import core/args core/path config api/notify requires
 
@@ -12,48 +12,65 @@ path.cache_dir FONT_CACHE_DIR
 FONT_PREVIEW_DIR="$FONT_CACHE_DIR/font-preview"
 FONT_INDEX="$FONT_PREVIEW_DIR/index"
 
-font_require_fontconfig() {
-  requires_check_self && return 0
-  notify_error "字体功能需要 fontconfig（缺 ${REQUIRES_MISSING:-fc-list}）"
-  return 1
+_FONT_MAGICK=""
+_FONT_OPTIONAL_MISSING=""
+_font_require_deps() {
+  if ! requires_check_self; then
+    notify_error "字体功能需要 fontconfig（缺 ${REQUIRES_MISSING:-fc-list}）"
+    return 1
+  fi
+  _FONT_MAGICK="${REQUIRES_OPTIONAL_COMMANDS[0]:-}"
+  _FONT_OPTIONAL_MISSING="${REQUIRES_OPTIONAL_MISSING:-}"
 }
 
 # 样张要真渲染：缺 ImageMagick 就报错，不静默降级（缺不缺由 `omakase doctor` 体检）
-_FONT_MAGICK=""
-font_require_magick() {
-  requires_check_self || {
-    notify_error "字体样张不可用：缺 ${REQUIRES_MISSING:-依赖}"
-    return 1
-  }
-  _FONT_MAGICK="${REQUIRES_OPTIONAL_COMMANDS[0]:-}"
+_font_require_magick() {
   [ -n "$_FONT_MAGICK" ] || {
-    notify_error "字体样张需要 ImageMagick（${REQUIRES_OPTIONAL_MISSING:-可选依赖}）"
+    notify_error "字体样张需要 ImageMagick（${_FONT_OPTIONAL_MISSING:-可选依赖}）"
     return 1
   }
 }
 
-_font_installed() {
+_font_is_installed() {
   fc-list -f '%{family[0]}\n' 2> /dev/null | grep -Fxq -- "$1"
 }
 
-# 一次 fc-list 取出所有可用等宽字体：spacing=100 或名称带等宽特征，排除非终端噪音
-font_list() {
+# 一次 fc-list 取家族并按等宽/非等宽筛选：spacing=100 或名称带等宽特征算等宽
+_font_families() { # <mono|interface>
+  local mode="$1"
   fc-list -f "%{family[0]}\t%{spacing}\n" 2> /dev/null |
-    awk -F'\t' '
-      $2 == 100 { print $1; next }
-      tolower($1) ~ /mono|maple|iosevka|jetbrains|firacode|cascadia|monaco/ { print $1; next }
-      $1 ~ /等宽/ || $1 ~ /等距/ { print $1; next }
-      $1 ~ /Noto Sans Mono/ { print $1 }
-    ' |
-    grep -viE "emoji|signwriting|CJK|IPAGothic|Unifont|点阵|屏幕读|Sample|Standard Symbol|文泉驿点阵" | sort -u
+    awk -F'\t' -v mode="$mode" '
+      $1 == "" { next }
+      {
+        if (tolower($1) ~ /emoji|signwriting|cjk|ipagothic|unifont|点阵|屏幕读|sample|standard symbol|文泉驿点阵/) next
+        is_mono = ($2 == 100)
+        if (tolower($1) ~ /mono|maple|iosevka|jetbrains|firacode|cascadia|monaco/) is_mono = 1
+        if ($1 ~ /等宽/ || $1 ~ /等距/) is_mono = 1
+        if (mode == "mono" && is_mono) print $1
+        if (mode == "interface" && !is_mono) print $1
+      }
+    ' | sort -u
 }
 
-font_current() {
-  fc-match monospace -f '%{family}\n' 2> /dev/null | head -n1 | tr ',' '\n' | head -n1
+_font_list_terminal() { _font_families mono; }
+_font_list_interface() { _font_families interface; }
+
+_font_current_terminal() {
+  local out
+  out="$(fc-match monospace -f '%{family}' 2> /dev/null || true)"
+  out="${out%%$'\n'*}"
+  out="${out%%,*}"
+  printf '%s\n' "$out"
 }
 
-font_validate() {
-  _font_installed "${1:-}" || {
+_font_current_interface() {
+  local value=""
+  omakase_conf_var value ui_font_family
+  printf '%s\n' "$value"
+}
+
+_font_validate() {
+  _font_is_installed "${1:-}" || {
     notify_error "字体 '$1' 未安装，已忽略"
     return 1
   }
@@ -66,14 +83,14 @@ _font_chain() { # <字体>：选中的排第一，其余候选只取已安装的
   printf '%s\n' "$font"
   for f in "${candidates[@]}"; do
     [ "$f" = "$font" ] && continue
-    _font_installed "$f" && printf '%s\n' "$f"
+    _font_is_installed "$f" && printf '%s\n' "$f"
   done
   return 0
 }
 
 _font_write_dropin() { # <字体>：原子写，mode=prepend
-  local font="$1" name tmp
-  mkdir -p "$(dirname "$FONTCONF_DROPIN")"
+  local font="$1" name tmp dir="${FONTCONF_DROPIN%/*}"
+  [ "$dir" = "$FONTCONF_DROPIN" ] || mkdir -p "$dir" || return 1
   tmp="$(mktemp "${FONTCONF_DROPIN}.XXXXXX")" || return 1
 
   {
@@ -105,10 +122,9 @@ _font_write_dropin() { # <字体>：原子写，mode=prepend
 }
 
 # 写 drop-in 后后台刷字体缓存、只给 ghostty 发重载信号
-font_apply() {
+_font_apply_terminal() {
   local font="$1"
-  font_require_fontconfig || return 1
-  font_validate "$font" || return 1
+  _font_validate "$font" || return 1
   _font_write_dropin "$font" || return 1
   notify "已切换到字体: $font"
   (
@@ -117,24 +133,34 @@ font_apply() {
   ) &
 }
 
-# 样张缓存：一个索引文件记 `family<TAB>路径`，批量查询直接读它。
-# 不靠目录反查：文件名带 md5，反查要为每个字体算一次哈希（每家一次 fork），比省下的还贵。
-# 已有缓存的样张路径（没有就什么都不输出）。
-font_preview_path() { # <字体>
+# 写 interface 配置并重渲染当前主题
+_font_apply_interface() {
+  local font="$1" theme=""
+  _font_validate "$font" || return 1
+  config_set ui_font_family "$font" || {
+    notify_error "保存界面字体失败"
+    return 1
+  }
+  theme="$(omakase ui-theme --current 2> /dev/null || true)"
+  [ -z "$theme" ] || omakase ui-theme "$theme" > /dev/null 2>&1 || true
+  notify "已设置界面字体: $font"
+}
+
+# 样张缓存：索引文件记 `family<TAB>路径`，文件名带 md5 避免非 ASCII 家族只映射到下划线撞名。
+_font_preview_path() { # <字体>
   local idx="$FONT_INDEX" family="${1:-}" f p
   [ -r "$idx" ] || return 0
   while IFS=$'\t' read -r f p; do
     [ "$f" = "$family" ] || continue
-    # 同一字体可能有多行（改过 cache_ver 或路径公式）：跳过失效的，继续找有效的
     [ -f "$p" ] || continue
     printf '%s' "$p"
     return 0
   done < "$idx"
 }
 
-# 批量查询：给界面一次性拿「字体<TAB>样张路径」。缺的当场补（每个字体一辈子只补一次）。
-font_previews_all() {
-  local idx="$FONT_INDEX"
+# 批量查询「字体<TAB>样张路径」；缺的并行补，每个字体只补一次。
+_font_previews_all_for() { # <lister> <scope>
+  local lister="$1" scope="$2" idx="$FONT_INDEX"
   local -A have=()
   local f p family
   if [ -r "$idx" ]; then
@@ -151,50 +177,48 @@ font_previews_all() {
     else
       missing+=("$family")
     fi
-  done < <(font_list)
+  done < <("$lister")
 
   [ "${#missing[@]}" -gt 0 ] || return 0
-  # 补图要真跑 ImageMagick，并行且只补缺的；单个失败不影响其余行
   printf '%s\n' "${missing[@]}" |
     xargs -d '\n' -P "${ROFI_IMAGE_JOBS:-8}" -I{} \
-      "$OMAKASE_HOME/bin/omakase" ui-terminal-font --preview {} > /dev/null 2>&1
+      "$OMAKASE_HOME/bin/omakase" ui-font --scope "$scope" --preview {} > /dev/null 2>&1
 
   local path
   for family in "${missing[@]}"; do
-    path="$(font_preview_path "$family")"
+    path="$(_font_preview_path "$family")"
     [ -n "$path" ] && printf '%s\t%s\n' "$family" "$path"
   done
   return 0
 }
 
-# 单个样张：命中索引就直接用，否则渲染并记进索引。
-font_preview() {
+# 单个样张：命中索引直接返回，否则渲染并记入索引。
+_font_preview() {
   local family="${1:-}"
   [ -n "$family" ] || return 0
 
   local cached
-  cached="$(font_preview_path "$family")"
+  cached="$(_font_preview_path "$family")"
   if [ -n "$cached" ]; then
     printf '%s' "$cached"
     return 0
   fi
 
-  local cache_dir="$FONT_PREVIEW_DIR" safe hash cache_ver cache
+  local cache_dir="$FONT_PREVIEW_DIR" safe="${family//[!A-Za-z0-9._-]/_}" hash cache_ver cache digest
   mkdir -p "$cache_dir"
-  safe="$(printf '%s' "$family" | tr -c 'A-Za-z0-9._-' '_')"
-  # 非 ASCII 名经 tr 会变纯下划线，加短哈希避免不同家族撞名
-  hash="$(printf '%s' "$family" | md5sum | cut -c1-8)"
+  digest="$(printf '%s' "$family" | md5sum)"
+  hash="${digest:0:8}"
   cache_ver="v2" # 样张内容变化时递增，使旧缓存失效（索引里的旧行会被跳过）
   cache="$cache_dir/$safe-$hash.$cache_ver.png"
 
   # 请求的家族必须在命中字体的家族别名列表里，否则 fc-match 会对不存在的字体会退到 Noto 之类
-  local font_file font_families
-  font_file="$(fc-match -f '%{file}' -- "$family" 2> /dev/null || true)"
-  font_families="$(fc-match -f '%{family}' -- "$family" 2> /dev/null || true)"
+  local match font_file="" font_families=""
+  match="$(fc-match -f '%{file}\t%{family}' -- "$family" 2> /dev/null || true)"
+  IFS=$'\t' read -r font_file font_families <<< "$match" || return 0
   [ -n "$font_file" ] && [ -f "$font_file" ] || return 0
   printf '%s' "$font_families" | tr ',' '\n' | grep -Fqx -- "$family" || return 0
 
-  font_require_magick || return 1
+  [ -n "$_FONT_MAGICK" ] || return 1
   local magick_bin="$_FONT_MAGICK"
 
   # 字体本身缺的字形会留白
@@ -220,38 +244,60 @@ hijklmnopqrstuvwxyz
   return 0
 }
 
-terminal_font_cli() {
-  args.init "换等宽字体：--list 列字体、--current 看当前、给字体名直接换"
-  args.add_options "list" "l" "列出本机可用的等宽字体，一行一个"
+font_cli() {
+  args.init "换字体：--scope interface|terminal（默认 interface）"
+  args.add_options "scope" "" "字体范围：interface（界面字体，默认）| terminal（终端等宽字体）" "VALUE"
+  args.add_options "list" "l" "列出可选字体（interface 为非等宽家族，terminal 为等宽字体）"
   args.add_options "current" "c" "打印当前字体"
   args.add_options "preview" "p" "打印某个字体样张的图片路径；all 为保留值（批量输出「字体<TAB>路径」）" "VALUE"
   args.add_options "ARG" "字体名" "要切换到的字体"
   args.process "$@"
-  local _args_name
+  local _args_name scope="interface"
   args.args _args_name
   declare -n pos="$_args_name"
-  font_require_fontconfig || return 1
+  args.get.into scope "--scope" || true
+
+  local lister=_font_list_interface current=_font_current_interface apply=_font_apply_interface
+  case "$scope" in
+    interface) ;;
+    terminal)
+      lister=_font_list_terminal
+      current=_font_current_terminal
+      apply=_font_apply_terminal
+      ;;
+    *)
+      printf '未知字体范围：%s（interface | terminal）\n' "$scope" >&2
+      return 1
+      ;;
+  esac
+
   if args.has "-l" "--list"; then
-    font_list
+    _font_require_deps || return 1
+    "$lister"
     return 0
   fi
   if args.has "-c" "--current"; then
-    font_current
+    # interface 只读配置；terminal 还要问 fontconfig
+    if [ "$scope" = terminal ]; then
+      _font_require_deps || return 1
+    fi
+    "$current"
     return 0
   fi
+  _font_require_deps || return 1
   if args.has "-p" "--preview"; then
-    font_require_magick || return 1
+    _font_require_magick || return 1
     local preview=""
     args.get.into preview "-p" "--preview"
     if [ "$preview" = all ]; then
-      font_previews_all
+      _font_previews_all_for "$lister" "$scope"
     else
-      font_preview "$preview"
+      _font_preview "$preview"
     fi
     return 0
   fi
   if [ "${#pos[@]}" -gt 0 ]; then
-    font_apply "${pos[0]}"
+    "$apply" "${pos[0]}"
     return
   fi
   args.show_help >&2
