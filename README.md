@@ -33,7 +33,7 @@ omakase doctor                    # 逐项体检
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
 | 后台进程启停 | `omakase process start` · `stop`（`--match` 用命令行正则） |
 | 通知 / 指示条 | `omakase notify`（`--osd` 是指示条） |
-| 配置项（截图后端 / OSD 后端） | `omakase menu system`（选中即写；按 `Alt+r` 恢复默认） |
+| 系统页后端配置 | `omakase menu system`（选中即写；按 `Alt+r` 恢复默认） |
 | 体检 | `omakase doctor` |
 
 完整清单：`omakase --help`；每个命令的说明：`omakase <命令> --help`。

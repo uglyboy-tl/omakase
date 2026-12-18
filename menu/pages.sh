@@ -8,7 +8,7 @@ declare -p MENU_PAGE_KEYS &> /dev/null && return 0
 MENU_PAGE_TABLE=(
   'appearance|外观|root|主题 / 壁纸 / 字体'
   'devices|设备|root|无线网络 / 蓝牙 / 音频输出'
-  'system|系统|root|默认应用 / 截图后端 / OSD 后端 / 快捷键 / 体检'
+  'system|系统|root|默认应用 / 后端配置 / 快捷键 / 体检'
   'plugins|插件|root|插件提供的功能入口'
   'toggles|开关|root|插件提供的开关'
   'about|关于|root|关于'
@@ -31,8 +31,10 @@ MENU_PLUGIN_PLACEMENTS=(
 
 # 页面追加的配置项：页面名|配置键|标签|候选命令（omakase 选项，一行一个候选）
 MENU_CONFIG_ITEMS=(
-  'system|screenshot_tool|截图后端|screenshot --choices'
+  'system|wallpaper_command|壁纸后端|ui-wallpaper --choices'
+  'system|locker_command|锁屏后端|sys-screensaver --choices'
   'system|osd|OSD 后端|notify --choices'
+  'system|screenshot_tool|截图后端|screenshot --choices'
 )
 
 # 运行期数组：由上方常量展开初始化

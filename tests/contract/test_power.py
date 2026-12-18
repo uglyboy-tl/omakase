@@ -53,6 +53,14 @@ def test_power_cli_arguments(run, argv: tuple[str, ...], rc: int):
     run(*argv).assert_rc(rc)
 
 
+def test_locker_choices_lists_installed_presets(run, box: Sandbox):
+    env = {**box.bare_env(), "DISPLAY": ":0"}
+    box.stub("slock")
+    box.stub("xsecurelock")
+    r = run("sys-screensaver", "--choices", env=env).assert_rc(0)
+    assert r.out_lines == ["@none", "@slock", "@xsecurelock"], r
+
+
 def test_dry_run_flag_on_subcommand(run):
     r = run("power", "shutdown", "--dry-run", env={"OMAKASE_DRY_RUN": "0"}).assert_rc(0)
     assert r.err.strip() == "[dry-run] power shutdown", r

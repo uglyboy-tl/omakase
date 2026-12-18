@@ -309,7 +309,7 @@ def check():
     locker = cfg.get("locker_command") or ""
     if locker.startswith("@"):
         want = locker[1:]
-        if want not in LOCKER_PRESETS:
+        if want != "none" and want not in LOCKER_PRESETS:
             emit("bad", f"locker_command 的预设 @{want} 不存在（可选：{' '.join(LOCKER_PRESETS)}）")
     if to_int(cfg.get("lock_idle_seconds"), 0) > 0 and not locker:
         emit("note", "lock_idle_seconds 已开但 locker_command 为空：到点只会出无认证遮罩")
@@ -317,8 +317,8 @@ def check():
 
 
 def resolve_locker(value):
-    """locker_command：@预设 / 直接命令 / 空 = 不锁屏。"""
-    if not value:
+    """locker_command：@预设 / 直接命令 / 空或 @none = 不锁屏。"""
+    if not value or value == "@none":
         return ""
     if not value.startswith("@"):
         return value
@@ -685,12 +685,18 @@ if __name__ == "__main__":
     argv = set(sys.argv[1:])
     if {"-h", "--help"} & argv:
         print(
-            "omakase sys-screensaver [--check] - 屏保兜底服务（实现 org.freedesktop.ScreenSaver；"
-            "unit 用，前台运行；--check 出体检行）"
+            "omakase sys-screensaver [--check] [--choices] - 屏保兜底服务（实现 org.freedesktop.ScreenSaver；"
+            "unit 用，前台运行；--check 出体检行，--choices 列本机可用 locker_command 预设）"
         )
         sys.exit(0)
     if "--check" in argv:
         for line in check():
             print(line)
+        sys.exit(0)
+    if "--choices" in argv:
+        print("@none")
+        for name, cmd in LOCKER_PRESETS.items():
+            if shutil.which(cmd.split()[0]):
+                print(f"@{name}")
         sys.exit(0)
     sys.exit(main())

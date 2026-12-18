@@ -181,7 +181,7 @@ doctor_screensaver() {
         case "$msg" in
           *libXss*) _bad "$msg" "安装 libxss1 并确认 user 会话有 DISPLAY/XAUTHORITY，然后 systemctl --user restart omakase-screensaver.service" ;;
           *图源*) _bad "$msg" "设置 screensaver_dir，或 git submodule update --init，然后 systemctl --user restart omakase-screensaver.service" ;;
-          *locker_command*) _bad "$msg" "改 locker_command 为已安装的预设 @名字 或命令，或留空不用锁屏" ;;
+          *locker_command*) _bad "$msg" "改 locker_command 为已安装的预设 @名字 或命令，或留空/@none 不用锁屏" ;;
           *) _bad "$msg" "按上述提示修配置，然后 systemctl --user restart omakase-screensaver.service" ;;
         esac
         ;;

@@ -20,7 +20,7 @@ _power_reboot_bios() {
 _power_lock_before_sleep() {
   local locker
   omakase_conf_var locker locker_command ""
-  [ -n "$locker" ] || return 0
+  [ -n "$locker" ] && [ "$locker" != "@none" ] || return 0
   if power_screensaver_action lock > /dev/null 2>&1; then
     sleep 0.3
   fi

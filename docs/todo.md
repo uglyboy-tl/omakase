@@ -42,11 +42,7 @@
       放置位置，再从这里迁移（当前保持集中声明，避免插件.conf 与页面表两处漂移）
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
-- [ ] 系统页新增配置项待接入（在 `menu/pages.sh` 的 `MENU_CONFIG_ITEMS` 声明键、标签与候选命令，
-      候选值由对应 API 的 `--choices` 选项提供；带样张/重渲染的独立能力做成 `omakase ui-*`，需要时再抽共享协议）：
-  - [ ] `locker_command`：预设（i3lock/slock/xsecurelock/betterlockscreen）+ 自定义命令
-  - [ ] `wallpaper_command`：`@auto` / 内置预设 / `@none` / 自定义命令
-  - [ ] 其余数值/屏保项是否值得进系统页待定（`screensaver_*`、`volume_step`、`brightness_step`、`bluetooth_scan_seconds`）
+- [x] 系统页配置项已接入 `screenshot_tool` / `osd` / `locker_command` / `wallpaper_command`（候选由对应 API 的 `--choices` 提供，只列本机可用项）；数值/屏保项不进菜单。
 
 ## setup 优化
 

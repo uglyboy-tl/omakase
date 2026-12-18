@@ -164,6 +164,15 @@ def test_check_flags_bad_locker_preset_and_lockless_cover(svc, monkeypatch):
         monkeypatch,
         feh=True,
         idle=True,
+        cfg={"locker_command": "@none", "lock_idle_seconds": "60"},
+    )
+    assert not any(status == "bad" for status, _ in lines), lines
+
+    lines = _check(
+        svc,
+        monkeypatch,
+        feh=True,
+        idle=True,
         cfg={"locker_command": "", "lock_idle_seconds": "60"},
     )
     assert any(status == "note" and "无认证遮罩" in msg for status, msg in lines), lines
@@ -375,6 +384,7 @@ def test_count_images_and_shrink_path(svc, monkeypatch, tmp_path):
 def test_resolve_locker_presets_direct_and_unknown(svc, monkeypatch, tmp_path):
     monkeypatch.setattr(svc, "LOG", tmp_path / "s.log")
     assert svc.resolve_locker("") == ""
+    assert svc.resolve_locker("@none") == ""
     assert svc.resolve_locker("slock") == "slock"
     assert svc.resolve_locker("@i3lock") == "i3lock -n"
     assert svc.resolve_locker("@nope") == ""

@@ -43,6 +43,19 @@ def test_apply_writes_state_and_calls_backend(run, box: Sandbox, walls, stub):
     assert f"--bg-fill {walls['file']}" in " ".join(box.called()), box.called()
 
 
+def test_command_choices_lists_available_presets(run, box: Sandbox):
+    """gsettings 在别的 DE 上也常装，但 gnome/cinnamon/mate 预设要按当前桌面过滤。"""
+    env = {**box.bare_env(), "DISPLAY": ":0"}
+    r = run("ui-wallpaper", "--choices", env=env).assert_rc(0)
+    assert r.out_lines == ["@auto", "@none", "@feh"], r
+
+
+def test_command_choices_keeps_current_desktop_preset(run, box: Sandbox):
+    env = {**box.bare_env(), "DISPLAY": ":0", "XDG_CURRENT_DESKTOP": "gnome"}
+    r = run("ui-wallpaper", "--choices", env=env).assert_rc(0)
+    assert r.out_lines == ["@auto", "@none", "@feh", "@gnome"], r
+
+
 def test_current_and_list(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"], "WALLPAPER_CMD": "@feh"}
     run("ui-wallpaper", "evening", env=env).assert_rc(0)

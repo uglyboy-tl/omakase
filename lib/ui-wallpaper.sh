@@ -138,6 +138,30 @@ _wallpaper_dir_names() { # <根目录>
   find "$1" -maxdepth 1 -mindepth 1 -type d -printf '%f\n'
 }
 
+# 菜单候选：@auto/@none + 本机依赖齐全的预设（依赖在 ui-wallpaper.requires.conf 声明）
+wallpaper_command_choices() {
+  import requires
+  local owner spec name desktop row
+  local -a cols=()
+  desktop="$(_wallpaper_detect_preset)"
+  printf '%s\n' @auto @none
+  while IFS= read -r row; do
+    IFS=$'\t' read -r -a cols <<< "$row"
+    owner="${cols[0]:-}"
+    spec="${cols[2]:-}"
+    case "$owner" in wallpaper/*) ;; *) continue ;; esac
+    name="${owner#wallpaper/}"
+    [ -n "${WALLPAPER_PRESETS[$name]:-}" ] || continue
+    case "$name" in
+      gnome | cinnamon | mate | xfce | kde | lxde)
+        [ "$name" = "$desktop" ] || continue
+        ;;
+    esac
+    requires_spec_present "$spec" || continue
+    printf '@%s\n' "$name"
+  done < <(requires_rows "$OMAKASE_HOME/lib/ui-wallpaper.requires.conf")
+}
+
 # 仓库内置 + 用户目录合并；同名只列一次（谁生效由 _wallpaper_style_dir 决定）
 wallpaper_list() {
   _wallpaper_config
@@ -372,12 +396,17 @@ wallpaper_cli() {
   args.add_options "source" "" "打印当前（或默认）风格的图源目录（屏保默认图集用）"
   args.add_options "preview" "p" "打印某个风格预览图的路径；给 all 列出全部（风格<TAB>路径）" "VALUE"
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
+  args.add_options "choices" "" "列出 wallpaper_command 可选后端（一行一个）"
   args.add_options "ARG" "风格名" "要切换到的壁纸风格"
   args.process "$@"
   local _args_name
   args.args _args_name
   declare -n pos="$_args_name"
   local preview_arg=""
+  if args.has "--choices"; then
+    wallpaper_command_choices
+    return 0
+  fi
   if args.has "-l" "--list"; then
     wallpaper_list
     return 0

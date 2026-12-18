@@ -49,8 +49,13 @@ def test_page_config_items_are_declared_in_pages(sh):
         f'{PRELUDE}menu_items_begin\nmenu_items_add_config system\nprintf "%s\\n" "${{MENU_ITEM_KEYS[@]}}" "---" "${{MENU_ITEM_LABELS[@]}}"'
     ).assert_rc(0)
     keys, labels = r.out.split("---\n", 1)
-    assert keys.splitlines() == ["config:screenshot_tool", "config:osd"], keys
-    assert labels.splitlines() == ["截图后端", "OSD 后端"], labels
+    assert set(keys.splitlines()) == {
+        "config:screenshot_tool",
+        "config:osd",
+        "config:locker_command",
+        "config:wallpaper_command",
+    }, keys
+    assert set(labels.splitlines()) == {"截图后端", "OSD 后端", "锁屏后端", "壁纸后端"}, labels
 
 
 def test_every_bundled_menu_plugin_is_placed(sh, repo):

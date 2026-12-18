@@ -28,9 +28,9 @@ config ui_font_family ui_font_size nerd_font | 1 | 456 | 1.3 | both | 读配置�
 # ---- UI：列表与查询 ----
 ui-theme --list                | 3  | 543  | 1.8  | both   | 主题列表不逐主题 fork
 ui-font --scope terminal --list | 4 | 676  | 1.8  | weight | 字体页（fc-list）
-ui-wallpaper --list            | 3  | 583  | 1.8  | both   | 内置+用户目录合并排序；不逐风格起子进程
-ui-wallpaper --preview all     | 1  | 1061 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
-ui-wallpaper --refresh         | 1  | 599  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
+ui-wallpaper --list            | 3  | 606  | 2.0  | both   | 内置+用户目录合并排序；不逐风格起子进程
+ui-wallpaper --preview all     | 1  | 1084 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
+ui-wallpaper --refresh         | 1  | 622  | 2.5  | both   | 每小时 timer（rc=2 = 还没选过风格）；缺小时回退/风格校验在同一进程
 ui-keys                        | 1  | 401  | 3.6  | both   | 键位批量解析：单次 Python 引擎 + 元数据
 ui-polybar-popup <theme> -- -dmenu | 5 | 451 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
 
@@ -45,7 +45,7 @@ menu theme                     | 8  | 2387 | 6.3  | menu   | 主题页；current
 menu keys                      | 4  | 946  | 7.4  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
 menu keys --tui                | 4  | 1030 | 7.2  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
 menu terminal-font             | 11 | 2783 | 6.4  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
-menu wallpaper                 | 8  | 2745 | 6.7  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
+menu wallpaper                 | 8  | 2814 | 6.8  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
 plugin list                    | 1  | 1280 | 2.7  | both   | 插件清单不读渲染/菜单（含 12 个第一方插件的校验）

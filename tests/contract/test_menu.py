@@ -281,7 +281,7 @@ def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     system = cancel.read_text()
     assert sorted(system.splitlines()) == sorted(
-        ["默认应用", "截图后端", "OSD 后端", "快捷键", "体检"]
+        ["默认应用", "截图后端", "OSD 后端", "锁屏后端", "壁纸后端", "快捷键", "体检"]
     ), system
     run("menu", "devices", env={"DISPLAY": ":0"}).assert_rc(0)
     devices = cancel.read_text()
