@@ -12,6 +12,15 @@ _X11_SHOT="$OMAKASE_HOME/lib/api/screenshot/x11_screenshot.py"
 # 可选后端；doctor 用它校验 screenshot_tool，增删工具只改这里
 screenshot_tool_names() { printf '%s\n' builtin maim scrot gnome-screenshot xfce4-screenshooter; }
 
+# 菜单可选值：只列当前可用的后端（builtin 始终可用）
+screenshot_tool_choices() {
+  local tool
+  while IFS= read -r tool; do
+    [ "$tool" = builtin ] || command -v "$tool" > /dev/null 2>&1 || continue
+    printf '%s\n' "$tool"
+  done < <(screenshot_tool_names)
+}
+
 screenshot_require_tool() {
   local tool
   omakase_conf_var tool screenshot_tool builtin
@@ -111,11 +120,16 @@ screenshot_run() { # <region|full>
 screenshot_cli() {
   plugin_alias_exec screenshot "$@" && return 0
   args.init "截图：full（默认，全屏保存）| region（区域保存，需要配置支持选区的 screenshot_tool）"
+  args.add_options "choices" "" "列出 screenshot_tool 的可选后端（一行一个）"
   args.add_options "ARG" "模式" "full（默认）| region"
   args.process "$@"
   local _args_name
   args.args _args_name
   declare -n pos="$_args_name"
+  if args.has "--choices"; then
+    screenshot_tool_choices
+    return 0
+  fi
   case "${pos[0]:-full}" in
     full | region) screenshot_run "${pos[0]:-full}" ;;
     *)

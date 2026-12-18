@@ -68,6 +68,12 @@ def critical_notifies(box: Sandbox) -> list[str]:
     return [call for call in box.called() if call.startswith("notify-send -u critical")]
 
 
+def test_choices_lists_installed_backends(run, box: Sandbox):
+    env = {**box.bare_env("maim"), **SESSION}
+    r = run("screenshot", "--choices", env=env).assert_rc(0)
+    assert r.out_lines == ["builtin", "scrot", "gnome-screenshot", "xfce4-screenshooter"], r
+
+
 def test_builtin_full_uses_x11_script(script, run, box: Sandbox, shots):
     configure(box, shots)
     python_stub(script, box)

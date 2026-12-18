@@ -111,6 +111,11 @@ def test_osd_backend_names_is_the_only_list(sh):
     assert r.out_lines == ["dunst", "notify-send", "none"], r.out
 
 
+def test_choices_lists_osd_backends(run):
+    r = run("notify", "--choices").assert_rc(0)
+    assert r.out_lines == ["dunst", "notify-send", "none"], r.out
+
+
 def test_extra_positional_words_are_kept(run, box: Sandbox, stub):
     """多写几个词不该报错：`notify --osd 42 音量 多余` 照样发出去。"""
     stub("notify-send")

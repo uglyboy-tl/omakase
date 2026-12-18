@@ -16,7 +16,7 @@ _notify_send() {
 notify() { _notify_send -u normal 设置 "$@" || console.stdout "$@"; }
 notify_error() { _notify_send -u critical 设置 "$@" || console.stderr "$@"; }
 
-# osd 键的取值范围只在这里列一次，doctor 用它校验
+# osd 键的取值范围只在这里列一次，doctor 校验与菜单候选都读这里
 osd_backend_names() { printf '%s\n' dunst notify-send none; }
 
 # 指示条停留时长：纯观感参数，不是用户配置
@@ -47,6 +47,7 @@ notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
 notify_cli() {
   plugin_alias_exec notify "$@" && return 0
   args.init "发一条通知"
+  args.add_options "choices" "" "列出 osd 的可选后端（一行一个）"
   args.add_options "error" "e" "以错误级别发送（critical）"
   args.add_options "osd" "" "带数值的指示条：值 0-100" "VALUE"
   args.add_options "ARG" "text" "要发送的文本"
@@ -56,6 +57,10 @@ notify_cli() {
   local _args_name
   args.args _args_name
   declare -n pos="$_args_name"
+  if args.has "--choices"; then
+    osd_backend_names
+    return 0
+  fi
   if [ "${#pos[@]}" -eq 0 ]; then
     console.stderr "omakase notify: 缺少要发送的文本（帮助见 omakase help）"
     return 1
