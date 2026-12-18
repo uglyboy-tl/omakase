@@ -133,7 +133,7 @@ pick() {
   local prompt="$1"
   shift
   local -a theme_arg=()
-  # 两列靠 TSV 的 TAB 分列，对齐由菜单主题的 tab-stops 负责（同快捷键页）
+  # 三列靠 TSV 的 TAB 分列，对齐由菜单主题的 tab-stops 负责：当前标记 / 空列 / 应用名
   [ -f "$MENU_THEME" ] && theme_arg=(-theme "$MENU_THEME")
   printf '%s\n' "$@" | rofi -dmenu "${theme_arg[@]}" -p "$prompt"
 }
@@ -162,7 +162,7 @@ category_menu() { # <标签> <mimes>
   while IFS=$'\t' read -r id name; do
     [ -n "$id" ] || continue
     if [ "$id" = "$cur" ]; then mark="*"; else mark=""; fi
-    items+=("$mark"$'\t'"$name")
+    items+=("$mark"$'\t\t'"$name")
     ids+=("$id")
   done < <(candidates_for "$mimes")
 
@@ -195,9 +195,9 @@ main_menu() {
       mimes="${row#*|}"
       cur="$(xdg-mime query default "${mimes%% *}" 2> /dev/null || true)"
       if [ -n "$cur" ]; then
-        items+=("$label"$'\t'"${DESKTOP_NAME[$cur]:-$cur}")
+        items+=("$label"$'\t\t'"${DESKTOP_NAME[$cur]:-$cur}")
       else
-        items+=("$label"$'\t'"未设置")
+        items+=("$label"$'\t\t'"未设置")
       fi
       rows+=("$row")
     done
