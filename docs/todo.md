@@ -73,11 +73,23 @@
 
 ## 测试体系
 
-- [ ] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 主线已高覆盖，剩余是
-      `image_preview.py` / `service.py` 的长尾错误处理；`service.py` 的 D-Bus/GLib 主循环用假模块测了接线，
-      真 D-Bus 会话集成不在自动化内
-- [ ] 属性测试第二批（收益递减，有真实 bug 再补）：`ansi_to_ansi` 往返、`image_cache` 幂等、
-      `lib/config.sh` 读任意坏配置不崩（注意 local.conf 是 source 的 shell，范围只含坏值/坏格式）
-- [ ] 常驻进程的空闲开销没有护栏：perf 现在守启动 / 菜单 / 渲染，`sys-session --watch` 每 5s 一次
-      `_x_inode`（xprop）、屏保服务每 TICK 醒一次都没人看着；给「空闲 N 分钟内的 fork / 唤醒次数」立预算
-      （omarchy 用 LD_PRELOAD shim 守空闲 30s 零 fork；我们 `support/trace.py` 数 bash 进程就够）
+- [x] 补齐产品覆盖率（`uv run pytest --product-cov -n0`）：python 主线已高覆盖（`image_preview.py` /
+      `service.py` 长尾错误处理已补，剩 D-Bus/GLib 主循环与 `__main__`）；`service.py` 的 D-Bus/GLib
+      主循环用假模块测了接线，真 D-Bus 会话集成不在自动化内
+- [x] 属性测试第二批：`ansi_to_ansi` 往返、`image_cache` 幂等、`lib/config.sh` 读任意坏配置不崩
+      （注意 local.conf 是 source 的 shell，范围只含坏值/坏格式）
+- [x] 常驻进程空闲开销护栏：`sys-session --watch` 用 `support/trace.py` 的 `trace_soak` 跳过启动阶段量
+      空闲窗口（预算在 `tests/perf/budgets.txt` 的 idle 行）；屏幕服务空闲 tick 由单测锁零 fork
+- [ ] bash 行覆盖率仍偏低（约 58.4%）：低于 40% 的插件（`audio-output` / `default-apps` / `wifi` 等）
+      尚未补齐，`plugins/` 46.8%、`menu/` 62.7%；决定是补用例还是接受插件装配分支不测
+- [ ] 真 D-Bus / GLib 会话集成不自动化：`lib/sys-screensaver/service.py` 主循环与 D-Bus 适配层目前只用假模块
+      测接线；真实会话（ScreenSaver 服务、Inhibit/UnInhibit、PrepareForSleep）仍靠人工
+- [ ] 端到端 `setup → 渲染 → doctor → uninstall` 没有自动化（见 `docs/known-issues.md`）；
+      `bin/omakase-setup` 因改系统状态仍只靠 `--dry-run` 人工过
+- [ ] 环境相关用例（`-m env`）依赖真实 X11 / 硬件 / 已装依赖，默认不跑；改动涉及真实后端时要人工补跑
+- [ ] 常驻空闲护栏的边界：`tests/perf/test_idle_daemons.py` 依赖 `/tmp/.X11-unix` 可写，无 X socket 目录会
+      skip；屏保只锁空闲 tick 零 fork，不测真实 GLib 主循环唤醒次数；perf 只覆盖 `budgets.txt` 里的命令
+- [ ] 测试隔离加固：曾因单测构造真实 `Saver` 触发真实 `feh --fullscreen` 抢占屏幕；目前靠约定在各用例
+      stub `shutil.which` / `xset` / `subprocess`，尚缺统一的安全显示 fixture 或禁止真实 `$DISPLAY` 的护栏
+- [ ] `tests/unit/test_screensaver_service.py` 的 pyright 动态导入告警（`image_preview` 等）未清；
+      它不在 pre-commit 链路里
