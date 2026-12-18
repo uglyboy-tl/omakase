@@ -4,5 +4,5 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "壁纸页：选一个风格" "$@"
+page_boot "$@"
 page_pick 壁纸 omakase ui-wallpaper

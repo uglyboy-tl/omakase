@@ -19,8 +19,48 @@ def test_unknown_page_name_fails(sh):
 
 def test_page_groups_are_derived_from_table(sh):
     r = sh(
-        f'{PRELUDE}printf "%s\\n" "${{MENU_ROOT_LABELS[@]}}" "---" "${{MENU_SYSTEM_KEYS[@]}}"'
+        f'{PRELUDE}printf "%s\\n" "${{MENU_ROOT_LABELS[@]}}" "---"; menu_group_children appearance; echo ---; menu_group_children system'
     ).assert_rc(0)
-    root, system = r.out.split("---\n", 1)
-    assert root.splitlines() == ["主题", "壁纸", "终端字体", "系统", "关于"], root
-    assert system.splitlines() == ["plugins", "toggles", "keys", "doctor"], system
+    root, rest = r.out.split("---\n", 1)
+    appearance, system = rest.split("---\n", 1)
+    assert root.splitlines() == ["外观", "设备", "系统", "插件", "开关", "关于"], root
+    assert appearance.splitlines() == [
+        "theme\t主题",
+        "wallpaper\t壁纸",
+        "interface-font\t界面字体",
+        "terminal-font\t终端字体",
+    ], appearance
+    assert system.splitlines() == ["keys\t快捷键", "doctor\t体检"], system
+
+
+def test_plugin_placements_are_declared_in_pages(sh):
+    r = sh(
+        f"{PRELUDE}menu_plugin_ids_for devices; echo ---; menu_plugin_ids_for system; echo ---; menu_plugin_placed default-apps && echo yes"
+    ).assert_rc(0)
+    devices, rest = r.out.split("---\n", 1)
+    system, placed = rest.split("---\n", 1)
+    assert devices.splitlines() == ["wifi", "bluetooth", "audio-output"], devices
+    assert system.splitlines() == ["default-apps"], system
+    assert placed.strip() == "yes", placed
+
+
+def test_page_config_items_are_declared_in_pages(sh):
+    r = sh(
+        f'{PRELUDE}menu_items_begin\nmenu_items_add_config system\nprintf "%s\\n" "${{MENU_ITEM_KEYS[@]}}" "---" "${{MENU_ITEM_LABELS[@]}}"'
+    ).assert_rc(0)
+    keys, labels = r.out.split("---\n", 1)
+    assert keys.splitlines() == ["config:screenshot_tool", "config:osd"], keys
+    assert labels.splitlines() == ["截图工具", "指示条"], labels
+
+
+def test_every_bundled_menu_plugin_is_placed(sh, repo):
+    ids = sorted(
+        conf.parent.name
+        for conf in (repo / "plugins").glob("*/plugin.conf")
+        if any(line.startswith("menu_label=") for line in conf.read_text().splitlines())
+    )
+    assert ids
+    r = sh(
+        f'{PRELUDE}for id in {" ".join(ids)}; do menu_plugin_placed "$id" || printf "%s\\n" "$id"; done'
+    ).assert_rc(0)
+    assert r.out == "", r.out

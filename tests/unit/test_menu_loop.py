@@ -181,3 +181,28 @@ def test_menu_loop_remembers_last_selected_row_across_rounds(sh, box):
     calls = [c for c in box.called() if c.startswith("rofi")]
     assert "-selected-row 1" in calls[1], calls
     assert "-selected-row 0" in calls[2], calls
+
+
+def test_select_ui_reset_binds_rofi_custom_key(sh, box):
+    box.stub("rofi", exit_code=11)
+    r = sh(
+        f"{PRELUDE}SELECTOR_UI=gui\nselect_ui --reset -p 提示 -d 甲",
+        env={"DISPLAY": ":0"},
+    )
+    assert r.rc == 11, r
+    call = next(c for c in box.called() if c.startswith("rofi"))
+    assert "-kb-custom-2 Alt+r" in call, call
+
+
+def test_select_ui_reset_tui_uses_expect(sh, script, box):
+    script(
+        "fzf",
+        f"printf 'fzf %s\\n' \"$*\" >> {box.calls}\ncat > /dev/null\nprintf 'alt-r\\n甲\\n'\nexit 0\n",
+    )
+    r = sh(
+        f'{PRELUDE}SELECTOR_UI=tui\nselect_ui --reset -p 提示 -d "甲\\n乙"',
+        env={"DISPLAY": ""},
+    )
+    assert r.rc == 11, r
+    call = next(c for c in box.called() if c.startswith("fzf"))
+    assert "--expect=alt-r" in call, call

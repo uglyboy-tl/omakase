@@ -14,13 +14,15 @@ from support.fakes import fake_rofi
 from support.omakase import CLI, Sandbox
 
 PAGES = [
+    "appearance",
+    "devices",
     "theme",
     "wallpaper",
+    "interface-font",
     "system",
     "about",
     "keys",
     "terminal-font",
-    "plugins",
     "toggles",
     "doctor",
 ]
@@ -238,6 +240,12 @@ def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
     assert marker.read_text() == "zzz", (marker.read_text(), box.called())
 
 
+def test_system_page_config_item_opens_picker_and_writes_config(run, box: Sandbox):
+    fake_rofi(box, picks=["截图工具", "maim"])
+    run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert "screenshot_tool=maim" in (box.config / "omakase" / "local.conf").read_text()
+
+
 def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
     """选中系统页的快捷键后会再跑一次选择器，候选行换成键位。"""
     pick(match="快捷键")
@@ -268,10 +276,51 @@ exit 10
 def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     run("menu", env={"DISPLAY": ":0"}).assert_rc(0)
     root = cancel.read_text()
-    assert root.splitlines() == ["主题", "壁纸", "终端字体", "系统", "关于"], root
+    # 本机第一方插件菜单已全部提升到设备/系统页，所以「插件」页隐藏
+    assert root.splitlines() == ["外观", "设备", "系统", "开关", "关于"], root
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     system = cancel.read_text()
-    assert "插件功能" in system and "功能开关" in system and "体检" in system, system
+    assert sorted(system.splitlines()) == sorted(
+        ["默认应用", "截图工具", "指示条", "快捷键", "体检"]
+    ), system
+    run("menu", "devices", env={"DISPLAY": ":0"}).assert_rc(0)
+    devices = cancel.read_text()
+    assert "蓝牙" in devices and "音频输出" in devices, devices
+    run("menu", "appearance", env={"DISPLAY": ":0"}).assert_rc(0)
+    appearance = cancel.read_text()
+    assert appearance.splitlines() == ["主题", "壁纸", "界面字体", "终端字体"], appearance
+
+
+def test_root_shows_plugins_page_for_user_menu_plugin_dir(run, box: Sandbox, cancel, script):
+    """用户插件目录可通过 PLUGINS_USER_DIR / OMAKASE_PLUGIN_USER_DIR 覆盖，根页可见性要跟着看。"""
+    conf = box.config / "omakase" / "plugins.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("enabled=demo\n")
+    for key in ("PLUGINS_USER_DIR", "OMAKASE_PLUGIN_USER_DIR"):
+        user = box.root / f"plugins-{key.lower()}"
+        plugin = user / "demo"
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.conf").write_text("id=demo\nname=Demo\nmenu_label=演示\n")
+        run("menu", env={"DISPLAY": ":0", key: str(user)}).assert_rc(0)
+        assert "插件" in cancel.read_text().splitlines(), (key, cancel.read_text())
+
+
+def test_root_hides_plugins_page_for_disabled_user_plugin(run, box: Sandbox, cancel):
+    user = box.root / "plugins-disabled"
+    plugin = user / "demo"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=demo\nname=Demo\nmenu_label=演示\n")
+    run("menu", env={"DISPLAY": ":0", "PLUGINS_USER_DIR": str(user)}).assert_rc(0)
+    assert "插件" not in cancel.read_text().splitlines(), cancel.read_text()
+
+
+def test_root_hides_plugins_page_for_placed_first_party_override(run, box: Sandbox, cancel):
+    user = box.root / "plugins-override"
+    plugin = user / "wifi"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=wifi\nname=Wifi\nmenu_label=无线网络\n")
+    run("menu", env={"DISPLAY": ":0", "PLUGINS_USER_DIR": str(user)}).assert_rc(0)
+    assert "插件" not in cancel.read_text().splitlines(), cancel.read_text()
 
 
 def test_doctor_page_shows_final_report(run, box: Sandbox, cancel, script):
@@ -396,3 +445,27 @@ def test_value_page_remembers_selected_row_after_apply(run, box: Sandbox):
     rows = [line.split("\x00")[0] for line in items.read_text().splitlines()]
     expected = rows.index("gruvbox")
     assert f"-selected-row {expected}" in calls[1], calls[1]
+
+
+def test_system_page_config_item_reset_with_r(run, box: Sandbox, script):
+    """配置项页按 Alt+r（rofi custom-2 退 11）删掉 local.conf 里的对应行恢复默认。"""
+    box.write_conf("screenshot_tool=maim\nosd=none\n")
+    count = box.home / "rofi.count"
+    script(
+        "rofi",
+        f"""n=$(cat {count} 2> /dev/null || printf 0)
+n=$((n + 1))
+printf '%s\\n' "$n" > {count}
+cat > /dev/null
+case "$n" in
+  1) printf '截图工具\\n'; exit 0 ;;
+  2) exit 11 ;;
+  *) exit 1 ;;
+esac
+""",
+    )
+    run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
+    text = (box.config / "omakase" / "local.conf").read_text()
+    assert "screenshot_tool=" not in text, text
+    assert "osd=none" in text, text
+    assert run("config", "screenshot_tool").out.strip() == "builtin"

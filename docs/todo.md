@@ -13,6 +13,7 @@
   - [ ] 显示管理页：xrandr 列输出、开关、镜像、主屏（我们现在只拿 xrandr 给弹窗定位；
         omarchy 的 Hardware 里的笔记本屏/镜像开关）
   - [ ] 输入法 / 键盘布局：fcitx5 启停切换（现在只渲染它的主题）+ setxkbmap 布局切换
+  - [ ] 蓝牙 / 无线网络插件补开关：后续各自加 toggle（启用 / 停用适配器或射频），自动进入「开关」页
   - [ ] Emoji 选择器：列表 + rofi/fzf，选中写剪贴板（用 xclip，omarchy 的 Trigger > Emoji）
 - 明确不搬：系统包的安装/卸载、包渠道与内核、Secure Boot/TPM/快照回滚/重置（系统层，不碰；
   用户级二进制小工具另见「小工具安装」）；
@@ -37,8 +38,15 @@
 
 ## menu 优化
 
+- [ ] 第一方插件菜单归属已集中到 `menu/pages.sh` 的 `MENU_PLUGIN_PLACEMENTS`；后续若要插件自己声明
+      放置位置，再从这里迁移（当前保持集中声明，避免插件.conf 与页面表两处漂移）
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
+- [ ] 系统页新增配置项待接入（在 `menu/pages.sh` 的 `MENU_CONFIG_ITEMS` 声明键、标签与候选命令，
+      候选值由对应 API 的 `--choices` 选项提供；带样张/重渲染的独立能力做成 `omakase ui-*`，需要时再抽共享协议）：
+  - [ ] `locker_command`：预设（i3lock/slock/xsecurelock/betterlockscreen）+ 自定义命令
+  - [ ] `wallpaper_command`：`@auto` / 内置预设 / `@none` / 自定义命令
+  - [ ] 其余数值/屏保项是否值得进系统页待定（`screensaver_*`、`volume_step`、`brightness_step`、`bluetooth_scan_seconds`）
 
 ## setup 优化
 

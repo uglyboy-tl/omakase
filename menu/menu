@@ -8,7 +8,14 @@ source "${BASH_SOURCE[0]%/*}/ui.sh"
 source "${BASH_SOURCE[0]%/*}/pages.sh"
 
 menu_items() {
-  printf '%s\n' "${MENU_ROOT_LABELS[@]}"
+  local i key
+  for i in "${!MENU_ROOT_KEYS[@]}"; do
+    key="${MENU_ROOT_KEYS[$i]}"
+    if [ "$key" = plugins ] && ! menu_plugins_visible; then
+      continue
+    fi
+    printf '%s\n' "${MENU_ROOT_LABELS[$i]}"
+  done
 }
 
 # <页名或标签> [选项...] → 执行 menu/menu-<页>.sh

@@ -4,6 +4,9 @@
 
 set -euo pipefail
 
+# --reset 绑定的自定义键（Alt+r）返回码：rofi custom-2 / fzf --expect 都用它
+MENU_RESET=11
+
 IMG_PREVIEW="$OMAKASE_HOME/lib/python/image_preview.py"
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
@@ -30,7 +33,7 @@ kitty_graphics_supported() {
 }
 
 _selector_parse_args() {
-  SELECTOR_PROMPT="选择" SELECTOR_HEADER="" SELECTOR_DATA="" SELECTOR_SELECTED=""
+  SELECTOR_PROMPT="选择" SELECTOR_HEADER="" SELECTOR_DATA="" SELECTOR_SELECTED="" SELECTOR_RESET=0
   SELECTOR_HEIGHT="40%" SELECTOR_IMAGE_CMD="" SELECTOR_ICON_MAP="" SELECTOR_PREVIEW_WINDOW="right:60%"
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -57,6 +60,9 @@ _selector_parse_args() {
         ;;
       -W | --preview-window)
         SELECTOR_PREVIEW_WINDOW="${2:-}"; shift 2
+        ;;
+      -r | --reset)
+        SELECTOR_RESET=1; shift
         ;;
       *) shift ;;
     esac
@@ -116,9 +122,15 @@ fzf_selector() {
 
   [[ -n "$header" ]] && fzf_args+=(--header "$header")
   [[ $selected_row -gt 0 ]] && fzf_args+=(--bind "load:pos:$((selected_row + 1))")
+  [ "$SELECTOR_RESET" = 1 ] && fzf_args+=(--expect=alt-r)
 
   local result
   result=$(echo "$data" | fzf "${fzf_args[@]}" 2> /dev/null) || return 1
+  if [ "$SELECTOR_RESET" = 1 ]; then
+    local key="${result%%$'\n'*}"
+    [ "$key" = alt-r ] && return "$MENU_RESET"
+    result="${result#*$'\n'}"
+  fi
   echo "$result"
 }
 
@@ -214,13 +226,14 @@ rofi_selector() {
   local selected_row=0
   [[ -n "$selected" && -n "$data" ]] && _list_index_of selected_row "$data" "$selected"
 
-  local -a theme_arg=()
+  local -a theme_arg=() reset_arg=()
   local result rc=0
+  [ "$SELECTOR_RESET" = 1 ] && reset_arg=(-kb-custom-2 "Alt+r")
 
   # 没有图标：数据直接交给 rofi，不落临时文件
   if [[ -z "$icon_map" && -z "$image_cmd" ]]; then
     [ -f "$ROFI_MENU_THEME" ] && theme_arg=(-theme "$ROFI_MENU_THEME")
-    result=$(rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" <<< "$data") || rc=$?
+    result=$(rofi -dmenu "${theme_arg[@]}" "${reset_arg[@]}" -p "$prompt" -selected-row "$selected_row" <<< "$data") || rc=$?
     [[ "$rc" -eq 0 ]] || return "$rc"
     printf '%s\n' "$result"
     return 0
@@ -241,7 +254,7 @@ rofi_selector() {
     }
   fi
   [ -f "$ROFI_PREVIEW_THEME" ] && theme_arg=(-theme "$ROFI_PREVIEW_THEME")
-  result=$(rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" < "$rows") || rc=$?
+  result=$(rofi -dmenu "${theme_arg[@]}" "${reset_arg[@]}" -p "$prompt" -selected-row "$selected_row" < "$rows") || rc=$?
   rm -f "$rows"
   [[ "$rc" -eq 0 ]] || return "$rc"
   printf '%s\n' "$result"

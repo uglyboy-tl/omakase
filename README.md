@@ -24,8 +24,8 @@ omakase doctor                    # 逐项体检
 
 | 做什么 | 命令 |
 |---|---|
-| 设置菜单（主题 / 壁纸 / 系统：快捷键·终端字体·插件·开关 / 关于） | `omakase menu` |
-| 换主题、换壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-terminal-font` |
+| 设置菜单（外观 / 设备与连接 / 系统 / 插件 / 开关 / 关于） | `omakase menu` |
+| 换主题、换壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-font [--scope interface|terminal]` |
 | 快捷键一览（选中即执行） | `omakase ui-keys` |
 | 开关（免打扰、Polybar 悬浮） | `omakase plugin toggle` |
 | 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
@@ -33,6 +33,7 @@ omakase doctor                    # 逐项体检
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
 | 后台进程启停 | `omakase process start` · `stop`（`--match` 用命令行正则） |
 | 通知 / 指示条 | `omakase notify`（`--osd` 是指示条） |
+| 配置项（截图工具 / 指示条） | `omakase menu system`（选中即写；按 `r` 恢复默认） |
 | 体检 | `omakase doctor` |
 
 完整清单：`omakase --help`；每个命令的说明：`omakase <命令> --help`。

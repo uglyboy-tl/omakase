@@ -5,7 +5,7 @@ set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
 source "${BASH_SOURCE[0]%/*}/viewer.sh"
-page_boot "关于页：系统信息与主题色" "$@"
+page_boot "$@"
 
 about_output() {
   if command -v fastfetch > /dev/null 2>&1; then

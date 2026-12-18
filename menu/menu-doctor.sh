@@ -4,7 +4,7 @@
 set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/ui.sh"
 source "${BASH_SOURCE[0]%/*}/viewer.sh"
-page_boot "体检页：运行 omakase doctor 并查看结果" "$@"
+page_boot "$@"
 
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "功能开关页：列出插件开关，选中即翻转" "$@"
+page_boot "$@"
 
 # 菜单项与 rows 同序：用行号回查 id，名称重名也不会取错
 toggle_items() {

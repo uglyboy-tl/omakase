@@ -5,7 +5,7 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "快捷键页：列出键位，选中即执行" "$@"
+page_boot "$@"
 
 if [ "${SELECTOR_UI:-}" = gui ]; then
   rows="$(omakase ui-keys)"

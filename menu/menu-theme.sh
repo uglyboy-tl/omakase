@@ -4,5 +4,5 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "主题页：选一个主题" "$@"
+page_boot "$@"
 page_pick 主题 omakase ui-theme

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ui.sh - 菜单页面框架：会话入口、单选项页、菜单循环（选择器在 selector.sh，页面表在 pages.sh）
+# ui.sh - 菜单页面框架：会话入口、单选项页、菜单循环（选择器在 selector.sh；页面表/菜单项在 pages.sh）
 
 set -euo pipefail
 
@@ -24,9 +24,8 @@ ui_boot() {
 }
 
 # 页面开头：解析本页参数（--gui/--tui 由 ui_boot 读）再开界面。所有 menu-*.sh 的第一句
-page_boot() { # <描述> [本页参数...]
-  args.init "${1:-}"
-  shift || true
+page_boot() { # [本页参数...]
+  args.init
   args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
   args.add_options "tui" "" "用 fzf"
   args.process "$@"

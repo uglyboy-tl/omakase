@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
-# menu-plugins.sh - 插件页：列出声明了 menu_label 的插件
-# 插件进不进这个页面由它自己的 plugin.conf 决定（menu_label 非空），系统不写死插件名。
+# menu-plugins.sh - 插件页：列出未归属到其它页面的插件菜单项（归属在 pages.sh）
 
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-page_boot "插件页：列出带菜单标签的插件" "$@"
+source "${BASH_SOURCE[0]%/*}/pages.sh"
+page_boot "$@"
 
-# items 与 handler 各查一次数据源，不共享变量：menu_loop 用命令替换取 items，
-# 那是子 shell，在里面填的数组传不回来。
 plugin_items() {
-  omakase plugin menu | cut -f2-
+  menu_plugin_menu_remaining | cut -f2-
 }
 
 plugin_run() {
-  local index="${2:--1}" id
+  local index="${2:--1}" row id
   [ "$index" -ge 0 ] || return 0
-  # 行号与 items 同序：取第 index+1 行的第一列
-  id="$(omakase plugin menu | sed -n "$((index + 1))p" | cut -f1)"
+  row="$(menu_plugin_menu_remaining | sed -n "$((index + 1))p")"
+  id="${row%%$'\t'*}"
   [ -n "$id" ] || return 0
   omakase plugin run "$id"
 }
 
-menu_loop "插件功能" plugin_items plugin_run
+menu_loop "插件" plugin_items plugin_run
