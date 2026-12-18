@@ -3,6 +3,15 @@
 
 @import "omakase-base"
 
+/* Esc 退出整个菜单栈（rofi custom-1 返回 10 = MENU_EXIT_ALL）；← / Ctrl+g / Ctrl+[ 返回上一级 */
+configuration {
+  kb-cancel: "Control+g,Control+bracketleft,Left";
+  kb-custom-1: "Escape";
+  hover-select: true;
+  me-select-entry: "";
+  me-accept-entry: "MousePrimary";
+}
+
 window {
   location: center;
   anchor:   center;

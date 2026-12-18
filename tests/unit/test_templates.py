@@ -41,6 +41,30 @@ def test_rofi_base_provides_navigation_keys():
     assert 'kb-accept-entry: "Control+j,Control+m,Return,KP_Enter,Right"' in base
 
 
+def _kb_cancel(text: str) -> str:
+    line = next(line for line in text.splitlines() if "kb-cancel:" in line)
+    return line.split(":", 1)[1].strip().strip('";')
+
+
+def test_rofi_menu_templates_map_escape_to_exit_all():
+    base_cancel = _kb_cancel((TEMPLATES / "rofi" / "base.rasi.tpl").read_text())
+    for name in ("menu.rasi.tpl", "preview.rasi.tpl", "viewer.rasi.tpl"):
+        text = (TEMPLATES / "rofi" / name).read_text()
+        assert 'kb-custom-1: "Escape"' in text, name
+        cancel = _kb_cancel(text)
+        assert "Escape" not in cancel, (name, cancel)
+        if name != "viewer.rasi.tpl":
+            assert cancel == base_cancel.replace("Escape,", ""), (name, cancel)
+
+
+def test_rofi_menu_templates_accept_on_single_click():
+    for name in ("menu.rasi.tpl", "preview.rasi.tpl"):
+        text = (TEMPLATES / "rofi" / name).read_text()
+        assert "hover-select: true;" in text, name
+        assert 'me-select-entry: "";' in text, name
+        assert 'me-accept-entry: "MousePrimary";' in text, name
+
+
 def test_rofi_templates_import_base():
     others = [p for p in (TEMPLATES / "rofi").glob("*.rasi.tpl") if p.name != "base.rasi.tpl"]
     assert others, "没找到除 base 之外的 rofi 模板"

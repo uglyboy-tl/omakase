@@ -21,7 +21,10 @@ fi
 if [ "${SELECTOR_UI:-}" = gui ]; then
   # rofi 的 element-text tab-stops 直接按 TSV 的 TAB 对齐三列，原始行就是候选行；
   # 必须校验选中行确实来自候选（rofi 允许输入自定义行），不能把任意文本当命令执行
-  cmd="$(select_ui -p "快捷键（回车执行）" -d "$rows")" || exit 0
+  rc=0
+  cmd="$(select_ui -p "快捷键（回车执行）" -d "$rows")" || rc=$?
+  [ "$rc" -eq "$MENU_EXIT_ALL" ] && exit "$MENU_EXIT_ALL"
+  [ "$rc" -eq 0 ] || exit 0
   [[ $'\n'"$rows"$'\n' == *$'\n'"$cmd"$'\n'* ]] || exit 0
   # 原始行是「键位<TAB>描述<TAB>命令」，剥掉前两列
   cmd="${cmd#*$'\t'}"
@@ -33,7 +36,10 @@ else
     display+="${display:+$'\n'}$line"
     commands+=("$item_cmd")
   done <<< "$rows"
-  choice="$(select_ui -p "快捷键（回车执行）" -d "$display")" || exit 0
+  rc=0
+  choice="$(select_ui -p "快捷键（回车执行）" -d "$display")" || rc=$?
+  [ "$rc" -eq "$MENU_EXIT_ALL" ] && exit "$MENU_EXIT_ALL"
+  [ "$rc" -eq 0 ] || exit 0
   index=-1
   _list_index_of index "$display" "$choice"
   [ "$index" -ge 0 ] || exit 0

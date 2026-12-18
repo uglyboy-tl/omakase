@@ -246,6 +246,25 @@ def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
     assert "蓝牙" in second, second
 
 
+def test_escape_exits_whole_menu_stack(run, box: Sandbox, script):
+    """子页按 Esc（rofi 退 10）直接退出整个栈，不再弹回根页；←（退 1）才回上一级。"""
+    count = box.home / "rofi.count"
+    script(
+        "rofi",
+        f"""n=$(cat {count} 2> /dev/null || printf 0)
+printf '%s\\n' "$((n + 1))" > {count}
+printf 'rofi %s\\n' "$*" >> {box.calls}
+if [ "$n" -eq 0 ]; then
+  printf '系统\\n'
+  exit 0
+fi
+exit 10
+""",
+    )
+    run("menu", env={"DISPLAY": ":0", "SELECTOR_UI": "gui"}).assert_rc(0)
+    assert count.read_text().strip() == "2", count.read_text()
+
+
 def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     run("menu", env={"DISPLAY": ":0"}).assert_rc(0)
     root = cancel.read_text()

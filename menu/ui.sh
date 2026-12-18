@@ -83,7 +83,7 @@ _pick_fetch() {
   fi
 }
 
-# 单选项页：显示当前值，选中就执行 <命令> <选中项>，Esc 退出。
+# 单选项页：显示当前值，选中就执行 <命令> <选中项>；rofi 下 Esc 退出整个菜单栈，←/TUI Esc 退出本页。
 # <命令> 要能响应 --current / --list / --preview <项|all>，切换命令是 <命令> <选中项>。
 page_pick() { # <名词> <命令...>
   local what="$1"
@@ -96,11 +96,17 @@ page_pick() { # <名词> <命令...>
   current="$_PICK_CURRENT"
 
   while true; do
-    if ! choice="$(select_ui \
+    local rc=0
+    choice="$(select_ui \
       -p "当前$what：${current:-无}" \
       -d "$_PICK_ITEMS" \
       -s "$current" \
-      "${_PICK_ICON_OPT[@]}")" || [ -z "$choice" ]; then
+      "${_PICK_ICON_OPT[@]}")" || rc=$?
+    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
+      rm -f "$_PICK_ICON_FILE"
+      exit "$MENU_EXIT_ALL"
+    fi
+    if [ "$rc" -ne 0 ] || [ -z "$choice" ]; then
       rm -f "$_PICK_ICON_FILE"
       exit 0
     fi
@@ -131,7 +137,11 @@ menu_loop() {
 
     [ "$last_idx" -ge 0 ] && _list_line_at sel "$items" "$last_idx"
 
-    choice=$(select_ui -p "$prompt" -d "$items" -s "$sel") || return 0
+    choice=$(select_ui -p "$prompt" -d "$items" -s "$sel") || rc=$?
+    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
+      [ "$root" -eq 1 ] && exit 0 || exit "$MENU_EXIT_ALL"
+    fi
+    [ "$rc" -eq 0 ] || return 0
     [ -n "$choice" ] || return 0
 
     _list_index_of last_idx "$items" "$choice"

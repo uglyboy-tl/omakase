@@ -220,7 +220,8 @@ rofi_selector() {
   # 没有图标：数据直接交给 rofi，不落临时文件
   if [[ -z "$icon_map" && -z "$image_cmd" ]]; then
     [ -f "$ROFI_MENU_THEME" ] && theme_arg=(-theme "$ROFI_MENU_THEME")
-    result=$(printf '%s\n' "$data" | rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row") || return 1
+    result=$(rofi -dmenu "${theme_arg[@]}" -p "$prompt" -selected-row "$selected_row" <<< "$data") || rc=$?
+    [[ "$rc" -eq 0 ]] || return "$rc"
     printf '%s\n' "$result"
     return 0
   fi

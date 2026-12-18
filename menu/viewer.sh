@@ -46,18 +46,28 @@ viewer_gui() { # <文件> <提示> [字号]
   local -a theme_arg=()
   [ -f "$rasi" ] && theme_arg=(-theme "$rasi")
   # fastfetch 的 logo 靠字符宽度对齐，主题里的 monospace 不一定是真等宽；这里写死一个
-  python3 "$converter" --colors "$colors_file" < "$file" 2> /dev/null |
+  local rc=0
+  { python3 "$converter" --colors "$colors_file" < "$file" 2> /dev/null || true; } |
     rofi -dmenu -markup-rows -no-custom "${theme_arg[@]}" \
       -theme-str "* { font: \"Maple Mono Normal CN $font_size\"; }" \
-      -p "$prompt" > /dev/null 2>&1 || true
+      -p "$prompt" > /dev/null 2>&1 || rc=$?
+  return "$rc"
 }
 
 show_file() { # <文件> <提示> [字号]
-  local file="$1" prompt="${2:-预览}" font_size="${3:-12}"
+  local file="$1" prompt="${2:-预览}" font_size="${3:-12}" rc=0
   [ -s "$file" ] || return 0
   case "${SELECTOR_UI:-tui}" in
-    gui) viewer_gui "$file" "$prompt" "$font_size" ;;
+    gui) viewer_gui "$file" "$prompt" "$font_size" || rc=$? ;;
     *) viewer_tui "$file" "$prompt" ;;
+  esac
+  # 查看窗关掉（← 退 1）只是返回上级；Esc（退 10）透传给菜单栈，其他错误照报
+  case "$rc" in
+    0 | 1) return 0 ;;
+    *)
+      printf 'omakase menu: 查看窗启动失败（rc=%s）\n' "$rc" >&2
+      return "$rc"
+      ;;
   esac
 }
 
@@ -90,11 +100,12 @@ show_content() { # [--prompt <提示>] [--font-size <字号>] -- <命令...>
     printf 'show_content: 缺少命令\n' >&2
     return 1
   }
-  local tmp
+  local tmp rc=0
   tmp="$(mktemp)"
   "$@" > "$tmp" 2> /dev/null || true
-  show_file "$tmp" "$prompt" "$font_size"
+  show_file "$tmp" "$prompt" "$font_size" || rc=$?
   rm -f "$tmp"
+  return "$rc"
 }
 # 带加载反馈地运行命令：输出写 <文件>，返回命令退出码。
 # GUI 用 viewer 主题的居中窗（与结果查看器连续），TUI 在终端画进度条；不 fork sleep。

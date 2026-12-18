@@ -6,9 +6,10 @@
 configuration {
     kb-move-char-back: "";
     kb-move-char-forward: "";
-    /* 查看窗里左右都当「关掉」，所以 accept 里去掉 Right，免得同一个键有两种含义 */
+    /* 查看窗里左右都当「关掉」，所以 accept 里去掉 Right，免得同一个键有两种含义；Esc 退出整个菜单栈 */
     kb-accept-entry: "Control+j,Control+m,Return,KP_Enter";
-    kb-cancel: "Escape,Left,Right";
+    kb-cancel: "Left,Right";
+    kb-custom-1: "Escape";
 }
 
 * {
