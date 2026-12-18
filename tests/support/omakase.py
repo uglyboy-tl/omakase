@@ -116,6 +116,9 @@ AUTOSTUB = (
     "pactl",
     "amixer",
     "maim",
+    "scrot",
+    "gnome-screenshot",
+    "xfce4-screenshooter",
     "grim",
     # 等待只为等真实硬件就绪（合成器重载、X 起来）：沙盒里立刻返回
     "sleep",

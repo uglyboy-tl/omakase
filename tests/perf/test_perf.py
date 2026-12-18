@@ -46,11 +46,23 @@ def seed_popup_theme(box: Sandbox) -> str:
     return str(theme)
 
 
+def seed_screenshot_tool(box: Sandbox, argv: tuple[str, ...]) -> None:
+    """性能预算里的 screenshot 走外部工具 stub，避免真在桌面抓屏。"""
+    if "screenshot" not in argv:
+        return
+    conf = box.config / "omakase" / "local.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    text = conf.read_text() if conf.exists() else ""
+    if "screenshot_tool=" not in text:
+        conf.write_text(text + "screenshot_tool=maim\n")
+
+
 @pytest.mark.parametrize("argv,max_pids,max_commands", WEIGHT_CASES)
 def test_command_weight_stays_within_budget(
     box: Sandbox, argv: tuple[str, ...], max_pids: int, max_commands: int
 ):
     argv = tuple(seed_popup_theme(box) if part == "<theme>" else part for part in argv)
+    seed_screenshot_tool(box, argv)
     trace = trace_run(box, list(argv), extra_env={"DISPLAY": ":0"})
     assert trace.result.rc in (0, 1, 2), trace.result  # 2 = 语义上的「无事可做」
     assert trace.bash_processes <= max_pids, (
@@ -230,6 +242,7 @@ def test_latency_ratio_across_machines(
     benchmark, box: Sandbox, baseline_ms: float, argv: tuple[str, ...], max_ratio: float
 ):
     """与 `-v` 的比值：不依赖机器快慢，换机器也能跑。"""
+    seed_screenshot_tool(box, argv)
     fastest = _measure(benchmark, box, argv)
     ratio = fastest / baseline_ms
     limit = _ratio_limit(max_ratio, baseline_ms)

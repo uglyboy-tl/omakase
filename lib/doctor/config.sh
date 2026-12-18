@@ -2,7 +2,7 @@
 # doctor/config.sh - 配置自省与体检：键枚举、重复键、默认值、生效值检查
 # 只给 `omakase doctor` 用，所以不放在 config.sh（读取链路）里。
 
-import config api/notify doctor/report
+import config api/notify api/screenshot/api doctor/report
 
 # 空白行或注释行（允许行首空白）：配置默认值与 local.conf 都认
 _doctor_is_comment() {
@@ -140,7 +140,7 @@ doctor_config_file() {
 
 # 数字与枚举：可选值来自 api/notify 的 osd_backend_names，加后端不用改这里
 doctor_config_values() {
-  local key value osd_backends bad dup f out
+  local key value osd_backends screenshot_tools tool screenshot_ok bad dup f out
   local -a conf_files=()
   mapfile -t conf_files < <(_doctor_config_defaults_files)
   if [ -f "$OMAKASE_CONF_LOCAL_FILE" ]; then
@@ -176,6 +176,18 @@ doctor_config_values() {
       *" $value "*) ;;
       *) _bad "osd 只能是 ${osd_backends% }：$value" "改成：${osd_backends% }" ;;
     esac
+  fi
+
+  screenshot_tools="$(screenshot_tool_names | tr '\n' ' ')"
+  omakase_conf_var tool screenshot_tool builtin
+  screenshot_ok=0
+  case " $screenshot_tools " in
+    *" $tool "*) screenshot_ok=1 ;;
+  esac
+  if [ "$screenshot_ok" = 0 ]; then
+    _bad "screenshot_tool 只能是 ${screenshot_tools% }：$tool" "改成：${screenshot_tools% }"
+  elif [ "$tool" != builtin ] && ! command -v "$tool" > /dev/null 2>&1; then
+    _note "screenshot_tool=$tool 未安装，运行时回退内置全屏"
   fi
 
   # 路径类：留空用内置默认，写了就必须可读

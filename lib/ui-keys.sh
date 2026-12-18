@@ -17,8 +17,6 @@ declare -gA KEYS_LABEL=(
   ["XF86MonBrightnessDown"]="亮度 -"
   ["Print"]="截图"
   ["shift + Print"]="截图：全屏"
-  ["ctrl + Print"]="截图：仅复制"
-  ["ctrl + shift + Print"]="截图：全屏仅复制"
 )
 
 declare -gA KEYS_DISPLAY=([super]="Super" [alt]="Alt" [ctrl]="Ctrl" [shift]="Shift" [semicolon]=";" [Print]="PrtSc")

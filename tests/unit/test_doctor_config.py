@@ -76,6 +76,21 @@ def test_config_syntax_error_is_reported(sh, box: Sandbox):
     assert "配置语法错误" in r.out, r
 
 
+def test_bad_screenshot_tool_is_reported(sh, box: Sandbox):
+    box.write_conf("screenshot_tool=bogus\n")
+    r = sh("import doctor/config\ndoctor_config_values").assert_rc(0)
+    assert "screenshot_tool" in r.out and "bogus" in r.out, r
+
+
+def test_missing_screenshot_tool_is_a_note(sh, box: Sandbox):
+    box.write_conf("screenshot_tool=maim\n")
+    r = sh(
+        "import doctor/config\ndoctor_config_values",
+        env=box.bare_env("maim"),
+    ).assert_rc(0)
+    assert "回退内置全屏" in r.out, r
+
+
 def test_indented_comment_is_ignored(sh, box: Sandbox):
     box.write_conf("  # 缩进注释\nvolume_step=5\n")
     r = sh("import doctor/config\ndoctor_config_file\ndoctor_config_values").assert_rc(0)
