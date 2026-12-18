@@ -241,7 +241,7 @@ def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
 
 
 def test_system_page_config_item_opens_picker_and_writes_config(run, box: Sandbox):
-    fake_rofi(box, picks=["截图工具", "maim"])
+    fake_rofi(box, picks=["截图后端", "maim"])
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     assert "screenshot_tool=maim" in (box.config / "omakase" / "local.conf").read_text()
 
@@ -281,7 +281,7 @@ def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     system = cancel.read_text()
     assert sorted(system.splitlines()) == sorted(
-        ["默认应用", "截图工具", "指示条", "快捷键", "体检"]
+        ["默认应用", "截图后端", "OSD 后端", "快捷键", "体检"]
     ), system
     run("menu", "devices", env={"DISPLAY": ":0"}).assert_rc(0)
     devices = cancel.read_text()
@@ -449,7 +449,7 @@ def test_value_page_remembers_selected_row_after_apply(run, box: Sandbox):
 
 def test_system_page_config_item_reset_with_r(run, box: Sandbox, script):
     """配置项页按 Alt+r（rofi custom-2 退 11）删掉 local.conf 里的对应行恢复默认。"""
-    box.write_conf("screenshot_tool=maim\nosd=none\n")
+    box.write_conf("screenshot_tool=maim\nosd=notify-send\n")
     count = box.home / "rofi.count"
     script(
         "rofi",
@@ -458,7 +458,7 @@ n=$((n + 1))
 printf '%s\\n' "$n" > {count}
 cat > /dev/null
 case "$n" in
-  1) printf '截图工具\\n'; exit 0 ;;
+  1) printf '截图后端\\n'; exit 0 ;;
   2) exit 11 ;;
   *) exit 1 ;;
 esac
@@ -467,5 +467,5 @@ esac
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     text = (box.config / "omakase" / "local.conf").read_text()
     assert "screenshot_tool=" not in text, text
-    assert "osd=none" in text, text
+    assert "osd=notify-send" in text, text
     assert run("config", "screenshot_tool").out.strip() == "builtin"

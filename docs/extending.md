@@ -48,7 +48,7 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 
 1. 在 `defaults/default.conf` 或插件 `defaults.conf` 声明默认值（`omakase config set` 只接受已声明键；值等于默认值时删掉对应的 local.conf 行，也可用 `omakase config reset <键>`）。
 2. 简单枚举项的候选值由对应业务 API 提供，并在该 API 的 `omakase` 命令上加 `--choices` 选项（一行一个候选）：`screenshot --choices` 复用 `screenshot_tool_choices` 并过滤未安装工具，`notify --choices` 复用 `osd_backend_names`。写入统一走 `omakase config set <键> <值>`；需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
-3. 在 `menu/pages.sh` 的 `MENU_CONFIG_ITEMS` 表里加一行 `页面|配置键|标签|候选命令`（如 `system|screenshot_tool|截图工具|screenshot --choices`），
+3. 在 `menu/pages.sh` 的 `MENU_CONFIG_ITEMS` 表里加一行 `页面|配置键|标签|候选命令`（如 `system|screenshot_tool|截图后端|screenshot --choices`），
    对应页面用 `menu_items_add_config <页面>` 展开；分发时调 `omakase <候选命令>`，输出交给通用的 `menu-system-config.sh`。
 
 已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`screenshot_tool`、`osd`。

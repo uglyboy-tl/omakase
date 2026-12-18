@@ -50,7 +50,7 @@ def test_page_config_items_are_declared_in_pages(sh):
     ).assert_rc(0)
     keys, labels = r.out.split("---\n", 1)
     assert keys.splitlines() == ["config:screenshot_tool", "config:osd"], keys
-    assert labels.splitlines() == ["截图工具", "指示条"], labels
+    assert labels.splitlines() == ["截图后端", "OSD 后端"], labels
 
 
 def test_every_bundled_menu_plugin_is_placed(sh, repo):

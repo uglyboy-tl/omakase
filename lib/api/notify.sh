@@ -17,7 +17,7 @@ notify() { _notify_send -u normal 设置 "$@" || console.stdout "$@"; }
 notify_error() { _notify_send -u critical 设置 "$@" || console.stderr "$@"; }
 
 # osd 键的取值范围只在这里列一次，doctor 校验与菜单候选都读这里
-osd_backend_names() { printf '%s\n' dunst notify-send none; }
+osd_backend_names() { printf '%s\n' dunst notify-send; }
 
 # 指示条停留时长：纯观感参数，不是用户配置
 OSD_TIMEOUT_MS=1500
@@ -37,10 +37,9 @@ notify_osd() { # <0-100> <文本>；数值非法时报错并返回 1
     return 1
   }
 
-  omakase_conf_var backend osd dunst
-  [ "$backend" = none ] && return 0
+  omakase_conf_var backend osd notify-send
   # 能走 dunstify 就走（发完即返回），走不了统一落 notify-send；指示条发不出去不算错
-  [ "$backend" != notify-send ] && _dunstify_osd "$value" "$text" && return 0
+  [ "$backend" = dunst ] && _dunstify_osd "$value" "$text" && return 0
   _notify_send -t "$OSD_TIMEOUT_MS" "$text" -h "int:value:$value" || true
 }
 

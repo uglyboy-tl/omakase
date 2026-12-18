@@ -170,7 +170,7 @@ doctor_config_values() {
   osd_backends="$(osd_backend_names | tr '\n' ' ')"
   omakase_conf_var value osd ""
   if [ -z "$value" ]; then
-    _bad "osd 被置空（删掉这一行用默认值）" "删掉 local.conf 里的 osd= 行，或设成 dunst/notify-send/none"
+    _bad "osd 被置空（删掉这一行用默认值）" "删掉 local.conf 里的 osd= 行，或设成 ${osd_backends% }"
   else
     case " $osd_backends " in
       *" $value "*) ;;

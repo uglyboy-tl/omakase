@@ -73,7 +73,6 @@ def test_osd_negative_value_is_rejected(run):
     [
         ("dunst", True, "dunstify -r 2593"),
         ("notify-send", True, "notify-send -t 1500"),
-        ("none", True, None),
         # 配了 dunst 但 dunstify 跑不起来：退回 notify-send
         ("dunst", False, "notify-send -t 1500"),
     ],
@@ -89,9 +88,6 @@ def test_osd_backends(run, box: Sandbox, stub, osd, dunstify, expected):
     stub("notify-send")
     run("notify", "--osd", "30", "音量", env={"DISPLAY": ":0"}).assert_rc(0)
     call = " | ".join(box.called())
-    if expected is None:
-        assert box.called() == [], box.called()
-        return
     assert expected in call, box.called()
     if "dunstify" in expected:
         assert "-r 2593" in call and "int:value:30" in call, box.called()
@@ -108,12 +104,12 @@ def test_osd_timeout_is_constant(run, box: Sandbox, stub):
 def test_osd_backend_names_is_the_only_list(sh):
     """doctor 拿这个清单校验配置，取值只在 notify.sh 里列一次。"""
     r = sh("import api/notify\nosd_backend_names").assert_rc(0)
-    assert r.out_lines == ["dunst", "notify-send", "none"], r.out
+    assert r.out_lines == ["dunst", "notify-send"], r.out
 
 
 def test_choices_lists_osd_backends(run):
     r = run("notify", "--choices").assert_rc(0)
-    assert r.out_lines == ["dunst", "notify-send", "none"], r.out
+    assert r.out_lines == ["dunst", "notify-send"], r.out
 
 
 def test_extra_positional_words_are_kept(run, box: Sandbox, stub):
