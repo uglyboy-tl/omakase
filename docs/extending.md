@@ -38,6 +38,10 @@ toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 
 一个插件可以只有 `toggle`（`polybar-float` 就是），也可以同时有 `bin` 干活、`toggle` 管开关。
 
+后台进程型的开关直接复用 `omakase process start|stop [--settle] [--match <regex>] -- <命令> [参数...]`：
+`toggle` 只需要保留 `requires` 与 `0/1` 分支，不必再写 `setsid` / `pgrep` / `pkill` 的等待重试；
+默认按命令名精确匹配，`--match` 按完整命令行正则匹配（如解释器跑的脚本）；已在运行/没在运行算成功。
+
 ## 加命令
 
 | 谁来调 | 实现 | 命令名 |

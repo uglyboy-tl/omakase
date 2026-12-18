@@ -23,6 +23,7 @@ SUBCOMMANDS = [
     "screenshot",
     "volume",
     "brightness",
+    "process",
     "power",
     "ui-theme",
     "ui-wallpaper",

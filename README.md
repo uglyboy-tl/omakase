@@ -31,6 +31,7 @@ omakase doctor                    # 逐项体检
 | 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
 | 音量 / 亮度 / 截图 | `omakase volume up` · `brightness up` · `screenshot` |
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
+| 后台进程启停 | `omakase process start` · `stop`（`--match` 用命令行正则） |
 | 通知 / 指示条 | `omakase notify`（`--osd` 是指示条） |
 | 体检 | `omakase doctor` |
 

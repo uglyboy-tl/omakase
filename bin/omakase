@@ -39,6 +39,7 @@ _register_commands() {
   args.add_subcommand_from api/screenshot/api screenshot "截图 screenshot [full|region]（region 需配置支持选区的 screenshot_tool）" screenshot_cli
   args.add_subcommand_from api/volume volume "音量 volume {up|down|mute}（后端自适应）" volume_cli
   args.add_subcommand_from api/brightness brightness "亮度 brightness {up|down|get}（外接屏 DDC/CI，内置屏回退）" brightness_cli
+  args.add_subcommand_exec process "后台进程启停 process {start|stop} [--settle] [--match <regex>] -- <命令> [参数…]" "$OMAKASE_HOME/lib/api/process.sh"
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
   args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>] [主题名]（all 为保留值）" "$OMAKASE_HOME/themes/cli"

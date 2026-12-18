@@ -25,45 +25,30 @@ _any_running() {
 }
 
 _start() {
-  local settle="${1:-}" backend name tries=3 i
-  [ -n "$settle" ] && tries=15
+  local settle="${1:-}" backend
+  local -a extra=()
   [ -n "$settle" ] && _wait_wm
+  [ -n "$settle" ] && extra=(--settle)
   backend="$(_backend)"
   [ -n "$backend" ] || {
     printf '缺少 redshift 或 gammastep\n' >&2
     return 1
   }
-  name="${backend##*/}"
   _any_running && return 0
-  setsid "$backend" > /dev/null 2>&1 < /dev/null &
-  for ((i = 0; i < tries; i++)); do
-    sleep 0.2
-    pgrep -x "$name" > /dev/null 2>&1 && return 0
-  done
-  printf '%s 启动失败（无配置且 geoclue 不可用时需自己写配置文件）\n' "$name" >&2
-  return 1
+  if ! omakase process start "${extra[@]}" -- "$backend"; then
+    printf '提示：%s 无配置且 geoclue 不可用时需自己写配置文件\n' "${backend##*/}" >&2
+    return 1
+  fi
 }
 
 _stop() {
-  local settle="${1:-}" backend name tries=1 i failed=0
+  local settle="${1:-}" backend failed=0 name
+  local -a extra=()
+  [ -n "$settle" ] && extra=(--settle)
   backend="$(_backend)"
   [ -n "$backend" ] || return 0
-  [ -n "$settle" ] && tries=15
   for name in redshift gammastep; do
-    pgrep -x "$name" > /dev/null 2>&1 || continue
-    pkill -x "$name" 2> /dev/null || true
-    for ((i = 0; i < tries; i++)); do
-      pgrep -x "$name" > /dev/null 2>&1 || break
-      sleep 0.2
-    done
-    if pgrep -x "$name" > /dev/null 2>&1; then
-      pkill -9 -x "$name" 2> /dev/null || true
-      sleep 0.2
-    fi
-    if pgrep -x "$name" > /dev/null 2>&1; then
-      printf '无法停止 %s：进程仍在运行（可能被 AppArmor 等策略拦了信号）\n' "$name" >&2
-      failed=1
-    fi
+    omakase process stop "${extra[@]}" -- "$name" || failed=1
   done
   # 杀进程不保证清掉已写入的 gamma ramp，显式 reset
   "$backend" -x > /dev/null 2>&1 || true
