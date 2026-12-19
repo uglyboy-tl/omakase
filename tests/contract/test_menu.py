@@ -35,6 +35,23 @@ def cancel(box: Sandbox):
 
 
 @pytest.fixture
+def run(run):
+    """这些菜单页用例验证 rofi 路径；生产默认 tui，显式补上 gui（默认值另有用例）。"""
+
+    def _run(*argv, env=None, **kwargs):
+        return run(*argv, env={"SELECTOR_UI": "gui", **(env or {})}, **kwargs)
+
+    return _run
+
+
+def test_menu_defaults_to_tui(run, box: Sandbox, script):
+    rows = box.home / "fzf-rows"
+    script("fzf", f"cat > {rows}\nexit 1\n")
+    run("menu", env={"DISPLAY": ":0", "SELECTOR_UI": ""}).assert_rc(0)
+    assert rows.exists()
+
+
+@pytest.fixture
 def pick(box: Sandbox):
     """假 rofi：首次调用选中第 row 行（默认第一行）或包含 match 的行，之后按 Esc。"""
 
@@ -186,12 +203,69 @@ def test_keys_page_tui_passes_aligned_rows_to_fzf(run, box: Sandbox, script):
     assert "\t" not in got, repr(got)
 
 
+def test_about_command_reuses_menu_page(run, box: Sandbox, cancel):
+    run("about", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    assert cancel.exists(), "omakase about 没走查看器"
+
+
+@pytest.mark.parametrize("route", [("about",), ("menu", "about")])
+def test_about_uses_alias_plugin_output(run, box: Sandbox, pick, script, route: tuple[str, ...]):
+    script("fastfetch", "printf 'FASTFETCH-PLUGIN-OUT\\n'\n")
+    items = pick()
+    run(*route, "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    assert "FASTFETCH-PLUGIN-OUT" in items.read_text()
+    calls = [c for c in box.called() if c.startswith("rofi")]
+    assert calls and "Maple Mono Normal CN 8" in calls[-1], calls
+
+
+def test_about_falls_back_when_fastfetch_missing(run, box: Sandbox, pick):
+    items = pick()
+    run("about", "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    assert "omakase" in items.read_text()
+
+
+def test_menu_viewer_renders_command(run, box: Sandbox, pick):
+    items = pick()
+    run(
+        "menu",
+        "viewer",
+        "--gui",
+        "--prompt",
+        "查看",
+        "--font-size",
+        "8",
+        "--",
+        "printf",
+        "VIEWER-OK\\n",
+        env={"DISPLAY": ":0"},
+    ).assert_rc(0).assert_no_crash()
+    assert "VIEWER-OK" in items.read_text()
+    calls = [c for c in box.called() if c.startswith("rofi")]
+    assert calls and "Maple Mono Normal CN 8" in calls[-1] and "-p 查看" in calls[-1], calls
+
+
+def test_menu_viewer_tui_uses_fzf(run, box: Sandbox, script):
+    calls = box.home / "fzf-calls"
+    script("fzf", f'cat > /dev/null\nprintf "%s\\n" "$*" >> {calls}\nexit 1\n')
+    run("menu", "viewer", "--tui", "--", "printf", "TUI-OK\\n", env={"DISPLAY": ":0"}).assert_rc(
+        0
+    ).assert_no_crash()
+    assert "--preview" in calls.read_text()
+
+
+def test_menu_viewer_help_and_missing_command(run, box: Sandbox):
+    help_r = run("menu", "viewer", "--help").assert_rc(0)
+    assert "menu viewer" in help_r.out
+    err_r = run("menu", "viewer", env={"DISPLAY": ":0"}).assert_rc(1)
+    assert "缺少要显示的命令" in err_r.err
+
+
 def test_about_page_prints_without_rofi(run, box: Sandbox, cancel):
-    """关于页自带输出：内容交给选择器展示，Esc 后干净退 0；viewer 字号单独保持 8。"""
+    """关于页自带输出：内容交给选择器展示，Esc 后干净退 0。"""
     run("menu", "about", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     assert cancel.exists(), "关于页没把内容交给选择器"
     calls = [c for c in box.called() if c.startswith("rofi")]
-    assert calls and "Maple Mono Normal CN 8" in calls[0], calls
+    assert calls and "Maple Mono Normal CN 12" in calls[0], calls
 
 
 def test_unknown_page_reports_before_any_ui(run, box: Sandbox):
@@ -404,11 +478,14 @@ exec {CLI} "$@"
     assert r.rc == 0, r
 
 
+@pytest.mark.parametrize("route", [("menu", "about"), ("about",)])
 @pytest.mark.parametrize("flag,backend", [("--gui", "rofi"), ("--tui", "fzf")])
-def test_about_page_passes_prompt_to_backend(run, box: Sandbox, pick, flag: str, backend: str):
+def test_about_page_passes_prompt_to_backend(
+    run, box: Sandbox, pick, flag: str, backend: str, route: tuple[str, ...]
+):
     """关于页的预览参数（show_content 的 --prompt 解析）要真的传到后端。"""
     pick()
-    run("menu", "about", flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    run(*route, flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     calls = [call for call in box.called() if call.startswith(backend)]
     assert calls, box.called()
     assert "关于" in calls[0], calls

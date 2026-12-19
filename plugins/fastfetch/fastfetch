@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# fastfetch - alias=about；渲染交给 omakase menu viewer
+set -euo pipefail
+
+exec omakase menu viewer --prompt "关于" --font-size 8 "$@" -- fastfetch --pipe false

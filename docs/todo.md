@@ -21,31 +21,19 @@
   用户级二进制小工具另见「小工具安装」）；
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
   AI/agent/本地模型/听写；硬件机型补丁与 dGPU 切换
-- [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把几件互不相关的事塞在一起）：
-  - [ ] fastfetch 拆出为插件：系统新增 `omakase about` 命令（默认内置回落输出，`--gui` / `--tui` 进入对应查看器）；
-    `plugins/fastfetch` 用 `alias=about` 覆盖系统 about，缺 fastfetch 时回退系统回落（alias 选择需跳过缺依赖/未启用的插件）
-  - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
-    `ABOUT_FALLBACK` 已拆成 `about_output()`）
+- [x] 「关于」页拆分：`fastfetch` 独立为 `plugins/fastfetch`（`alias=about`，缺依赖自动回退到内置系统信息）；
+  查看器通过 `omakase menu viewer` 复用 `menu/viewer.sh`；`menu/menu-about.sh` 只保留内置回落。后续不满意直接改插件。
 
 ## menu 优化
 
-- [ ] 已知取舍：`sys-screensaver` 相关功能偏复杂，且屏保服务重启后依赖第一方插件 `stay-awake` 重放抑制状态
-      （`omakase-screensaver.service` 的 `ExecStartPost=-... plugin toggle --apply stay-awake settle`）。
-      该依赖可接受（第一方插件，且 `-` 前缀让缺失时忽略失败，不是硬依赖）；后续重构屏保时可评估通用重放钩子。
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
 
-## 内置插件停用
+## 屏保 / 系统服务
 
-- [ ] 允许用用户配置停用第一方插件（当前 `manage.sh` 拒绝第一方启用/停用，状态固定 `bundled`）：
-      - 状态：`plugins.conf` 需新增 `disabled=`（现有 `enabled=` 只表达第三方白名单），
-        `plugin_state` / `plugin_require_enabled` / `plugin_active_dirs` / menu / toggle 统一查
-      - 静态装配要先解决：`plugins/polybar.ini` 手写 include 的第一方模块、`setup` 预先链的
-        `omakase-plugin-*.sxhkd` 不会随 disable 退场（菜单隐藏了但 bar/键位还在）
-      - 开关：`plugin toggle --apply-all` 直接遍历 state 文件，disable 后登录仍会启动后端；
-        还需决定 disable 时旧状态是清掉还是保留
-      - 渲染：disable 后 `render.conf` 产物要停更（已有旧产物是否清理另定）
-      - 建议先只开放无静态装配的纯 `menu_label`/`toggle` 内置插件；带 bar/键位/渲染的等生成式装配
+- [ ] 重构屏保时评估通用重放钩子：当前 `omakase-screensaver.service` 重启后依赖第一方插件 `stay-awake`
+      重放抑制状态（`ExecStartPost=-... plugin toggle --apply stay-awake settle`）。该依赖可接受
+      （第一方插件，且 `-` 前缀让缺失时忽略失败，不是硬依赖）；后续重构屏保时可评估通用重放钩子。
 
 ## 小工具安装（binup）
 

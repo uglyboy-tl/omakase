@@ -57,32 +57,35 @@ doctor_plugin_bad_dirs() {
   done
 }
 
-# 插件清单：一行一个「id<TAB>名称<TAB>别名列表」。全部在本进程内拼好：
+# 插件清单：一行一个「id<TAB>名称<TAB>别名列表<TAB>requires」。全部在本进程内拼好：
 # 每个字段一次 $( ) 的话，每次 fork 几百微秒，插件多了就明显。
 doctor_plugin_registry_rows() {
-  local id dir line name alias
+  local id dir line name alias requires
   while IFS=$'\t' read -r id dir _; do
     name=""
     alias=""
+    requires=""
     while IFS= read -r line; do
       case "$line" in
         name=*) name="${line#name=}" ;;
         alias=*) alias="${line#alias=}" ;;
+        requires=*) requires="${line#requires=}" ;;
       esac
     done < "$dir/plugin.conf"
-    printf '%s\t%s\t%s\n' "$id" "$name" "$alias"
+    printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$alias" "$requires"
   done < <(plugin_scan_dirs)
 }
 
-# alias 冲突：kind<TAB>alias<TAB>who
+# alias 冲突：kind<TAB>alias<TAB>who（缺依赖的插件不参与抢占，与 plugin_alias_owner 一致）
 doctor_plugin_alias_conflicts() {
   local -A owner=()
-  local id aliases alias row
+  local id aliases alias requires row
   local -a rows=()
   mapfile -t rows < <(doctor_plugin_registry_rows)
   for row in "${rows[@]}"; do
-    IFS=$'\t' read -r id _ aliases <<< "$row"
+    IFS=$'\t' read -r id _ aliases requires <<< "$row"
     [ -n "$aliases" ] || continue
+    plugin_deps_missing "$requires" || continue
     for alias in $aliases; do
       if plugin_alias_reserved "$alias"; then
         printf 'reserved\t%s\t%s\n' "$alias" "$id"

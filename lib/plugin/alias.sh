@@ -30,24 +30,28 @@ plugin_alias_exec() {
   exit $?
 }
 
-# <命令名>：声明了该 alias 的插件 id（沿用 plugin_scan_dirs 的清单与顺序）
+# <命令名>：声明了该 alias 的插件 id（沿用 plugin_scan_dirs 的清单与顺序；缺依赖的不算声明，让系统默认实现生效）
 plugin_alias_owner() {
-  local want="$1" id dir file line aliases a
+  local want="$1" id dir file line aliases a requires
   import plugin/common
   while IFS=$'\t' read -r id dir _; do
     file="$dir/plugin.conf"
     [ -r "$file" ] || continue
     aliases=""
+    requires=""
     while IFS= read -r line; do
       case "$line" in
         alias=*) aliases+="${line#alias=} " ;;
+        requires=*) requires="${line#requires=}" ;;
       esac
     done < "$file"
     for a in $aliases; do
-      [ "$a" = "$want" ] && {
+      [ "$a" = "$want" ] || continue
+      plugin_deps_missing "$requires" && {
         printf '%s' "$id"
         return 0
       }
+      break
     done
   done < <(plugin_scan_dirs)
   return 1

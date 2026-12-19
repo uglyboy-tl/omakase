@@ -206,6 +206,29 @@ def test_alias_exec_refuses_when_plugin_disabled(sh, box: Sandbox):
     assert r.out.strip() == "", "接管失败时也不该回退内置"
 
 
+def test_alias_owner_skips_blocked_plugin(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(
+        repo,
+        "blocked",
+        conf="id=blocked\nalias=about\nrequires=definitely_not_a_command\nbin=impl\n",
+    )
+    r = sh(f"{PRELUDE}plugin_alias_owner about", env=scan_env(repo, box.root / "u"))
+    assert r.rc != 0 and r.out == "", r
+
+
+def test_alias_conflicts_skip_blocked_plugin(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(
+        repo,
+        "blocked",
+        conf="id=blocked\nalias=notify\nrequires=definitely_not_a_command\nbin=impl\n",
+    )
+    plugin_dir(repo, "active", conf="id=active\nalias=notify\nbin=impl\n")
+    r = sh(f"{PRELUDE}doctor_plugin_alias_conflicts", env=scan_env(repo, box.root / "u"))
+    assert r.out == "", r
+
+
 def test_alpha_has_no_slots(sh, box: Sandbox):
     repo = box.root / "r"
     plugin_dir(repo, "alpha")

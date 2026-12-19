@@ -5,7 +5,6 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-source "${BASH_SOURCE[0]%/*}/pages.sh"
 
 menu_items() {
   local i key
@@ -42,12 +41,37 @@ page_dispatch() {
   return "$rc"
 }
 
+viewer_dispatch() {
+  args.name "omakase menu viewer"
+  args.init "只读查看器：把命令输出显示在 rofi/fzf"
+  args.add_options "gui" "" "用 rofi"
+  args.add_options "tui" "" "用 fzf（默认）"
+  args.add_options "prompt" "" "提示文字" "TEXT"
+  args.add_options "font-size" "" "字体大小" "PX"
+  args.add_options "ARG" "命令" "要显示的命令与参数（放在 -- 后）"
+  args.add_options "EXAMPLE" "--gui -- fastfetch --pipe false" "用 rofi 查看 fastfetch 输出"
+  args.process "$@"
+  local _args_name prompt="预览" font_size=12
+  args.get.into prompt "--prompt" || true
+  args.get.into font_size "--font-size" || true
+  args.has "--gui" && export SELECTOR_UI=gui
+  args.has "--tui" && export SELECTOR_UI=tui
+  args.args _args_name
+  declare -n cmd="$_args_name"
+  [ "${#cmd[@]}" -gt 0 ] || {
+    printf 'menu viewer: 缺少要显示的命令\n' >&2
+    return 1
+  }
+  source "${BASH_SOURCE[0]%/*}/viewer.sh"
+  show_content --prompt "$prompt" --font-size "$font_size" -- "${cmd[@]}"
+}
+
 _register() {
   args.name "omakase menu"
   args.init "设置菜单：页名可直达"
-  args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
-  args.add_options "tui" "" "用 fzf"
-  # 页名就是子命令；不收位置参数，未知页由 args 在 ui_boot 之前挡掉
+  args.add_options "gui" "" "用 rofi"
+  args.add_options "tui" "" "用 fzf（默认）"
+  args.add_subcommand "viewer" "只读查看器：把命令输出显示在 rofi/fzf" viewer_dispatch
   local i
   for i in "${!MENU_PAGE_KEYS[@]}"; do
     args.add_subcommand "${MENU_PAGE_KEYS[$i]}" "${MENU_PAGE_DESCS[$i]}" page_dispatch
@@ -55,8 +79,9 @@ _register() {
 }
 
 main() {
-  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
+  source "${BASH_SOURCE[0]%/*}/pages.sh"
   _register
+  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
   args.process "$@"
   ui_boot
   menu_loop "设置" menu_items handle_item --root

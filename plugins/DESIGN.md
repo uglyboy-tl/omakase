@@ -39,11 +39,12 @@
 | 词是 | 谁执行 |
 |---|---|
 | `menu` / `ui-*` / `sys-*` | 系统，不能被抢 |
-| `notify` `screenshot` `volume` `brightness` `power` | 插件可以接管 |
+| `notify` `screenshot` `volume` `brightness` `power` `about` | 插件可以接管 |
 | 系统不认识的词 | 插件 |
 
 留口子的范围窄，是因为子命令带着快捷键、帮助和 `doctor` 检查项——那是系统与使用者
-之间的契约。两个插件抢同一个 alias 时先声明者生效，`doctor` 报冲突。
+之间的契约。两个插件抢同一个 alias 时先声明者生效，`doctor` 报冲突；缺 `requires` 的插件
+不参与抢占，让系统默认实现继续生效。
 
 ## 四、五类槽位由目录内容推断
 
@@ -71,6 +72,7 @@ omakase config <键>...            读配置（一行一个、与参数同序）
 omakase config set <键> <值>     写配置到 local.conf（只写 defaults 已声明的键；默认值会删行）
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
+omakase menu viewer [--gui|--tui] [--prompt <提示>] [--font-size <字号>] -- <命令> [参数...]  只读查看器（ANSI 自动转主题色）
 omakase ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按 polybar 位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
 omakase process start|stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停（daemon 型开关共用）
 omakase power <动作>              电源动作
