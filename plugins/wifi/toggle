@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# wifi - 无线网卡开关：nmcli radio wifi on/off
+# 契约: requires | <0|1> [settle]
+
+set -euo pipefail
+
+set_radio() { # <0|1> [settle]
+  local state="$1" settle="${2:-}" tries=3 i action expect out
+  if [ "$state" = 1 ]; then
+    action=on expect=enabled
+  else
+    action=off expect=disabled
+  fi
+  [ -n "$settle" ] && tries=15
+  for ((i = 0; i < tries; i++)); do
+    nmcli radio wifi "$action" > /dev/null 2>&1 || true
+    out="$(nmcli radio wifi 2> /dev/null || true)"
+    out="${out//[[:space:]]/}"
+    [[ ${out,,} == "$expect" ]] && return 0
+    [ "$i" -lt $((tries - 1)) ] && sleep 0.2
+  done
+  printf '无线射频无法切换到 %s\n' "$action" >&2
+  return 1
+}
+
+status() {
+  local out
+  out="$(nmcli radio wifi 2> /dev/null)" || return 1
+  out="${out//[[:space:]]/}"
+  case "${out,,}" in
+    enabled) printf '1\n' ;;
+    disabled) printf '0\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+case "${1:-}" in
+  requires) printf '%s\n' "nmcli wpa_cli @status" ;;
+  status) status ;;
+  0 | 1) set_radio "$1" "${2:-}" ;;
+  *)
+    printf '用法: toggle requires | status | 0 | 1 [settle]\n' >&2
+    exit 2
+    ;;
+esac

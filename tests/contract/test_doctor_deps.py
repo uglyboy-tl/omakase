@@ -48,7 +48,7 @@ def test_library_dependency_is_declared_by_screensaver(deps: list[str]):
 def test_component_requirements_are_aggregated(deps: list[str]):
     text = "\n".join(deps)
     assert "api/volume\twpctl|pactl|amixer\t" in text
-    assert "plugin/bluetooth\tbluetoothctl\t" in text
+    assert "toggle/bluetooth\tbluetoothctl\t" in text
     assert "toggle/polybar-float\tpicom\t" in text
     assert "wallpaper/feh\tfeh\t" in text
     assert "render\trofi\t" in text

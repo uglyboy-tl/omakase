@@ -149,6 +149,11 @@ class Sandbox:
         for name in AUTOSTUB:
             # pgrep 默认「没找到进程」：沙盒里既不跑 xscreensaver 也不跑 dunst
             self.stub(name, exit_code=1 if name == "pgrep" else 0)
+        # 硬件命令默认用 /bin/sh 挡掉：不碰真实设备，也不把 bash stub 算进进程预算
+        for name in ("bluetoothctl", "nmcli", "wpa_cli"):
+            path = self.bin / name
+            path.write_text("#!/bin/sh\nexit 1\n")
+            path.chmod(0o755)
         # 插件脚本按名字调 `omakase`（真实安装是一条 ~/.local/bin 软链），沙盒里补上
         (self.bin / "omakase").symlink_to(CLI)
         # 覆盖率跑法下，产品代码里的 `python3` 要指到装了 coverage 的解释器，否则覆盖率永远是 0。

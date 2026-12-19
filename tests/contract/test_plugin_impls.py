@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from support.fakes import fake_rofi
@@ -274,6 +276,150 @@ def test_stay_awake_reports_when_service_missing(script, run, box: Sandbox):
     assert r.rc != 0
     assert "没有屏保服务" in r.err, r
     assert not (box.state / "omakase" / "plugins" / "stay-awake.toggle").exists()
+
+
+# --- 蓝牙适配器开关 -------------------------------------------------------
+
+
+def bt_power_stub(script, box: Sandbox, *, powered: bool = False) -> None:
+    state = box.home / "bt-powered"
+    state.write_text("yes\n" if powered else "no\n")
+    script(
+        "bluetoothctl",
+        f"""case "$*" in
+  "power on") printf 'yes\\n' > {state} ;;
+  "power off") printf 'no\\n' > {state} ;;
+  "show") printf 'Controller X\\n\\tPowered: %s\\n' "$(cat {state})" ;;
+*)
+  exit 1
+  ;;
+esac
+"""
+        f"printf 'bluetoothctl %s\\n' \"$*\" >> {box.calls}\n",
+    )
+
+
+def test_bluetooth_toggle_requires(script, run, box: Sandbox):
+    r = sh_toggle(box, "bluetooth", "requires")
+    assert r.out.strip() == "bluetoothctl @status", r
+    info = run("plugin", "info", "bluetooth").assert_rc(0).out
+    assert "真实状态" in info, info
+
+
+def test_bluetooth_toggle_powers_on_and_off(script, run, box: Sandbox):
+    bt_power_stub(script, box)
+    run("plugin", "toggle", "bluetooth", "1").assert_rc(0)
+    assert (box.home / "bt-powered").read_text().strip() == "yes"
+    run("plugin", "toggle", "bluetooth", "0").assert_rc(0)
+    assert (box.home / "bt-powered").read_text().strip() == "no"
+    calls = [c for c in box.called() if c.startswith("bluetoothctl")]
+    assert "bluetoothctl power on" in calls and "bluetoothctl power off" in calls, calls
+
+
+def test_bluetooth_toggle_fails_when_not_powered(script, run, box: Sandbox):
+    script("bluetoothctl", "case \"$*\" in show) printf 'Powered: no\\n' ;; esac\n")
+    r = run("plugin", "toggle", "bluetooth", "1")
+    assert r.rc == 1
+    assert "无法切换" in r.err, r
+    assert not (box.state / "omakase" / "plugins" / "bluetooth.toggle").exists()
+
+
+def wait_toggle_state(box: Sandbox, pid: str, expected: str) -> None:
+    path = box.state / "omakase" / "plugins" / f"{pid}.toggle"
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if path.exists() and path.read_text().strip() == expected:
+            return
+        time.sleep(0.02)
+    raise AssertionError(
+        f"{path} 未同步为 {expected}：{path.read_text() if path.exists() else '缺失'}"
+    )
+
+
+def test_bluetooth_toggle_syncs_real_status_in_background(script, run, box: Sandbox):
+    bt_power_stub(script, box, powered=True)
+    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    assert "bluetooth\t蓝牙\t0" in listed, listed
+    wait_toggle_state(box, "bluetooth", "1")
+    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    assert "bluetooth\t蓝牙\t1" in listed, listed
+
+
+def test_bluetooth_toggle_flips_stored_state_not_hardware(script, run, box: Sandbox):
+    bt_power_stub(script, box, powered=True)
+    state = box.state / "omakase" / "plugins" / "bluetooth.toggle"
+    state.parent.mkdir(parents=True)
+    state.write_text("0\n")
+    run("plugin", "toggle", "bluetooth").assert_rc(0)
+    calls = [c for c in box.called() if c.startswith("bluetoothctl")]
+    assert "bluetoothctl power on" in calls and "bluetoothctl power off" not in calls, calls
+    assert state.read_text().strip() == "1"
+
+
+# --- 无线网卡开关 ---------------------------------------------------------
+
+
+def wifi_radio_stub(script, box: Sandbox, *, enabled: bool = False) -> None:
+    state = box.home / "wifi-radio"
+    state.write_text("enabled\n" if enabled else "disabled\n")
+    script(
+        "nmcli",
+        f"""case "$*" in
+  "radio wifi on") printf 'enabled\\n' > {state} ;;
+  "radio wifi off") printf 'disabled\\n' > {state} ;;
+  "radio wifi") cat {state} ;;
+*)
+  exit 1
+  ;;
+esac
+"""
+        f"printf 'nmcli %s\\n' \"$*\" >> {box.calls}\n",
+    )
+    script("wpa_cli", "exit 0\n")
+
+
+def test_wifi_toggle_requires(script, box: Sandbox):
+    r = sh_toggle(box, "wifi", "requires")
+    assert r.out.strip() == "nmcli wpa_cli @status", r
+
+
+def test_wifi_toggle_turns_radio_on_and_off(script, run, box: Sandbox):
+    wifi_radio_stub(script, box)
+    run("plugin", "toggle", "wifi", "1").assert_rc(0)
+    assert (box.home / "wifi-radio").read_text().strip() == "enabled"
+    run("plugin", "toggle", "wifi", "0").assert_rc(0)
+    assert (box.home / "wifi-radio").read_text().strip() == "disabled"
+    calls = [c for c in box.called() if c.startswith("nmcli")]
+    assert "nmcli radio wifi on" in calls and "nmcli radio wifi off" in calls, calls
+
+
+def test_wifi_toggle_fails_when_radio_stays_disabled(script, run, box: Sandbox):
+    script("nmcli", 'case "$*" in "radio wifi") printf \'disabled\\n\' ;; esac\n')
+    script("wpa_cli", "exit 0\n")
+    r = run("plugin", "toggle", "wifi", "1")
+    assert r.rc == 1
+    assert "无法切换" in r.err, r
+    assert not (box.state / "omakase" / "plugins" / "wifi.toggle").exists()
+
+
+def test_wifi_toggle_syncs_real_status_in_background(script, run, box: Sandbox):
+    wifi_radio_stub(script, box, enabled=True)
+    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    assert "wifi\t无线网络\t0" in listed, listed
+    wait_toggle_state(box, "wifi", "1")
+    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    assert "wifi\t无线网络\t1" in listed, listed
+
+
+def test_wifi_toggle_flips_stored_state_not_hardware(script, run, box: Sandbox):
+    wifi_radio_stub(script, box, enabled=True)
+    state = box.state / "omakase" / "plugins" / "wifi.toggle"
+    state.parent.mkdir(parents=True)
+    state.write_text("0\n")
+    run("plugin", "toggle", "wifi").assert_rc(0)
+    calls = [c for c in box.called() if c.startswith("nmcli")]
+    assert "nmcli radio wifi on" in calls and "nmcli radio wifi off" not in calls, calls
+    assert state.read_text().strip() == "1"
 
 
 # --- 电源菜单 -------------------------------------------------------------

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# bluetooth - 蓝牙适配器开关：bluetoothctl power on/off
+# 契约: requires | <0|1> [settle]
+
+set -euo pipefail
+
+set_power() { # <0|1> [settle]
+  local state="$1" settle="${2:-}" tries=3 i action expect out
+  if [ "$state" = 1 ]; then
+    action=on expect="Powered: yes"
+  else
+    action=off expect="Powered: no"
+  fi
+  [ -n "$settle" ] && tries=15
+  for ((i = 0; i < tries; i++)); do
+    bluetoothctl power "$action" > /dev/null 2>&1 || true
+    out="$(bluetoothctl show 2> /dev/null || true)"
+    [[ $out == *"$expect"* ]] && return 0
+    [ "$i" -lt $((tries - 1)) ] && sleep 0.2
+  done
+  printf '蓝牙适配器无法切换到 %s\n' "$action" >&2
+  return 1
+}
+
+status() {
+  local out
+  out="$(bluetoothctl show 2> /dev/null)" || return 1
+  case "$out" in
+    *"Powered: yes"*) printf '1\n' ;;
+    *"Powered: no"*) printf '0\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+case "${1:-}" in
+  requires) printf '%s\n' "bluetoothctl @status" ;;
+  status) status ;;
+  0 | 1) set_power "$1" "${2:-}" ;;
+  *)
+    printf '用法: toggle requires | status | 0 | 1 [settle]\n' >&2
+    exit 2
+    ;;
+esac
