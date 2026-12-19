@@ -7,6 +7,9 @@
 import plugin/common
 
 _TOGGLE_OK_MARK="__OMAKASE_TOGGLE_OK__"
+# 真实状态后台同步的最小间隔（秒）：--list 频繁打开时不要每次都查硬件
+TOGGLE_SYNC_SECONDS="${TOGGLE_SYNC_SECONDS:-300}"
+[[ $TOGGLE_SYNC_SECONDS =~ ^[0-9]+$ ]] || TOGGLE_SYNC_SECONDS=300
 
 declare -g _TOGGLE_STATE="" _TOGGLE_MISSING=""
 
@@ -93,6 +96,28 @@ _toggle_flip() {
   fi
 }
 
+# <id> <dir>：后台查一次真实状态并回写 .toggle；有间隔节流，同 id 已有查询在跑也会被时间戳挡掉
+_toggle_refresh_bg() {
+  local id="$1" dir="$2" sync now last=0
+  sync="$_PLUGIN_STATE_DIR/.$id.sync"
+  printf -v now '%(%s)T' -1
+  [ -r "$sync" ] && read -r last < "$sync"
+  [[ $last =~ ^[0-9]+$ ]] || last=0
+  if [ "$now" -lt "$last" ]; then last=0; fi
+  [ $((now - last)) -ge "$TOGGLE_SYNC_SECONDS" ] || return 0
+  mkdir -p "$_PLUGIN_STATE_DIR" || return 0
+  printf '%s\n' "$now" > "$sync" || return 0
+  (
+    local f="$_PLUGIN_STATE_DIR/$id.toggle" before="" after="" out tmp
+    if [ -f "$f" ]; then before="$(< "$f")"; fi
+    out="$(plugin_toggle_status "$dir")" || exit 0
+    if [ -f "$f" ]; then after="$(< "$f")"; fi
+    [ "$after" = "$before" ] || exit 0
+    tmp="$(mktemp "${f}.XXXXXX")" || exit 0
+    if printf '%s\n' "$out" > "$tmp" && mv -f "$tmp" "$f"; then :; else rm -f "$tmp"; fi
+  ) < /dev/null > /dev/null 2>&1 &
+}
+
 # --list：glob 所有 toggle → 并行执行 requires 过滤 → 输出 id<TAB>name<TAB>0|1
 _toggle_list() {
   local id dir
@@ -108,7 +133,7 @@ _toggle_list() {
   [ "${#ids[@]}" -gt 0 ] || return 0
 
   # 并行执行 requires；子 shell 正常跑完才写完成标记，被 timeout 杀掉就没有标记
-  local i fd line ok
+  local i fd line ok has_status tok
   local -a fds=() raw=() deps=()
   for i in "${!ids[@]}"; do
     exec {fd}< <(
@@ -133,9 +158,17 @@ _toggle_list() {
       fi
     done
     [ "$ok" = 1 ] || continue
-    read -r -a deps <<< "$joined"
+    has_status=0
+    deps=()
+    for tok in $joined; do
+      case "$tok" in
+        @status) has_status=1 ;;
+        *) deps+=("$tok") ;;
+      esac
+    done
     plugin_deps_ok "${deps[@]}" || continue
     _toggle_read_state "${ids[i]}"
+    [ "$has_status" = 1 ] && _toggle_refresh_bg "${ids[i]}" "${dirs[i]}"
     printf '%s\t%s\t%s\n' "${ids[i]}" "${names[i]}" "$_TOGGLE_STATE"
   done
 }

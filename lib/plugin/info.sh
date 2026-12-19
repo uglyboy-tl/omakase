@@ -67,6 +67,7 @@ plugin_info_cli() {
   if [ -x "$_PLUGIN_DIR/toggle" ]; then
     plugin_toggle_requires "$_PLUGIN_DIR" || true
     [ -n "$_PLUGIN_TOGGLE_REQUIRES_OUT" ] && printf '开关依赖    %s\n' "$_PLUGIN_TOGGLE_REQUIRES_OUT"
+    [ "$_PLUGIN_TOGGLE_HAS_STATUS" = 1 ] && printf '真实状态    支持\n'
   fi
   [ -n "$_INFO_ALIAS" ] && printf '别名        %s\n' "$_INFO_ALIAS"
   printf '目录        %s\n' "$_PLUGIN_DIR"

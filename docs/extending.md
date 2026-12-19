@@ -29,10 +29,15 @@
 `omakase plugin toggle` 自动发现。
 
 ```
-toggle requires          # 依赖，空格分隔，a|b 择一；空 = 无额外依赖
+toggle requires          # 依赖，空格分隔，a|b 择一；空 = 无额外依赖；末尾加 @status 表示支持 toggle status
+toggle status            # requires 声明 @status 时：打印真实状态 0|1，读不到返回非 0
 toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 ```
 
+`status` 给硬件开关用：`requires` 声明 `@status` 后，`plugin toggle --list` 会在后台异步执行一次 `toggle status`（超时默认 2 秒，`TOGGLE_STATUS_TIMEOUT` 可调），
+成功后原子回写 `.toggle`（下一次列表生效）；同一开关默认 300 秒内不重复同步（`TOGGLE_SYNC_SECONDS` 可调）。
+doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确。
+翻转按当前 `.toggle` 取反，不查询硬件；菜单点击按用户看到的状态取反值。
 依赖与「后端在不在跑」的探测都写在这里，引擎不猜。状态存 `$XDG_STATE_HOME/omakase/plugins/<id>.toggle`，
 默认关；脚本返回 0 才落盘。`settle` 是登录时的批量重放（组件可能还没起，失败忽略）；交互时失败必须报。
 

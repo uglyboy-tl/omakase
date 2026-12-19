@@ -92,6 +92,9 @@ omakase power <动作>              电源动作
 `plugin.conf` 的 `requires` 是插件级前提，`plugin toggle` 只看 `toggle requires`。有 `toggle`
 时前者必须是后者的子集（纯开关两份相同），否则 `blocked` 的插件仍能开开关。
 
+开关的真实状态查询是可选能力：`toggle requires` 末尾带 `@status` 时，`plugin toggle --list` 后台调用
+`toggle status` 并在成功后回写 `.toggle`；契约见 [docs/extending.md](../docs/extending.md)「加开关」。
+
 ## 六、系统已经保证的事
 
 | 保证 | 依据 |

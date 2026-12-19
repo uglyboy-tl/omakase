@@ -349,8 +349,10 @@ doctor_toggles() {
       _bad "$(printf '%-20s %s：plugin.conf 的 requires（%s）没有被 toggle requires（%s）覆盖' "$id" "$name" "$requires" "${_PLUGIN_TOGGLE_REQUIRES_OUT:-空}")" "把 plugin.conf requires 的组补进 toggle requires（纯开关两份相同），或删掉多余的 plugin.conf requires"
     fi
     if plugin_deps_missing "$_PLUGIN_TOGGLE_REQUIRES_OUT"; then
-      local mark
-      mark="$(doctor_mark "$(doctor_plugin_toggle_state "$id")")"
+      local mark state=""
+      [ "$_PLUGIN_TOGGLE_HAS_STATUS" = 1 ] && state="$(plugin_toggle_status "$dir" || true)"
+      [ -n "$state" ] || state="$(doctor_plugin_toggle_state "$id")"
+      mark="$(doctor_mark "$state")"
       if [ "$mark" = 开 ]; then
         _ok "$(printf '%-20s %s：%s' "$id" "$name" "$mark")"
       else

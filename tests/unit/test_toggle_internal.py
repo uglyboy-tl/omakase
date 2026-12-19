@@ -99,6 +99,59 @@ def test_set_then_flip(sh, toggles):
     assert state.out == "0", state
 
 
+def test_status_syncs_into_state_in_background_with_interval(sh, toggles, box: Sandbox):
+    repo = box.root / "plugins"
+    real = box.root / "real-state"
+    real.write_text("1\n")
+    hw = repo / "hw"
+    hw.mkdir()
+    (hw / "plugin.conf").write_text("id=hw\nname=硬件开关\nbin=impl\n")
+    (hw / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (hw / "impl").chmod(0o755)
+    (hw / "toggle").write_text(
+        f'#!/bin/sh\ncase "${{1:-}}" in requires) echo "@status" ;; status) cat {real} ;; 0) printf "0\\n" > {real} ;; 1) printf "1\\n" > {real} ;; esac\n'
+    )
+    (hw / "toggle").chmod(0o755)
+    (repo / "list.conf").write_text("broken\nempty\nghost\nhw\nplain\n")
+
+    r = sh(f"{PRELUDE}_toggle_list\nwait\n_toggle_list", env=toggles).assert_rc(0)
+    hw_states = [line.split("\t")[2] for line in r.out_lines if line.startswith("hw\t")]
+    assert hw_states == ["0", "1"], r.out
+    # 间隔内再次 --list 不重复查询：真实状态改成 0，存档仍保持 1
+    state_file = box.root / "toggle-state" / "hw.toggle"
+    real.write_text("0\n")
+    throttled = sh(f"{PRELUDE}_toggle_list\nwait", env=toggles).assert_rc(0)
+    assert state_file.read_text().strip() == "1", throttled.out
+    synced = sh(
+        f"{PRELUDE}_toggle_list\nwait", env={**toggles, "TOGGLE_SYNC_SECONDS": "0"}
+    ).assert_rc(0)
+    assert state_file.read_text().strip() == "0", synced.out
+    # 翻转只看 .toggle（存档 0 -> 设 1），不再查真实状态：真实文件仍保持 1 说明没执行 0
+    state_file.write_text("0\n")
+    real.write_text("1\n")
+    sh(f"{PRELUDE}_toggle_flip hw", env=toggles).assert_rc(0)
+    assert real.read_text().strip() == "1"
+    assert state_file.read_text().strip() == "1"
+
+
+def test_status_times_out(sh, toggles, box: Sandbox):
+    repo = box.root / "plugins"
+    slow = repo / "slow"
+    slow.mkdir()
+    (slow / "plugin.conf").write_text("id=slow\nname=慢开关\nbin=impl\n")
+    (slow / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (slow / "impl").chmod(0o755)
+    (slow / "toggle").write_text(
+        '#!/bin/sh\ncase "${1:-}" in requires) echo "@status" ;; status) exec /bin/sleep 5 ;; esac\n'
+    )
+    (slow / "toggle").chmod(0o755)
+    r = sh(
+        f"{PRELUDE}plugin_toggle_status {slow}",
+        env={**toggles, "TOGGLE_STATUS_TIMEOUT": "0.1"},
+    )
+    assert r.rc == 1, r
+
+
 def test_apply_all_only_replays_enabled(sh, toggles, box: Sandbox):
     log = box.root / "apply.log"
     repo = box.root / "plugins"

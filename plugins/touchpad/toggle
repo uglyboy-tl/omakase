@@ -42,11 +42,20 @@ set_touchpad() {
   fi
 }
 
+status() {
+  local id props
+  id="$(find_touchpad)" || return 1
+  props="$(xinput list-props "$id" 2> /dev/null)" || return 1
+  [[ $props =~ Device\ Enabled[^:]*:[[:space:]]*([01]) ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
 case "${1:-}" in
-  requires) printf '%s\n' "xinput" ;;
+  requires) printf '%s\n' "xinput @status" ;;
+  status) status ;;
   0 | 1) set_touchpad "$1" "${2:-}" ;;
   *)
-    printf '用法: toggle requires | 0 | 1 [settle]\n' >&2
+    printf '用法: toggle requires | status | 0 | 1 [settle]\n' >&2
     exit 2
     ;;
 esac

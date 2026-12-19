@@ -49,7 +49,7 @@ omakase plugin info <id>            字段、槽位、缺失依赖
 omakase plugin enable|disable <id>  写入启用列表 → 重建生成物 → 重载
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖会明确报错）
 omakase plugin toggle [--list] [<id> [0|1]]  开关：列出 / 翻转 / 设值（缺依赖的开启会被拒）
-                                    --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列
+                                    --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列；声明 @status 时后台同步真实状态到 .toggle
 omakase plugin paths <文件名>       第一方插件里该文件的「id<TAB>路径」（安装器用）
 omakase <alias>                     alias 里声明的命令
 ```

@@ -20,6 +20,9 @@ def fake_xinput(box, devices: list[str]) -> Path:
       esac
     fi
     ;;
+  list-props)
+    printf '\\tDevice Enabled (123):\\t%s\\n' "${{XINPUT_ENABLED:-1}}"
+    ;;
   enable|disable)
     printf 'xinput %s %s\\n' "$1" "$2" >> {box.calls}
     ;;
@@ -59,3 +62,14 @@ def test_disable_without_touchpad_is_ok(sh, box):
     # 登录重放关状态时设备不在，不该把 session 弄失败
     fake_xinput(box, ["Virtual core pointer"])
     sh(f"{TOGGLE} 0").assert_rc(0)
+
+
+def test_status_reads_device_enabled(sh, box):
+    fake_xinput(box, ["Virtual core pointer", "SynPS/2 Synaptics TouchPad"])
+    assert sh(f"{TOGGLE} status").out.strip() == "1"
+    assert sh(f"{TOGGLE} status", env={"XINPUT_ENABLED": "0"}).out.strip() == "0"
+
+
+def test_status_fails_without_touchpad(sh, box):
+    fake_xinput(box, ["Virtual core pointer"])
+    assert sh(f"{TOGGLE} status").rc == 1
