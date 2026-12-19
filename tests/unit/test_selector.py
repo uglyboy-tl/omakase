@@ -96,19 +96,19 @@ printf '%s' "$(fzf_selector -p 提示 -d $'a\nb' -i 'printf %s' 2>/dev/null)"
     assert "--no-preview" in call and "--preview " not in call, call
 
 
-def test_selector_available_ui_and_none(sh, box: Sandbox):
-    r = sh(f"{PRELUDE}selector_available_ui", env={"DISPLAY": ":0"}).assert_rc(0)
-    assert r.out == "gui", r.out
-    r = sh(
-        f"{PRELUDE}selector_available_ui",
-        env={"DISPLAY": "", **box.bare_env("rofi")},
-    ).assert_rc(0)
+def test_default_selector_ui_is_tui(sh):
+    r = sh(f'{PRELUDE}printf "%s" "$SELECTOR_UI"', env={}).assert_rc(0)
     assert r.out == "tui", r.out
+
+
+def test_selector_gui_supported(sh, box: Sandbox):
+    r = sh(f"{PRELUDE}selector_gui_supported", env={"DISPLAY": ":0"})
+    assert r.rc == 0, r
     r = sh(
-        f"{PRELUDE}selector_available_ui",
-        env={"DISPLAY": "", **box.bare_env("rofi", "fzf")},
-    ).assert_rc(1)
-    assert r.out == "", r.out
+        f"{PRELUDE}selector_gui_supported",
+        env={"DISPLAY": "", **box.bare_env("rofi")},
+    )
+    assert r.rc == 1, r
 
 
 def test_rofi_busy_guard_ignores_missing_stale_and_other_processes(sh, box: Sandbox):

@@ -8,16 +8,10 @@ import core/args core/path log
 
 source "${BASH_SOURCE[0]%/*}/selector.sh"
 
-# 选择界面：调用方的 args 解析过 --gui/--tui，这里读结果；auto 时按有没有图形会话探测
+# 选择界面：调用方的 args 解析过 --gui/--tui；默认 tui（selector.sh 已初始化并 export）
 ui_boot() {
   args.has "--gui" && export SELECTOR_UI=gui
   args.has "--tui" && export SELECTOR_UI=tui
-  local want="${SELECTOR_UI:-auto}"
-  if [ "$want" = "auto" ]; then
-    want="$(selector_available_ui || printf 'gui')"
-  fi
-  SELECTOR_UI="$want"
-  export SELECTOR_UI
   if [ "$SELECTOR_UI" = gui ]; then
     log.redirect
   fi
@@ -26,8 +20,8 @@ ui_boot() {
 # 页面开头：解析本页参数（--gui/--tui 由 ui_boot 读）再开界面。所有 menu-*.sh 的第一句
 page_boot() { # [本页参数...]
   args.init
-  args.add_options "gui" "" "用 rofi（有图形会话时的默认）"
-  args.add_options "tui" "" "用 fzf"
+  args.add_options "gui" "" "用 rofi"
+  args.add_options "tui" "" "用 fzf（默认）"
   args.process "$@"
   ui_boot
 }

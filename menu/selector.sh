@@ -12,9 +12,9 @@ ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
 ROFI_MENU_THEME="$ROFI_THEME_DIR/omakase-menu.rasi"
 
-# 默认为 auto：让 ui_boot 按「有图形会话就用 rofi，否则 fzf」自动选。
-# 写死 tui 会让从 sxhkd 启动的命令（stdin 是 /dev/null）落到 fzf 上并立即退出，界面根本不出来。
-: "${SELECTOR_UI:=auto}"
+# 默认为 tui：命令行直接跑默认 fzf；图形入口（sxhkd/bar）显式 --gui 或 SELECTOR_UI=gui。
+: "${SELECTOR_UI:=tui}"
+export SELECTOR_UI
 
 kitty_graphics_supported() {
   [ -n "${GHOSTTY_RESOURCES_DIR:-}" ] || [ -n "${KITTY_WINDOW_ID:-}" ] && return 0
@@ -260,38 +260,18 @@ rofi_selector() {
   printf '%s\n' "$result"
 }
 
-selector_available_ui() {
-  if selector_gui_supported; then
-    printf 'gui'
-  elif command -v fzf > /dev/null 2>&1; then
-    printf 'tui'
-  else
-    return 1
-  fi
-}
-
 select_ui() {
-  local ui="${SELECTOR_UI:-auto}"
-
-  if [ "$ui" = "tui" ] && ! command -v fzf > /dev/null 2>&1; then
-    ui=auto
+  if [ "$SELECTOR_UI" = gui ]; then
+    selector_gui_supported && {
+      rofi_selector "$@"
+      return
+    }
+  elif command -v fzf > /dev/null 2>&1; then
+    fzf_selector "$@"
+    return
   fi
-
-  case "$ui" in
-    tui)
-      fzf_selector "$@"
-      ;;
-    gui | auto)
-      if selector_gui_supported; then
-        rofi_selector "$@"
-      elif command -v fzf > /dev/null 2>&1; then
-        fzf_selector "$@"
-      else
-        printf 'omakase: 没有可用的界面（需要 rofi + 图形会话，或 fzf）\n' >&2
-        return 1
-      fi
-      ;;
-  esac
+  printf 'omakase: 没有可用的界面（需要 rofi + 图形会话，或 fzf）\n' >&2
+  return 1
 }
 
 selector_gui_supported() {
