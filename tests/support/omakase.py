@@ -174,6 +174,8 @@ class Sandbox:
             # 锁文件（flock）也需要隔离，否则同一个用例的并发实例会互相等
             "XDG_RUNTIME_DIR": str(self.run),
             "OMAKASE_HOME": str(REPO_ROOT),
+            # 用户插件目录固定到沙盒空目录：性能/结构测试只看系统插件，不受真实用户插件影响
+            "PLUGINS_USER_DIR": str(self.root / "plugins-user"),
             # 渲染但不重载真实桌面（bspc / fcitx5 / pkill 之类）
             "OMAKASE_DRY_RUN": "1",
             # 交互后端、分页器、彩色输出一律关掉，输出才可断言

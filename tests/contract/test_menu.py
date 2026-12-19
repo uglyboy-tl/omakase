@@ -112,11 +112,32 @@ def test_plugins_page_empty_does_not_hang(run, box: Sandbox, cancel):
     assert "没有任何可选项" in r.err + box.logs_text(), r
 
 
+def seed_toggle_plugin(box: Sandbox) -> dict[str, str]:
+    user = box.root / "plugins-user"
+    plugin = user / "demo"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=demo\nname=演示\n")
+    (plugin / "toggle").write_text(
+        '#!/usr/bin/env bash\ncase "${1:-}" in requires) exit 0 ;; 0|1) exit 0 ;; esac\n'
+    )
+    (plugin / "toggle").chmod(0o755)
+    conf = box.config / "omakase" / "plugins.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("enabled=demo\n")
+    empty_repo = box.root / "plugins-repo"
+    empty_repo.mkdir()
+    return {
+        "DISPLAY": ":0",
+        "PLUGINS_USER_DIR": str(user),
+        "PLUGINS_REPO_DIR": str(empty_repo),
+    }
+
+
 def test_toggles_page_lists_plugin_toggles(run, box: Sandbox, cancel):
-    run("menu", "toggles", env={"DISPLAY": ":0"}).assert_rc(0)
+    env = seed_toggle_plugin(box)
+    run("menu", "toggles", env=env).assert_rc(0)
     items = cancel.read_text()
-    # 仓库里的 dunst-pause / polybar-float 都有 toggle；GUI 用空列跳过前两个停靠点，状态靠第三停靠点右对齐
-    assert any(line == "Dunst 免打扰\t\t\t关" for line in items.splitlines()), items
+    assert any(line == "演示\t\t\t关" for line in items.splitlines()), items
 
 
 def test_keys_page_shows_framework_labels(run, box: Sandbox, cancel):
@@ -215,9 +236,9 @@ def test_toggles_page_tui_keeps_inline_status(run, box: Sandbox, script):
     """TUI 不认 tab-stops：开关状态仍用行内冒号，不用 TAB 冒充两列。"""
     rows = box.home / "fzf-rows"
     script("fzf", f"cat > {rows}\nexit 1\n")
-    run("menu", "toggles", "--tui", env={"DISPLAY": ":0"}).assert_rc(0)
+    run("menu", "toggles", "--tui", env=seed_toggle_plugin(box)).assert_rc(0)
     got = rows.read_text()
-    assert "Dunst 免打扰：关" in got
+    assert "演示：关" in got
     assert "\t" not in got, repr(got)
 
 
@@ -301,7 +322,11 @@ def test_root_shows_plugins_page_for_user_menu_plugin_dir(run, box: Sandbox, can
         plugin = user / "demo"
         plugin.mkdir(parents=True)
         (plugin / "plugin.conf").write_text("id=demo\nname=Demo\nmenu_label=演示\n")
-        run("menu", env={"DISPLAY": ":0", key: str(user)}).assert_rc(0)
+        env = {"DISPLAY": ":0", key: str(user)}
+        # 沙盒默认显式设了 PLUGINS_USER_DIR；测 OMAKASE_PLUGIN_USER_DIR 回退时清空让它走下一级
+        if key == "OMAKASE_PLUGIN_USER_DIR":
+            env["PLUGINS_USER_DIR"] = ""
+        run("menu", env=env).assert_rc(0)
         assert "插件" in cancel.read_text().splitlines(), (key, cancel.read_text())
 
 

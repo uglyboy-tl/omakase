@@ -25,7 +25,13 @@ def test_conf_default_trims_trailing_space(sh, box: Sandbox):
     plugin.mkdir(parents=True)
     (plugin / "defaults.conf").write_text("trail_key=7   \n")
     code = "import config\nimport doctor/cli\ndoctor_conf_default trail_key"
-    r = sh(code, env={"OMAKASE_PLUGIN_USER_DIR": str(box.home / "plugins")})
+    r = sh(
+        code,
+        env={
+            "PLUGINS_USER_DIR": str(box.home / "plugins"),
+            "OMAKASE_PLUGIN_USER_DIR": str(box.home / "plugins"),
+        },
+    )
     r.assert_rc(0)
     assert r.out.strip() == "7", r
 
@@ -62,6 +68,8 @@ def test_bad_defaults_lines_are_reported(sh, box: Sandbox):
         code,
         env={
             "OMAKASE_CONF_DEFAULTS_FILE": str(root / "defaults.conf"),
+            "PLUGINS_REPO_DIR": str(box.home / "none"),
+            "PLUGINS_USER_DIR": str(box.home / "none2"),
             "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "none"),
             "OMAKASE_PLUGIN_USER_DIR": str(box.home / "none2"),
         },
@@ -118,6 +126,8 @@ def test_conf_default_trims_leading_space(sh, box: Sandbox):
         code,
         env={
             "OMAKASE_CONF_DEFAULTS_FILE": str(root / "defaults.conf"),
+            "PLUGINS_REPO_DIR": str(box.home / "none"),
+            "PLUGINS_USER_DIR": str(box.home / "none2"),
             "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "none"),
             "OMAKASE_PLUGIN_USER_DIR": str(box.home / "none2"),
         },
@@ -130,6 +140,8 @@ def test_duplicate_keys_with_empty_layers_returns_zero(sh, box: Sandbox):
     r = sh(
         code,
         env={
+            "PLUGINS_REPO_DIR": str(box.home / "no1"),
+            "PLUGINS_USER_DIR": str(box.home / "no2"),
             "OMAKASE_PLUGIN_REPO_DIR": str(box.home / "no1"),
             "OMAKASE_PLUGIN_USER_DIR": str(box.home / "no2"),
         },

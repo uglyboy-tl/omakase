@@ -37,7 +37,7 @@ def test_empty_value_falls_back(sh, box: Sandbox):
 
 
 def test_plugin_defaults_trailing_space_trimmed(sh, box: Sandbox):
-    plugin = box.config / "omakase" / "plugins" / "x"
+    plugin = box.root / "plugins-user" / "x"
     plugin.mkdir(parents=True)
     (plugin / "plugin.conf").write_text("id=x\nname=X\nbin=impl\n")
     (plugin / "defaults.conf").write_text("trail_key=7   \n")

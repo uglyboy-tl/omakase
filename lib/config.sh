@@ -11,9 +11,11 @@ OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$OMAKASE_CONFIG_DIR/local.co
 
 declare -g _CONFIG_LOADED=0
 
-# 插件目录的唯一定义处（plugin.sh 直接用这两个值）
-: "${OMAKASE_PLUGIN_REPO_DIR:=${OMAKASE_HOME:-}/plugins}"
-: "${OMAKASE_PLUGIN_USER_DIR:=$OMAKASE_CONFIG_DIR/plugins}"
+# 插件目录的唯一定义处（plugin.sh 直接用这两个值；PLUGINS_* 优先于 OMAKASE_PLUGIN_*）
+: "${PLUGINS_REPO_DIR:=${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
+OMAKASE_PLUGIN_REPO_DIR="$PLUGINS_REPO_DIR"
+: "${PLUGINS_USER_DIR:=${OMAKASE_PLUGIN_USER_DIR:-$OMAKASE_CONFIG_DIR/plugins}}"
+OMAKASE_PLUGIN_USER_DIR="$PLUGINS_USER_DIR"
 
 # 插件 defaults 不允许执行，只解析简单的 key=value（去除首尾空白与成对引号）
 _config_load_plugin_defaults() { # <文件...>
