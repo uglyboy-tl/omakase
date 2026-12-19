@@ -41,7 +41,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 依赖与「后端在不在跑」的探测都写在这里，引擎不猜。状态存 `$XDG_STATE_HOME/omakase/plugins/<id>.toggle`，
 默认关；脚本返回 0 才落盘。`settle` 是登录时的批量重放（组件可能还没起，失败忽略）；交互时失败必须报。
 
-一个插件可以只有 `toggle`（`polybar-float` 就是），也可以同时有 `bin` 干活、`toggle` 管开关。
+一个插件可以只有 `toggle`（`touchpad` 就是），也可以同时有 `bin` 干活、`toggle` 管开关。
 
 后台进程型的开关直接复用 `omakase process start|stop [--settle] [--match <regex>] -- <命令> [参数...]`：
 `toggle` 只需要保留 `requires` 与 `0/1` 分支，不必再写 `setsid` / `pgrep` / `pkill` 的等待重试；

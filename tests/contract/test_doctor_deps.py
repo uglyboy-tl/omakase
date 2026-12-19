@@ -49,6 +49,6 @@ def test_component_requirements_are_aggregated(deps: list[str]):
     text = "\n".join(deps)
     assert "api/volume\twpctl|pactl|amixer\t" in text
     assert "toggle/bluetooth\tbluetoothctl\t" in text
-    assert "toggle/polybar-float\tpicom\t" in text
+    assert "toggle/touchpad\txinput\t" in text
     assert "wallpaper/feh\tfeh\t" in text
     assert "render\trofi\t" in text

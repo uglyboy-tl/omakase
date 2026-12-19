@@ -35,8 +35,8 @@ ui-keys                        | 1  | 401  | 3.6  | both   | 键位批量解析�
 ui-polybar-popup <theme> -- -dmenu | 5 | 451 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
 
 # ---- 主题渲染 ----
-ui-theme <名>                  | 6  | 1303 | 6.1  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
-ui-theme <同名>                | 1  | 1033 | 3.6  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
+ui-theme <名>                  | 6  | 1295 | 6.1  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
+ui-theme <同名>                | 1  | 1025 | 3.6  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
 # 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
@@ -48,10 +48,10 @@ menu terminal-font             | 11 | 2783 | 6.4  | fonts  | 字体页：样张�
 menu wallpaper                 | 8  | 2814 | 6.8  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
-plugin list                    | 1  | 1291 | 2.7  | both   | 插件清单不读渲染/菜单（含 12 个第一方插件的校验）
-plugin menu                    | 1  | 849  | 2.2  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
-plugin toggle --list           | 11 | 1174 | 3.3  | both   | 每插件一次 requires 探活；蓝牙/Wi-Fi/触控板等可能被外部改的开关后台异步同步真实状态（默认 300s 间隔），不阻塞列表
-plugin paths bindings.sxhkd    | 1  | 530  | 2.0  | both   | 安装器取第一方键位文件路径
+plugin list                    | 1  | 1131 | 2.6  | both   | 插件清单不读渲染/菜单（含 10 个第一方插件的校验）
+plugin menu                    | 1  | 815  | 2.3  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
+plugin toggle --list           | 10 | 1011 | 3.0  | both   | 每插件一次 requires 探活；蓝牙/Wi-Fi/触控板等可能被外部改的开关后台异步同步真实状态（默认 300s 间隔），不阻塞列表
+plugin paths bindings.sxhkd    | 1  | 522  | 2.0  | both   | 安装器取第一方键位文件路径
 plugin run <noop>              | 1  | 460  | 2.1  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
 plugin run launcher            | 1  | 851  | 3.1  | both   | polybar 点击
 plugin run powermenu           | 6  | 1011 | 4.3  | both   | polybar 点击

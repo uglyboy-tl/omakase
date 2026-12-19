@@ -1,4 +1,4 @@
-"""第一方插件的实现脚本：launcher / powermenu / 两个 toggle。
+"""第一方插件的实现脚本：launcher / powermenu / 蓝牙与 Wi-Fi 等的 toggle。
 
 全部通过 `omakase plugin run <id>`（第一方插件随仓库分发，不需要先启用）。
 `OMAKASE_DRY_RUN=1` 在沙盒里常开，所以 powermenu 误选第一项也不会真的关机。
@@ -144,76 +144,6 @@ def test_launcher_passes_extra_args_through(run, box: Sandbox, script):
     rofi_answers(box, "")
     run("plugin", "run", "launcher", "-dump").assert_rc(0)
     assert any("-dump" in call for call in box.called()), box.called()
-
-
-# --- 免打扰 ---------------------------------------------------------------
-
-
-def dunstctl_stub(script, box: Sandbox, *, paused: bool = False) -> None:
-    state = box.home / "dunst.paused"
-    state.write_text("true" if paused else "false")
-    script(
-        "dunstctl",
-        f"""case "$1" in
-  is-paused) cat {state} ;;
-  set-paused) printf '%s' "$2" > {state} ;;
-esac
-printf 'dunstctl %s\\n' "$*" >> {box.calls}
-""",
-    )
-
-
-def test_dunst_pause_requires(script, run, box: Sandbox):
-    dunstctl_stub(script, box)
-    # toggle 型插件没有 bin=，`plugin run` 会拒绝；依赖声明用 toggle 列表面板之外的直调
-    r = sh_toggle(box, "dunst-pause", "requires")
-    assert r.out.strip() == "dunstctl", r
-
-
-def test_dunst_pause_on_then_off(script, run, box: Sandbox):
-    dunstctl_stub(script, box)
-    run("plugin", "toggle", "dunst-pause", "1").assert_rc(0)
-    assert (box.home / "dunst.paused").read_text() == "true"
-    run("plugin", "toggle", "dunst-pause", "0").assert_rc(0)
-    calls = box.called()
-    assert "dunstctl close-all" in calls, calls
-    assert (box.home / "dunst.paused").read_text() == "false"
-
-
-def test_dunst_resume_does_not_close_notifications_when_not_paused(script, run, box: Sandbox):
-    """恢复时只在确实暂停过才丢弃积压，否则会误关正在显示的通知。"""
-    dunstctl_stub(script, box, paused=False)
-    run("plugin", "toggle", "dunst-pause", "0").assert_rc(0)
-    assert "dunstctl close-all" not in box.called(), box.called()
-
-
-# --- Polybar 悬浮 ---------------------------------------------------------
-
-
-def float_stubs(script, box: Sandbox) -> None:
-    script("xdotool", f'printf "123\\n"\nprintf "xdotool %s\\n" "$*" >> {box.calls}\n')
-    script("xprop", f'printf "xprop %s\\n" "$*" >> {box.calls}\n')
-    script("pkill", f'printf "pkill %s\\n" "$*" >> {box.calls}\n')
-    script("pgrep", "exit 0\n")  # picom 还活着，不触发「重新拉起」分支
-
-
-def test_polybar_float_requires(script, box: Sandbox):
-    float_stubs(script, box)
-    r = sh_toggle(box, "polybar-float", "requires")
-    assert "picom" in r.out and "xdotool" in r.out, r
-    assert "xprop" not in r.out, "xprop 是 core 依赖，插件不再重复声明"
-
-
-def test_polybar_float_sets_and_removes_property(script, run, box: Sandbox):
-    float_stubs(script, box)
-    run("plugin", "toggle", "polybar-float", "1", env={"DISPLAY": ":0"}).assert_rc(0)
-    calls = box.called()
-    assert "xprop -id 123 -f _POLYBAR_FLOAT 32c -set _POLYBAR_FLOAT 1" in calls, calls
-    assert "pkill -USR1 -x picom" in calls, calls
-
-    run("plugin", "toggle", "polybar-float", "0", env={"DISPLAY": ":0"}).assert_rc(0)
-    calls = box.called()
-    assert "xprop -id 123 -remove _POLYBAR_FLOAT" in calls, calls
 
 
 # --- 屏幕常亮 -------------------------------------------------------------
