@@ -275,12 +275,6 @@ class Sandbox:
             impl_path = directory / "impl"
             impl_path.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\"\n")
             impl_path.chmod(0o755)
-        if where == "repo":
-            list_conf = root / "list.conf"
-            entries = list_conf.read_text().splitlines() if list_conf.exists() else []
-            if pid not in entries:
-                entries.append(pid)
-                list_conf.write_text("\n".join(entries) + "\n")
         return directory
 
 

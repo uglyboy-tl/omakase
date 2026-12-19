@@ -35,7 +35,6 @@ def toggles(box: Sandbox) -> dict[str, str]:
     plugin("ghost", GHOST, "id=ghost\nname=缺依赖\nbin=impl\n")
     plugin("broken", BROKEN)
     plugin("empty", None, "id=empty\nname=空插件\nbin=impl\n")
-    (root / "list.conf").write_text("broken\nempty\nghost\nplain\n")
     user = box.root / "user-plugins"
     user.mkdir()
     repo = box.root / "none"
@@ -112,7 +111,6 @@ def test_status_syncs_into_state_in_background_with_interval(sh, toggles, box: S
         f'#!/bin/sh\ncase "${{1:-}}" in requires) echo "@status" ;; status) cat {real} ;; 0) printf "0\\n" > {real} ;; 1) printf "1\\n" > {real} ;; esac\n'
     )
     (hw / "toggle").chmod(0o755)
-    (repo / "list.conf").write_text("broken\nempty\nghost\nhw\nplain\n")
 
     r = sh(f"{PRELUDE}_toggle_list\nwait\n_toggle_list", env=toggles).assert_rc(0)
     hw_states = [line.split("\t")[2] for line in r.out_lines if line.startswith("hw\t")]

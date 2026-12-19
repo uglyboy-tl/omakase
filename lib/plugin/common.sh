@@ -107,10 +107,10 @@ plugin_read_dir() { # <dir>
   return 0
 }
 
-# 遍历仓库 + 用户插件目录：内置在前（list.conf 顺序），用户在后（同 id 覆盖内置）
+# 遍历仓库 + 用户插件目录：内置在前（目录顺序），用户在后（同 id 覆盖内置）
 # 每行 id<TAB>dir<TAB>first_party<TAB>；坏目录由 doctor 单独检查。
 plugin_scan_dirs() {
-  local dir id line
+  local dir id
   local -A row_of=() emitted=()
   local -a ids=()
 
@@ -123,17 +123,18 @@ plugin_scan_dirs() {
     ids+=("$_PLUGIN_ID")
   done
 
-  # 内置：list.conf 就是清单与顺序；被用户覆盖的同 id 就在原位置输出用户版
-  if [ -r "$_PLUGIN_REPO_DIR/list.conf" ]; then
-    while IFS= read -r id; do
-      if [ -n "${row_of[$id]:-}" ]; then
-        emitted[$id]=1
-        printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
-      else
-        printf '%s\t%s\t1\t\n' "$id" "$_PLUGIN_REPO_DIR/$id"
-      fi
-    done < "$_PLUGIN_REPO_DIR/list.conf"
-  fi
+  # 内置：直接扫目录；被用户覆盖的同 id 就在原位置输出用户版
+  for dir in "$_PLUGIN_REPO_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    plugin_read_dir "$dir" || continue
+    [ -z "${emitted[$_PLUGIN_ID]:-}" ] || continue
+    emitted[$_PLUGIN_ID]=1
+    if [ -n "${row_of[$_PLUGIN_ID]:-}" ]; then
+      printf '%s\t%s\t0\t\n' "$_PLUGIN_ID" "${row_of[$_PLUGIN_ID]}"
+    else
+      printf '%s\t%s\t1\t\n' "$_PLUGIN_ID" "${dir%/}"
+    fi
+  done
 
   # 用户插件按 plugins.conf 的 enabled 顺序排，其余按目录名
   plugin_enabled "" || true

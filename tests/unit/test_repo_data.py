@@ -88,9 +88,13 @@ def test_plugin_render_confs_are_well_formed():
             assert marker in ("", "always"), f"{conf}:{no} 标记非法：{marker}"
 
 
-def test_list_conf_lists_every_first_party_plugin():
-    ids = (PLUGINS / "list.conf").read_text().splitlines()
-    dirs = {p.name for p in PLUGINS.iterdir() if p.is_dir()}
-    assert all(line and line == line.strip() and not line.startswith("#") for line in ids)
-    assert len(ids) == len(set(ids)), "list.conf 有重复 id"
-    assert set(ids) == dirs, f"list.conf 与插件目录不一致：{set(ids) ^ dirs}"
+def test_first_party_plugin_dirs_have_unique_ids():
+    ids = []
+    for directory in sorted(p for p in PLUGINS.iterdir() if p.is_dir()):
+        conf = directory / "plugin.conf"
+        assert conf.is_file(), conf
+        lines = conf.read_text().splitlines()
+        pid = next((line[3:] for line in lines if line.startswith("id=")), "")
+        assert pid, f"{conf} 缺 id"
+        ids.append(pid)
+    assert len(ids) == len(set(ids)), f"第一方插件 id 有重复：{ids}"

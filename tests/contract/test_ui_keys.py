@@ -28,7 +28,6 @@ def make_env(box: Sandbox) -> dict[str, str]:
         impl.write_text("#!/bin/sh\nexit 0\n")
         impl.chmod(0o755)
         (directory / "bindings.sxhkd").write_text(f"super + {pid[0]}\n\tomakase plugin run {pid}\n")
-    (repo / "list.conf").write_text("withlabel\nnolabel\n")
     return {
         "SXHKD_CONF_DIR": str(sxhkd),
         "PLUGINS_REPO_DIR": str(repo),

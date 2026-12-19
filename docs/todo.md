@@ -22,12 +22,16 @@
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
   AI/agent/本地模型/听写；硬件机型补丁与 dGPU 切换
 - [ ] 「关于」页整体重新梳理（`menu/menu-about.sh` 把几件互不相关的事塞在一起）：
-  - [ ] 依赖 `fastfetch` 时直接跑它，缺失时回落；要不要统一成「总是用 omakase 自己的输出」待定
+  - [ ] fastfetch 拆出为插件：系统新增 `omakase about` 命令（默认内置回落输出，`--gui` / `--tui` 进入对应查看器）；
+    `plugins/fastfetch` 用 `alias=about` 覆盖系统 about，缺 fastfetch 时回退系统回落（alias 选择需跳过缺依赖/未启用的插件）
   - [ ] 目标：信息项、预览窗、色板定位各自归位，菜单页只负责「取数据 + 展示」（预览窗已拆到 `menu/viewer.sh`，
     `ABOUT_FALLBACK` 已拆成 `about_output()`）
 
 ## menu 优化
 
+- [ ] 已知取舍：`sys-screensaver` 相关功能偏复杂，且屏保服务重启后依赖第一方插件 `stay-awake` 重放抑制状态
+      （`omakase-screensaver.service` 的 `ExecStartPost=-... plugin toggle --apply stay-awake settle`）。
+      该依赖可接受（第一方插件，且 `-` 前缀让缺失时忽略失败，不是硬依赖）；后续重构屏保时可评估通用重放钩子。
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
 

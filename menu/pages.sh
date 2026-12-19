@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pages.sh - 菜单结构唯一来源：页面表 / 分组 / 插件归属 / 配置项 + 菜单项组装与分发
+# pages.sh - 菜单结构：页面表 / 分组 / 配置项 + 菜单项组装与分发（插件归属表在 plugins/menu.conf）
 
 # 同一 shell 里重复 source 直接忽略（与 core/import.sh 的去重语义一致）
 declare -p MENU_PAGE_KEYS &> /dev/null && return 0
@@ -20,14 +20,23 @@ MENU_PAGE_TABLE=(
   'doctor|体检|system|体检与修复建议'
 )
 
-# 插件菜单归属：插件 id|父页面；页内顺序按本表声明顺序，label/requires 仍由插件自身提供。
-# 同一插件可写多行挂到多个页面。
-MENU_PLUGIN_PLACEMENTS=(
-  'wifi|devices'
-  'bluetooth|devices'
-  'audio-output|devices'
-  'default-apps|system'
-)
+# 插件菜单归属是官方声明，放在 plugins/menu.conf（id|父页面，顺序即页内顺序）；
+# 首次用到时再读文件，首页根路由不付出 I/O。
+MENU_PLUGIN_PLACEMENTS=()
+_MENU_PLUGIN_PLACEMENTS_LOADED=0
+_menu_load_placements() {
+  [ "$_MENU_PLUGIN_PLACEMENTS_LOADED" = 1 ] && return 0
+  _MENU_PLUGIN_PLACEMENTS_LOADED=1
+  local repo file line
+  repo="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
+  file="$repo/menu.conf"
+  [ -r "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in '' | '#'*) continue ;; esac
+    MENU_PLUGIN_PLACEMENTS+=("$line")
+  done < "$file"
+}
 
 # 页面追加的配置项：页面名|配置键|标签|候选命令（omakase 选项，一行一个候选）
 MENU_CONFIG_ITEMS=(
@@ -82,9 +91,10 @@ menu_group_children() {
   done
 }
 
-# <id>：插件 id 是否已在 MENU_PLUGIN_PLACEMENTS 里声明
+# <id>：插件 id 是否已在 plugins/menu.conf 里声明
 menu_plugin_placed() {
   local row id page
+  _menu_load_placements
   for row in "${MENU_PLUGIN_PLACEMENTS[@]}"; do
     IFS='|' read -r id page <<< "$row"
     [ "$id" = "${1:-}" ] && return 0
@@ -95,6 +105,7 @@ menu_plugin_placed() {
 # <页名>：该页声明的插件 id（按声明顺序）
 menu_plugin_ids_for() {
   local row id page
+  _menu_load_placements
   for row in "${MENU_PLUGIN_PLACEMENTS[@]}"; do
     IFS='|' read -r id page <<< "$row"
     [ "$page" = "${1:-}" ] && printf '%s\n' "$id"
@@ -115,7 +126,7 @@ menu_plugin_rows_for() {
   done
 }
 
-# 未在 MENU_PLUGIN_PLACEMENTS 里的可用插件菜单行（给「插件」页）
+# 未在 plugins/menu.conf 里的可用插件菜单行（给「插件」页）
 menu_plugin_menu_remaining() {
   local id label
   while IFS=$'\t' read -r id label; do
@@ -125,7 +136,7 @@ menu_plugin_menu_remaining() {
   done < <(omakase plugin menu)
 }
 
-# 首页是否显示「插件」页：第一方菜单都在 MENU_PLUGIN_PLACEMENTS，剩余只可能来自用户插件目录。
+# 首页是否显示「插件」页：第一方菜单都在 plugins/menu.conf，剩余只可能来自用户插件目录。
 # 不调 omakase plugin menu（首页热路径），只做与 plugin_menu_cli 一致的轻量判断：
 # 有 menu_label、未归属、第三方已启用；坏 id/缺依赖等交给 doctor。
 menu_plugins_visible() {

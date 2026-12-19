@@ -4,12 +4,13 @@
 原则与边界见 [`DESIGN.md`](DESIGN.md)，本文只讲怎么放、怎么用。
 
 第一方插件在 `plugins/`，用户自己的放 `~/.config/omakase/plugins/`，结构一致。
-**身份是 `plugin.conf` 里的 `id`，不是目录名**：目录可以随便改。
+**身份是 `plugin.conf` 里的 `id`**：用户插件目录名可以随意；第一方插件目录名必须等于 `id`（`plugins/<id>/`，
+CLI 的 `plugin_find`、静态 include 路径等按 id 定位）。
 
 ## 目录
 
 ```
-<目录名随意>/
+<id>/（用户插件目录名可随意）
 ├── plugin.conf      必填
 ├── <id>             实现（`bin=` 指向，需可执行；python 同理）
 ├── defaults.conf    可选：本插件自己的配置默认值
@@ -39,7 +40,9 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 `plugin.conf` 的 `requires` 是插件级前提，开关运行只看 `toggle requires`；有 `toggle` 时前者的每组
 都要被后者覆盖。
 
-内置插件清单与顺序在 `plugins/list.conf`（一行一个 id）；增删内置插件时同步修改。
+第一方插件直接扫描 `plugins/*/plugin.conf`（不再维护清单）；第一方目录名必须等于 `id`（`plugins/<id>/`），
+用户插件目录名随意。第一方菜单插件的页面归属与页内顺序在 `plugins/menu.conf`（`id|父页面` 一行一个，官方声明，
+不由插件自己决定）。
 
 ## 命令
 
@@ -60,7 +63,7 @@ omakase <alias>                     alias 里声明的命令
 
 - bar：`plugins/polybar.ini` 里一行 `include-file` 指向插件的 `polybar.ini`
 - 键位：`omakase-setup` 把 `bindings.sxhkd` 链到 `~/.config/sxhkd/conf.d/omakase-plugin-<id>.sxhkd`
-- 菜单：`omakase menu` 直接读 `menu_label`
+- 菜单：`plugins/menu.conf` 声明第一方插件的页面归属与顺序，`menu_label` 仍来自插件自己的 `plugin.conf`
 
 代价是第一方不能单独停用 —— 不想用，就从自己的键位与 bar 布局里去掉对应项。
 

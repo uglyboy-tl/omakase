@@ -25,12 +25,6 @@ def plugin_dir(root, pid: str, *, conf: str = "", files: dict[str, str] | None =
     if not impl.exists():
         impl.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\"\n")
     impl.chmod(0o755)
-    list_conf = root / "list.conf"
-    entries = list_conf.read_text().splitlines() if list_conf.exists() else []
-    if text.startswith("id=") or "\nid=" in text:
-        if pid not in entries:
-            entries.append(pid)
-    list_conf.write_text("\n".join(entries) + ("\n" if entries else ""))
     return directory
 
 
@@ -110,6 +104,13 @@ def test_doctor_reports_dirs_without_id(sh, box: Sandbox):
     plugin_dir(repo, "noid", conf="name=没有 id\nbin=impl\n")
     r = sh(f"{PRELUDE}doctor_plugin_bad_dirs", env=scan_env(repo, box.root / "u")).assert_rc(0)
     assert "noid" in r.out, r
+
+
+def test_doctor_reports_repo_dir_name_mismatch(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(repo, "wrong-dir", conf="id=right-id\nname=名字\nbin=impl\n")
+    r = sh(f"{PRELUDE}doctor_plugin_bad_dirs", env=scan_env(repo, box.root / "u")).assert_rc(0)
+    assert "目录名必须等于 id" in r.out, r
 
 
 def test_validate_rejects_broken_defaults(sh, box: Sandbox):

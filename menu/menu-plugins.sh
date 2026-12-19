@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# menu-plugins.sh - 插件页：列出未归属到其它页面的插件菜单项（归属在 pages.sh）
+# menu-plugins.sh - 插件页：列出未归属到其它页面的插件菜单项（归属在 plugins/menu.conf）
 
 set -euo pipefail
 

@@ -50,7 +50,6 @@ def test_plugin_conf_keys_scans_omakase_config_form(sh, box: Sandbox):
     user.mkdir()
     plugin = repo / "p"
     plugin.mkdir(parents=True)
-    (repo / "list.conf").write_text("p\n")
     (plugin / "plugin.conf").write_text("id=p\nname=P\nbin=impl\n")
     (plugin / "impl").write_text("#!/usr/bin/env bash\nomakase config known_key missing_key\n")
     (plugin / "impl").chmod(0o755)
