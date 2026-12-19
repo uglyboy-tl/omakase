@@ -9,7 +9,8 @@ ExecCondition=%h/.local/bin/omakase power screensaver --needed
 ExecStartPre=%h/.local/bin/omakase sys-session --x-ready
 ExecStart=%h/.local/bin/omakase sys-screensaver
 # 服务重启后重放 stay-awake 的抑制状态（旧进程的 inhibitor 随退出丢了）；外部屏保时 unit 被跳过不执行
-ExecStartPost=%h/.local/bin/omakase plugin toggle --apply stay-awake settle
+# `-` 前缀：没有 stay-awake 插件时忽略失败，保持插件可拔
+ExecStartPost=-%h/.local/bin/omakase plugin toggle --apply stay-awake settle
 Restart=on-failure
 RestartSec=3
 # 退出 1 = 前置条件不满足（缺 python3-dbus 等），只失败一次；

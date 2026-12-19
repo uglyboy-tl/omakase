@@ -248,4 +248,4 @@ def test_session_replays_toggles_after_screensaver_unit(repo):
     saver = (repo / "services/screensaver/omakase-screensaver.service").read_text()
     assert "After=omakase-screensaver.service" in session
     assert "After=omakase-session.service" not in saver
-    assert "ExecStartPost=%h/.local/bin/omakase plugin toggle --apply stay-awake settle" in saver
+    assert "ExecStartPost=-%h/.local/bin/omakase plugin toggle --apply stay-awake settle" in saver
