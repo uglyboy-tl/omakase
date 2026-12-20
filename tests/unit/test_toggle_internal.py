@@ -169,31 +169,33 @@ def test_apply_all_only_replays_enabled(sh, toggles, box: Sandbox):
     assert log.read_text().splitlines() == ["1"], log.read_text()
 
 
-def test_apply_only_replays_named_toggle(sh, toggles, box: Sandbox):
-    log = box.root / "apply-one.log"
-    repo = box.root / "plugins"
-    marked = repo / "marked"
-    marked.mkdir()
-    (marked / "plugin.conf").write_text("id=marked\nname=标记\nbin=impl\n")
-    (marked / "impl").write_text("#!/bin/sh\nexit 0\n")
-    (marked / "toggle").write_text(
+def test_apply_all_skips_disabled_user_plugin(sh, toggles, box: Sandbox):
+    log = box.root / "apply-user.log"
+    user = box.root / "user-plugins"
+    outsider = user / "outsider"
+    outsider.mkdir()
+    (outsider / "plugin.conf").write_text("id=outsider\nname=用户插件\nbin=impl\n")
+    (outsider / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (outsider / "toggle").write_text(
         '#!/bin/sh\ncase "${1:-}" in requires) exit 0 ;; 0|1) printf "%s\\n" "$1" >> "$MARK_LOG" ;; esac\n'
     )
     for name in ("impl", "toggle"):
-        (marked / name).chmod(0o755)
+        (outsider / name).chmod(0o755)
+    (box.root / "toggle-state").mkdir(exist_ok=True)
+    (box.root / "toggle-state" / "outsider.toggle").write_text("1\n")
     env = {**toggles, "MARK_LOG": str(log)}
-    sh(f"{PRELUDE}_toggle_set marked 1\n_toggle_set plain 1", env=env).assert_rc(0)
-    log.unlink(missing_ok=True)
-    sh(f"{PRELUDE}plugin_toggle_apply marked settle", env=env).assert_rc(0)
-    assert log.read_text().splitlines() == ["1"], log.read_text()
-    log.unlink(missing_ok=True)
-    sh(f"{PRELUDE}plugin_toggle_apply ghost settle", env=env).assert_rc(0)  # 状态 0：不重放
+    sh(f"{PRELUDE}plugin_toggle_apply_all settle", env=env).assert_rc(0)
     assert not log.exists()
 
+    (box.root / "plugins.conf").write_text("enabled=outsider\n")
+    sh(f"{PRELUDE}plugin_toggle_apply_all settle", env=env).assert_rc(0)
+    assert log.read_text().splitlines() == ["1"], log.read_text()
 
-def test_apply_unknown_id_fails(sh, toggles):
-    r = sh(f"{PRELUDE}plugin_toggle_apply nosuch", env=toggles).assert_rc(1)
-    assert "未知插件" in r.err + r.out, r
+
+def test_apply_removed_from_toggle_cli(run):
+    r = run("plugin", "toggle", "--apply", "plain")
+    assert r.rc != 0
+    assert "未知选项" in r.err + r.out or "用法" in r.err + r.out, r
 
 
 def test_validate_rejects_non_executable_toggle(sh, toggles, box: Sandbox):

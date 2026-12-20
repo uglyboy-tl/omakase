@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # plugin/toggle.sh - `omakase plugin toggle` 的独立实现
 #
-# 单 id（翻转/设置）、--list、--apply / --apply-all 都在这里；定位与依赖检查在 plugin/common.sh。
+# 单 id（翻转/设置）、--list、--apply-all 都在这里；定位与依赖检查在 plugin/common.sh。
 # 不加载 config/path/run；--list 的 requires 并行执行并带 0.1s 超时。
 
 import plugin/common
@@ -174,8 +174,7 @@ _toggle_list() {
 }
 
 # --apply-all [settle]：读所有 <id>.toggle，内容为 1 的并行重放 toggle 1
-# 对外接口（sys-session 登录时调用），其余 _toggle_* 是内部实现
-# 不校验启用/依赖：缺什么最多让那一条失败，登录时不该被拖住
+# 仅重放第一方或已启用插件；disabled/未知插件的残留状态不进入登录生命周期
 plugin_toggle_apply_all() { # [settle]
   local settle="${1:-}" f id v
   local -a pids=()
@@ -186,6 +185,7 @@ plugin_toggle_apply_all() { # [settle]
     id="${f##*/}"
     id="${id%.toggle}"
     plugin_find "$id" || continue
+    plugin_is_first_party "$id" "$_PLUGIN_FIRST_PARTY" || plugin_enabled "$id" || continue
     [ -x "$_PLUGIN_DIR/toggle" ] || continue
     ("$_PLUGIN_DIR/toggle" 1 ${settle:+"$settle"} > /dev/null 2>&1 || true) &
     pids+=("$!")
@@ -194,25 +194,9 @@ plugin_toggle_apply_all() { # [settle]
   return 0
 }
 
-# --apply <id> [settle]：单个开关按已存状态重放（状态为 1 才执行），给服务重启用
-plugin_toggle_apply() { # <id> [settle]
-  local id="$1" settle="${2:-}" f="$_PLUGIN_STATE_DIR/$1.toggle" v
-  if ! plugin_find "$id"; then
-    printf '未知插件：%s\n' "$id" >&2
-    return 1
-  fi
-  [ -f "$f" ] || return 0
-  read -r v < "$f" || return 0
-  [ "$v" = 1 ] || return 0
-  [ -x "$_PLUGIN_DIR/toggle" ] || return 0
-  "$_PLUGIN_DIR/toggle" 1 ${settle:+"$settle"} > /dev/null 2>&1 || true
-  return 0
-}
-
 plugin_toggle_cli() {
-  args.init "开关：--list 列出、--apply <id> [settle] / --apply-all [settle] 重放、给 id [0|1] 翻转或设值"
+  args.init "开关：--list 列出、--apply-all [settle] 重放、给 id [0|1] 翻转或设值"
   args.add_options "list" "l" "列出全部开关与状态"
-  args.add_options "apply" "" "按已存状态重放一个开关（状态为 1 才执行）" "ID"
   args.add_options "apply-all" "" "把所有状态为 1 的开关重放一遍（登录时用）"
   args.add_options "ARG" "<id> [0|1]" "开关 id；第二个参数不给则翻转"
   args.process "$@"
@@ -224,12 +208,6 @@ plugin_toggle_cli() {
     _toggle_list
     return 0
   fi
-  if args.has "--apply"; then
-    local apply_id=""
-    args.get.into apply_id "--apply"
-    plugin_toggle_apply "$apply_id" "${pos[0]:-}"
-    return
-  fi
   if args.has "--apply-all"; then
     plugin_toggle_apply_all "${pos[0]:-}"
     return 0
@@ -239,7 +217,7 @@ plugin_toggle_cli() {
     1) _toggle_flip "${pos[0]}" ;;
     2) _toggle_set "${pos[0]}" "${pos[1]}" ;;
     *)
-      printf '用法: omakase plugin toggle [--list|--apply <id> [settle]|--apply-all [settle]] | <id> [0|1]\n' >&2
+      printf '用法: omakase plugin toggle [--list|--apply-all [settle]] | <id> [0|1]\n' >&2
       return 1
       ;;
   esac
