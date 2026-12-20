@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture(scope="module")
 def shot():
-    path = Path(__file__).resolve().parents[2] / "lib" / "api" / "screenshot" / "x11_screenshot.py"
+    path = Path(__file__).resolve().parents[2] / "lib" / "sys" / "x11_screenshot.py"
     spec = importlib.util.spec_from_file_location("x11_screenshot", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

@@ -336,9 +336,9 @@ def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
 
 
 def test_system_page_config_item_opens_picker_and_writes_config(run, box: Sandbox):
-    fake_rofi(box, picks=["截图后端", "maim"])
+    fake_rofi(box, picks=["后端", "截图后端", "maim"])
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
-    assert "screenshot_tool=maim" in (box.config / "omakase" / "local.conf").read_text()
+    assert "screenshot_backend=maim" in (box.config / "omakase" / "local.conf").read_text()
 
 
 def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
@@ -375,9 +375,7 @@ def test_menu_root_and_system_groups(run, box: Sandbox, cancel):
     assert root.splitlines() == ["外观", "设备", "系统", "开关", "关于"], root
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     system = cancel.read_text()
-    assert sorted(system.splitlines()) == sorted(
-        ["默认应用", "截图后端", "OSD 后端", "锁屏后端", "壁纸后端", "快捷键", "体检"]
-    ), system
+    assert sorted(system.splitlines()) == sorted(["默认应用", "后端", "快捷键", "体检"]), system
     run("menu", "devices", env={"DISPLAY": ":0"}).assert_rc(0)
     devices = cancel.read_text()
     assert "蓝牙" in devices and "音频输出" in devices, devices
@@ -550,8 +548,8 @@ def test_value_page_remembers_selected_row_after_apply(run, box: Sandbox):
 
 
 def test_system_page_config_item_reset_with_r(run, box: Sandbox, script):
-    """配置项页按 Alt+r（rofi custom-2 退 11）删掉 local.conf 里的对应行恢复默认。"""
-    box.write_conf("screenshot_tool=maim\nosd=notify-send\n")
+    """后端选择页按 Alt+r（rofi custom-2 退 11）删掉 local.conf 里的对应行恢复默认。"""
+    box.write_conf("screenshot_backend=maim\nosd_backend=notify-send\n")
     count = box.home / "rofi.count"
     script(
         "rofi",
@@ -560,14 +558,15 @@ n=$((n + 1))
 printf '%s\\n' "$n" > {count}
 cat > /dev/null
 case "$n" in
-  1) printf '截图后端\\n'; exit 0 ;;
-  2) exit 11 ;;
+  1) printf '后端\\n'; exit 0 ;;
+  2) printf '截图后端\tmaim\\n'; exit 0 ;;
+  3) exit 11 ;;
   *) exit 1 ;;
 esac
 """,
     )
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     text = (box.config / "omakase" / "local.conf").read_text()
-    assert "screenshot_tool=" not in text, text
-    assert "osd=notify-send" in text, text
-    assert run("config", "screenshot_tool").out.strip() == "builtin"
+    assert "screenshot_backend=" not in text, text
+    assert "osd_backend=notify-send" in text, text
+    assert run("config", "screenshot_backend").out.strip() == "auto"

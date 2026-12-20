@@ -46,7 +46,7 @@ def configure(config: pytest.Config) -> None:
 
     import coverage
 
-    source = [str(REPO_ROOT / "lib" / "python"), str(REPO_ROOT / "lib" / "sys-screensaver")]
+    source = [str(REPO_ROOT / "lib" / "python"), str(REPO_ROOT / "lib" / "sys")]
     tmp = Path(tempfile.mkdtemp(prefix="omakase-cov."))
     config._product_cov = tmp
 
@@ -94,7 +94,7 @@ def unconfigure(config: pytest.Config) -> None:
         else:
             os.environ[key] = was
 
-    print("\npython 子进程覆盖（lib/python、lib/sys-screensaver）：", file=sys.stderr)
+    print("\npython 子进程覆盖（lib/python、lib/sys）：", file=sys.stderr)
     cov.combine()
     cov.report(skip_empty=True)
 

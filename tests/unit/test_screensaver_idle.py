@@ -10,7 +10,7 @@ from support.omakase import REPO_ROOT
 
 
 def _load_service() -> Any:
-    path = REPO_ROOT / "lib" / "sys-screensaver" / "service.py"
+    path = REPO_ROOT / "lib" / "sys" / "screensaver.py"
     spec = importlib.util.spec_from_file_location("omakase_screensaver_idle", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -24,7 +24,6 @@ def test_idle_tick_spawns_no_commands(tmp_path: Path, monkeypatch: Any):
     monkeypatch.setattr(svc, "LOG", tmp_path / "screensaver.log")
     monkeypatch.setattr(svc, "idle_available", lambda: True)
     monkeypatch.setattr(svc.shutil, "which", lambda name: None)  # 用 BlankDisplay，不碰 feh
-    monkeypatch.setattr(svc, "default_images_dir", lambda: str(tmp_path))
     saver = svc.Saver({"screensaver_idle_seconds": "300"})
     monkeypatch.setattr(svc, "idle_seconds", lambda: 10.0)
 
@@ -125,7 +124,6 @@ def test_tick_inhibited_deactivates_and_lock_idle_requests_lock(tmp_path: Path, 
     monkeypatch.setattr(svc, "LOG", tmp_path / "screensaver.log")
     monkeypatch.setattr(svc, "idle_available", lambda: True)
     monkeypatch.setattr(svc.shutil, "which", lambda name: None)
-    monkeypatch.setattr(svc, "default_images_dir", lambda: str(tmp_path))
     monkeypatch.setattr(svc, "xset", lambda *a: None)
     # sync_dpms 的 dpms_enabled 走 svc.run(["xset", "q"])：先禁掉真实查询
     monkeypatch.setattr(svc, "run", lambda *a, **k: None)
@@ -166,7 +164,6 @@ def test_poll_locker_edges_and_check_missing_images(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(svc.shutil, "which", lambda name: None)
     monkeypatch.setattr(svc, "xset", lambda *a: None)
     monkeypatch.setattr(svc, "run", lambda *a, **k: None)
-    monkeypatch.setattr(svc, "default_images_dir", lambda: str(tmp_path))
     saver = _saver(svc)
     saver._poll_locker()  # 没有锁屏进程
 
@@ -192,6 +189,5 @@ def test_poll_locker_edges_and_check_missing_images(tmp_path: Path, monkeypatch:
         "conf",
         lambda *keys: {k: "" for k in keys},
     )
-    monkeypatch.setattr(svc, "default_images_dir", lambda: "")
     lines = [line.split("\t", 1) for line in svc.check()]
-    assert any(status == "bad" and "没有可用的屏保图源" in msg for status, msg in lines), lines
+    assert any(status == "note" and "未配置 screensaver_dir" in msg for status, msg in lines), lines

@@ -42,12 +42,14 @@ def test_extra_positional_is_usage_error(run_shared, argv: tuple[str, ...]):
 
 
 def test_library_dependency_is_declared_by_screensaver(deps: list[str]):
-    assert any(line.startswith("sys-screensaver\tlib:Xss\t") for line in deps), deps
+    assert any(line.startswith("sys/screensaver\tlib:Xss\t") for line in deps), deps
 
 
 def test_component_requirements_are_aggregated(deps: list[str]):
     text = "\n".join(deps)
-    assert "api/volume\twpctl|pactl|amixer\t" in text
+    assert "sys/volume\twpctl|pactl|amixer\t" in text
+    assert "sys/notify\tnotify-send\t" in text
+    assert "sys/screenshot\tmaim\t" in text
     assert "toggle/bluetooth\tbluetoothctl\t" in text
     assert "toggle/touchpad\txinput\t" in text
     assert "wallpaper/feh\tfeh\t" in text

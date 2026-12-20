@@ -92,8 +92,8 @@ requires_spec_present 'cmd:definitely_missing' || printf miss
 def test_feature_requirements_come_from_descriptor_files(sh):
     r = sh("import doctor/deps\n_deps_descriptor_rows").assert_rc(0)
     rows = r.out.splitlines()
-    assert any(row.startswith("api/volume\tbad\tcmd:wpctl|pactl|amixer\t") for row in rows), rows
-    assert any(row.startswith("sys-screensaver\tbad\tlib:Xss\t") for row in rows), rows
+    assert any(row.startswith("sys/volume\tbad\tcmd:wpctl|pactl|amixer\t") for row in rows), rows
+    assert any(row.startswith("sys/screensaver\tbad\tlib:Xss\t") for row in rows), rows
     assert any(row.startswith("wallpaper/kde\tnote\tcmd:qdbus|qdbus6\t") for row in rows), rows
 
 
@@ -161,14 +161,14 @@ def test_requires_validate_file_flags_bad_level_and_spec(sh, box: Sandbox):
 
 def test_requires_descriptor_path_convention(sh):
     code = """import requires
-requires_descriptor_for_source "$OMAKASE_HOME/lib/api/volume.sh"
+requires_descriptor_for_source "$OMAKASE_HOME/lib/ui-font.sh"
 printf '%s|%s\n' "$_REQUIRES_SELF_OWNER" "${_REQUIRES_SELF_FILE##*/}"
-requires_descriptor_component "$OMAKASE_HOME/lib/api/brightness.requires.conf"
-requires_descriptor_for_source "$OMAKASE_HOME/lib/api/brightness.sh"
+requires_descriptor_component "$OMAKASE_HOME/lib/ui-font.requires.conf"
+requires_descriptor_for_source "$OMAKASE_HOME/lib/ui-font.sh"
 printf '%s\n' "$_REQUIRES_SELF_OWNER"
 """
     r = sh(code).assert_rc(0)
-    assert r.out == "api/volume|volume.requires.conf\napi/brightness\napi/brightness\n", r
+    assert r.out == "ui-font|ui-font.requires.conf\nui-font\nui-font\n", r
 
 
 def test_deps_audit_handles_heredoc_comment_and_lib_strings(sh, box: Sandbox):

@@ -78,7 +78,7 @@ def test_osd_negative_value_is_rejected(run):
     ],
 )
 def test_osd_backends(run, box: Sandbox, stub, osd, dunstify, expected):
-    write_conf(box, f"osd={osd}\n")
+    write_conf(box, f"osd_backend={osd}\n")
     if dunstify:
         stub("dunstify")
     else:
@@ -95,21 +95,21 @@ def test_osd_backends(run, box: Sandbox, stub, osd, dunstify, expected):
 
 def test_osd_timeout_is_constant(run, box: Sandbox, stub):
     """指示条停留时长是观感参数，不是用户配置：1500ms 写死在 notify.sh。"""
-    write_conf(box, "osd=notify-send\n")
+    write_conf(box, "osd_backend=notify-send\n")
     stub("notify-send")
     run("notify", "--osd", "40", "亮度", env={"DISPLAY": ":0"}).assert_rc(0)
     assert "-t 1500" in box.called()[0], box.called()
 
 
 def test_osd_backend_names_is_the_only_list(sh):
-    """doctor 拿这个清单校验配置，取值只在 notify.sh 里列一次。"""
-    r = sh("import api/notify\nosd_backend_names").assert_rc(0)
-    assert r.out_lines == ["dunst", "notify-send"], r.out
+    """取值只在 sys/notify 的协议里列一次。"""
+    r = sh("import sys/notify\nsys_notify_backend resolve --choices").assert_rc(0)
+    assert r.out_lines == ["notify-send", "dunst"], r.out
 
 
-def test_choices_lists_osd_backends(run):
-    r = run("notify", "--choices").assert_rc(0)
-    assert r.out_lines == ["dunst", "notify-send"], r.out
+def test_backend_lists_osd_choices(run):
+    r = run("backend", "osd").assert_rc(0)
+    assert r.out_lines == ["notify-send", "dunst"], r.out
 
 
 def test_extra_positional_words_are_kept(run, box: Sandbox, stub):

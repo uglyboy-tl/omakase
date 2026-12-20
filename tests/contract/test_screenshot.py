@@ -23,7 +23,7 @@ def shots(box: Sandbox) -> Path:
 def configure(box: Sandbox, shots: Path, tool: str | None = None) -> None:
     lines = [f'screenshot_dir="{shots}"']
     if tool is not None:
-        lines.append(f"screenshot_tool={tool}")
+        lines.append(f"screenshot_backend={tool}")
     box.write_conf("\n".join(lines) + "\n")
 
 
@@ -70,7 +70,7 @@ def critical_notifies(box: Sandbox) -> list[str]:
 
 def test_choices_lists_installed_backends(run, box: Sandbox):
     env = {**box.bare_env("maim"), **SESSION}
-    r = run("screenshot", "--choices", env=env).assert_rc(0)
+    r = run("backend", "screenshot", env=env).assert_rc(0)
     assert r.out_lines == ["builtin", "scrot", "gnome-screenshot", "xfce4-screenshooter"], r
 
 
@@ -198,7 +198,12 @@ def test_missing_configured_tool_with_region_falls_back(script, run, box: Sandbo
     calls = box.called()
     assert not critical_notifies(box), calls
     notify = [call for call in calls if call.startswith("notify-send")]
-    assert notify and "maim" in notify[-1] and "内置方案不支持区域截图" in notify[-1], calls
+    assert (
+        notify
+        and "maim" in notify[-1]
+        and "回退 builtin" in notify[-1]
+        and "内置方案不支持区域截图" in notify[-1]
+    ), calls
 
 
 def test_unknown_tool_config_reports(run, box: Sandbox, shots):
@@ -206,11 +211,11 @@ def test_unknown_tool_config_reports(run, box: Sandbox, shots):
     r = run("screenshot", env=SESSION)
     r.assert_rc(1)
     critical = critical_notifies(box)
-    assert critical and "screenshot_tool 未知" in critical[-1], box.called()
+    assert critical and "screenshot_backend 未知" in critical[-1], box.called()
 
 
 def test_default_directory_when_unset(script, run, box: Sandbox):
-    box.write_conf("screenshot_tool=maim\n")
+    box.write_conf("screenshot_backend=maim\n")
     maim_stub(script, box)
     run("screenshot", "full", env=SESSION).assert_rc(0)
     expected = box.home / "Pictures" / "Screenshots"

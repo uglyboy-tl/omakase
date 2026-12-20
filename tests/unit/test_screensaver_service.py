@@ -1,4 +1,4 @@
-"""lib/sys-screensaver/service.py：活动窗口全屏检测与 Saver.tick 的全屏门控。"""
+"""lib/sys/screensaver.py：活动窗口全屏检测与 Saver.tick 的全屏门控。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from support.omakase import REPO_ROOT
 
 @pytest.fixture
 def svc(tmp_path):
-    path = REPO_ROOT / "lib" / "sys-screensaver" / "service.py"
+    path = REPO_ROOT / "lib" / "sys" / "screensaver.py"
     spec = importlib.util.spec_from_file_location("omakase_screensaver_service", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -72,7 +72,6 @@ def _saver(svc, monkeypatch, timeout: int = 300):
     monkeypatch.setattr(svc, "idle_available", lambda: True)
     monkeypatch.setattr(svc.shutil, "which", lambda name: None)  # 用 BlankDisplay，不碰 feh
     monkeypatch.setattr(svc, "xset", lambda *a: None)
-    monkeypatch.setattr(svc, "default_images_dir", lambda: "/unused")
     return svc.Saver({"screensaver_idle_seconds": str(timeout)})
 
 
@@ -115,8 +114,6 @@ def _check(svc, monkeypatch, *, feh: bool, idle: bool, cfg: dict[str, str]):
     )
     monkeypatch.setattr(svc, "idle_available", lambda: idle)
     monkeypatch.setattr(svc, "conf", lambda *keys: {k: cfg.get(k, "") for k in keys})
-    images = str(REPO_ROOT / "vendor/dynamic-wallpaper/images/aurora")
-    monkeypatch.setattr(svc, "default_images_dir", lambda: images)
     return [line.split("\t", 1) for line in svc.check()]
 
 
@@ -138,6 +135,20 @@ def test_check_notes_blank_mode_without_feh(svc, monkeypatch):
     assert any(status == "note" and "缺 feh" in msg for status, msg in lines), lines
 
 
+def test_check_notes_blank_mode_without_screensaver_dir(svc, monkeypatch):
+    lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={})
+    assert any(status == "note" and "未配置 screensaver_dir" in msg for status, msg in lines), lines
+    assert not any(status == "bad" for status, _ in lines), lines
+
+
+def test_saver_without_images_uses_blank_even_with_feh(svc, monkeypatch):
+    monkeypatch.setattr(svc, "idle_available", lambda: True)
+    monkeypatch.setattr(svc.shutil, "which", lambda name: "/usr/bin/feh")
+    monkeypatch.setattr(svc, "xset", lambda *a: None)
+    saver = svc.Saver({"screensaver_idle_seconds": "300"})
+    assert saver.display.name == "blank"
+
+
 def test_check_flags_missing_and_empty_image_dir(svc, monkeypatch, tmp_path):
     missing = tmp_path / "nope"
     lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"screensaver_dir": str(missing)})
@@ -155,16 +166,16 @@ def test_check_flags_bad_locker_preset_and_lockless_cover(svc, monkeypatch):
         monkeypatch,
         feh=True,
         idle=True,
-        cfg={"locker_command": "@nope", "lock_idle_seconds": "60"},
+        cfg={"locker_backend": "nope", "lock_idle_seconds": "60"},
     )
-    assert any(status == "bad" and "预设 @nope 不存在" in msg for status, msg in lines), lines
+    assert any(status == "bad" and "locker_backend 只能是" in msg for status, msg in lines), lines
 
     lines = _check(
         svc,
         monkeypatch,
         feh=True,
         idle=True,
-        cfg={"locker_command": "@none", "lock_idle_seconds": "60"},
+        cfg={"locker_backend": "none", "lock_idle_seconds": "60"},
     )
     assert not any(status == "bad" for status, _ in lines), lines
 
@@ -173,7 +184,7 @@ def test_check_flags_bad_locker_preset_and_lockless_cover(svc, monkeypatch):
         monkeypatch,
         feh=True,
         idle=True,
-        cfg={"locker_command": "", "lock_idle_seconds": "60"},
+        cfg={"locker_backend": "auto", "lock_idle_seconds": "60"},
     )
     assert any(status == "note" and "无认证遮罩" in msg for status, msg in lines), lines
 
@@ -182,8 +193,7 @@ def _feh_saver(svc, monkeypatch, tmp_path):
     monkeypatch.setattr(svc, "idle_available", lambda: True)
     monkeypatch.setattr(svc.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(svc, "xset", lambda *a: None)
-    monkeypatch.setattr(svc, "default_images_dir", lambda: str(tmp_path))
-    return svc.Saver({"screensaver_idle_seconds": "300"})
+    return svc.Saver({"screensaver_idle_seconds": "300", "screensaver_dir": str(tmp_path)})
 
 
 def test_feh_start_failure_falls_back_to_blank(svc, monkeypatch, tmp_path):
@@ -273,23 +283,6 @@ def test_hide_keeps_x_screensaver_when_idle_unavailable(svc, monkeypatch):
     assert ("s", "off") not in calls
 
 
-def test_default_images_asks_wallpaper_module(svc, monkeypatch):
-    calls = []
-
-    def fake_run(cmd, **kwargs):
-        calls.append(cmd)
-        return SimpleNamespace(returncode=0, stdout="/walls/beach\n")
-
-    monkeypatch.setattr(svc, "run", fake_run)
-    assert svc.default_images_dir() == "/walls/beach"
-    assert calls[0][1:] == ["ui-wallpaper", "--source"]
-
-
-def test_default_images_empty_when_wallpaper_module_unavailable(svc, monkeypatch):
-    monkeypatch.setattr(svc, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
-    assert svc.default_images_dir() == ""
-
-
 def test_idle_seconds_reads_from_xidle_reader(svc, monkeypatch):
     class FakeReader:
         def stale(self):
@@ -339,7 +332,7 @@ def test_idle_seconds_reopens_when_x_socket_changes(svc, monkeypatch):
 
 
 def test_check_only_notes_empty_locker_when_auto_lock_on(svc, monkeypatch):
-    lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"locker_command": ""})
+    lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"locker_backend": "auto"})
     assert not any("无认证遮罩" in msg for _s, msg in lines), lines
 
 
@@ -383,12 +376,17 @@ def test_count_images_and_shrink_path(svc, monkeypatch, tmp_path):
 
 def test_resolve_locker_presets_direct_and_unknown(svc, monkeypatch, tmp_path):
     monkeypatch.setattr(svc, "LOG", tmp_path / "s.log")
-    assert svc.resolve_locker("") == ""
-    assert svc.resolve_locker("@none") == ""
+    monkeypatch.setattr(
+        svc.shutil,
+        "which",
+        lambda name: f"/usr/bin/{name}" if name in ("slock", "i3lock") else None,
+    )
+    assert svc.resolve_locker("none") == ""
     assert svc.resolve_locker("slock") == "slock"
-    assert svc.resolve_locker("@i3lock") == "i3lock -n"
-    assert svc.resolve_locker("@nope") == ""
-    assert "未知的锁屏预设" in svc.LOG.read_text()
+    assert svc.resolve_locker("i3lock") == "i3lock -n"
+    assert svc.resolve_locker("auto") == "i3lock -n"
+    assert svc.resolve_locker("@i3lock") == ""
+    assert "未知的锁屏后端" in svc.LOG.read_text()
 
 
 def test_conf_reads_keys_in_order_and_handles_missing(svc, monkeypatch):

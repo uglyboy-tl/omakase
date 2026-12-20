@@ -121,6 +121,24 @@ def test_no_usable_backend_exits_1(run, box: Sandbox):
     assert not [c for c in box.called() if c.startswith("notify-send")], "读不出数值时不该弹指示条"
 
 
+def test_configured_backend_is_used(script, run, box: Sandbox):
+    script("wpctl", f'printf "wpctl %s\\n" "$*" >> {box.calls}\n')
+    script(
+        "pactl",
+        f"""case "$1" in
+  get-sink-volume) echo "Volume: front-left: 65536 / 45% / -20.00 dB" ;;
+  get-sink-mute) echo "Mute: no" ;;
+esac
+printf 'pactl %s\\n' "$*" >> {box.calls}
+""",
+    )
+    box.write_conf("volume_backend=pactl\n")
+    run("volume", "up").assert_rc(0)
+    calls = box.called()
+    assert any(call.startswith("pactl set-sink-volume") for call in calls), calls
+    assert not any(call.startswith("wpctl ") for call in calls), calls
+
+
 @pytest.mark.parametrize("action", ["up", "down", "mute"])
 def test_missing_action_never_touches_audio(run, box: Sandbox, action: str):
     """每个动作在没后端时都只报错、不崩（降级链的最后一级）。"""

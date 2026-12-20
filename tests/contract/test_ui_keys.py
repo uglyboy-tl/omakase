@@ -43,7 +43,7 @@ def test_sxhkd_conf_files_fills_array_without_subshell(sh, box: Sandbox):
     extra.write_text(EXTRA)
     env = {"SXHKD_CONF_DIR": str(sxhkd)}
     r = sh(
-        'import sys-sxhkd\nsxhkd_conf_files > /dev/null\nprintf "%s\\n" "${SXHKD_CONF_FILES[@]}"',
+        'import sys/sxhkd\nsxhkd_conf_files > /dev/null\nprintf "%s\\n" "${SXHKD_CONF_FILES[@]}"',
         env=env,
     ).assert_rc(0)
     assert r.out_lines == [str(sxhkd / "sxhkdrc"), str(extra)]

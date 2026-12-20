@@ -12,7 +12,7 @@ from support.omakase import Sandbox
 def test_watch_retries_then_exits_when_session_does_not_come_back(sh, box: Sandbox, script):
     script("xprop", "exit 0\n")
     calls = box.home / "waits"
-    code = f"""import sys-session
+    code = f"""import sys/session
 _wait_ready() {{
   printf '%s\\n' "$*" >> {calls}
   if [ "$1" = 60 ]; then
@@ -43,12 +43,12 @@ _session_watch
 
 
 def test_restart_session_logs_success_and_failure(sh, box: Sandbox, script):
-    sh("import sys-session\n_restart_session").assert_rc(0)
+    sh("import sys/session\n_restart_session").assert_rc(0)
     log = box.state / "omakase" / "logs" / "session-watch.log"
     assert "重跑会话初始化" in log.read_text()
     assert any("systemctl --user restart omakase-session.service" in c for c in box.called())
 
     script("systemctl", "exit 1\n")
-    sh("import sys-session\n_restart_session").assert_rc(0)
+    sh("import sys/session\n_restart_session").assert_rc(0)
     text = log.read_text()
     assert "重跑失败" in text, text

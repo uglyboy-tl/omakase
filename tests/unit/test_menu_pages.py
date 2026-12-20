@@ -30,7 +30,7 @@ def test_page_groups_are_derived_from_table(sh):
         "interface-font\t界面字体",
         "terminal-font\t终端字体",
     ], appearance
-    assert system.splitlines() == ["keys\t快捷键", "doctor\t体检"], system
+    assert system.splitlines() == ["backends\t后端", "keys\t快捷键", "doctor\t体检"], system
 
 
 def test_plugin_placements_are_declared_in_pages(sh):
@@ -44,18 +44,9 @@ def test_plugin_placements_are_declared_in_pages(sh):
     assert placed.strip() == "yes", placed
 
 
-def test_page_config_items_are_declared_in_pages(sh):
-    r = sh(
-        f'{PRELUDE}menu_items_begin\nmenu_items_add_config system\nprintf "%s\\n" "${{MENU_ITEM_KEYS[@]}}" "---" "${{MENU_ITEM_LABELS[@]}}"'
-    ).assert_rc(0)
-    keys, labels = r.out.split("---\n", 1)
-    assert set(keys.splitlines()) == {
-        "config:screenshot_tool",
-        "config:osd",
-        "config:locker_command",
-        "config:wallpaper_command",
-    }, keys
-    assert set(labels.splitlines()) == {"截图后端", "OSD 后端", "锁屏后端", "壁纸后端"}, labels
+def test_backend_page_is_declared_under_system(sh):
+    assert sh(f"{PRELUDE}menu_page_name 后端").assert_rc(0).out == "backends"
+    assert sh(f"{PRELUDE}menu_page_name backends").assert_rc(0).out == "backends"
 
 
 def test_every_bundled_menu_plugin_is_placed(sh, repo):

@@ -106,6 +106,42 @@ def test_ddc_display_option_is_passed(run, box: Sandbox, script):
     assert "ddcutil --display 2 getvcp 10 --terse" in box.called(), box.called()
 
 
+def test_ddcutil_probe_failure_falls_back_to_brightnessctl(run, box: Sandbox, script):
+    script("ddcutil", f'printf "ddcutil %s\\n" "$*" >> {box.calls}\nexit 1\n')
+    script(
+        "brightnessctl",
+        f"""case "$1" in
+  -m | --machine-readable) printf 'intel_backlight,backlight,75,75%%,100\\n' ;;
+  set) ;;
+esac
+printf 'brightnessctl %s\\n' "$*" >> {box.calls}
+""",
+    )
+    assert run("brightness", "get", env=SESSION).assert_rc(0).out == "75"
+    calls = box.called()
+    assert any(call.startswith("ddcutil ") for call in calls), calls
+    assert any(call.startswith("brightnessctl -m") for call in calls), calls
+
+
+def test_explicit_backend_probe_failure_does_not_switch(script, run, box: Sandbox):
+    script("ddcutil", f'printf "ddcutil %s\\n" "$*" >> {box.calls}\nexit 1\n')
+    script(
+        "brightnessctl",
+        f"""case "$1" in
+  -m | --machine-readable) printf 'intel_backlight,backlight,75,75%%,100\\n' ;;
+esac
+printf 'brightnessctl %s\\n' "$*" >> {box.calls}
+""",
+    )
+    box.write_conf("brightness_backend=ddcutil\n")
+    r = run("brightness", "get")
+    r.assert_rc(1)
+    assert "ddcutil" in r.err, r
+    calls = box.called()
+    assert any(call.startswith("ddcutil ") for call in calls), calls
+    assert not any(call.startswith("brightnessctl ") for call in calls), calls
+
+
 def test_brightnessctl_fallback(run, box: Sandbox, script):
     script(
         "brightnessctl",
@@ -161,6 +197,25 @@ exit 1
     while time.monotonic() < deadline and state_file(box).exists():
         time.sleep(0.05)
     assert not state_file(box).exists(), "下发失败后缓存要清掉"
+
+
+def test_configured_backend_is_used(script, run, box: Sandbox):
+    ddc_stub(script, box, percent=60)
+    script(
+        "brightnessctl",
+        f"""case "$1" in
+  -m | --machine-readable) printf 'intel_backlight,backlight,75,75%%,100\\n' ;;
+  set) ;;
+esac
+printf 'brightnessctl %s\\n' "$*" >> {box.calls}
+""",
+    )
+    box.write_conf("brightness_backend=brightnessctl\n")
+    assert run("brightness", "get").assert_rc(0).out == "75"
+    run("brightness", "up", env=SESSION).assert_rc(0)
+    calls = box.called()
+    assert any(call.startswith("brightnessctl -q set") for call in calls), calls
+    assert not any("getvcp" in call for call in calls), calls
 
 
 def test_get_without_backend_reports_missing_dependency(run, box: Sandbox):

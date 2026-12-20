@@ -20,6 +20,7 @@ SUBCOMMANDS = [
     "about",
     "plugin",
     "config",
+    "backend",
     "notify",
     "screenshot",
     "volume",
@@ -34,6 +35,7 @@ SUBCOMMANDS = [
     "doctor",
     "sys-session",
     "sys-sxhkd",
+    "sys-wallpaper",
     "sys-screensaver",
 ]
 
@@ -103,6 +105,7 @@ def test_unknown_input_exits_1(run, argv: tuple[str, ...]):
         (("notify",), "缺少要发送的文本"),
         (("config",), "用法"),
         (("ui-theme", "no-such-theme"), ""),
+        (("sys-wallpaper", "no-such-style"), ""),
         (("ui-wallpaper", "no-such-style"), ""),
         (("ui-font", "no-such-font"), ""),
     ],

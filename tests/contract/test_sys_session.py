@@ -19,6 +19,6 @@ def test_watch_without_xprop_exits_with_message(run, box: Sandbox):
 
 def test_x_socket_normalizes_display(sh):
     r = sh(
-        'import sys-session\n_x_socket :0.0; printf "|"; _x_socket :1; printf "|"; _x_socket :2'
+        'import sys/session\n_x_socket :0.0; printf "|"; _x_socket :1; printf "|"; _x_socket :2'
     ).assert_rc(0)
     assert r.out == "/tmp/.X11-unix/X0|/tmp/.X11-unix/X1|/tmp/.X11-unix/X2", r.out
