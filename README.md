@@ -25,7 +25,7 @@ omakase doctor                    # 逐项体检
 | 做什么 | 命令 |
 |---|---|
 | 设置菜单（外观 / 设备与连接 / 系统 / 插件 / 开关 / 关于） | `omakase menu` |
-| 换主题、换壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-font [--scope interface|terminal]` |
+| 换主题、动态壁纸、换字体 | `omakase ui-theme` · `ui-wallpaper` · `ui-font [--scope interface|terminal]` |
 | 快捷键一览（选中即执行） | `omakase ui-keys` |
 | 开关（夜间色温、触控板、屏幕常亮、蓝牙/Wi-Fi） | `omakase plugin toggle` |
 | 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
@@ -33,6 +33,7 @@ omakase doctor                    # 逐项体检
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
 | 后台进程启停 | `omakase process start` · `stop`（`--match` 用命令行正则） |
 | 通知 / 指示条 | `omakase notify`（`--osd` 是指示条） |
+| 后端选择（壁纸 / OSD / 截图 / 锁屏 / 音量 / 亮度） | `omakase backend` · 系统菜单 → 后端 |
 | 系统页后端配置 | `omakase menu system`（选中即写；按 `Alt+r` 恢复默认） |
 | 体检 | `omakase doctor` |
 
@@ -42,8 +43,8 @@ omakase doctor                    # 逐项体检
 
 ```
 bin/         可执行入口：omakase、omakase-setup
-lib/         实现：core/（导入/路径/输出/args）、api/（与后端无关的原语）、
-             ui-*.sh（功能）、sys-*.sh（系统侧）、引擎（config/plugin/doctor/log/python）
+lib/         实现：core/（导入/路径/输出/args）、sys/（系统能力后端，无后缀前缀）、
+             api/（公开命令 CLI 薄封装与原语）、ui-*.sh（界面功能）、引擎（config/plugin/doctor/log/python）
 menu/        界面层：ui.sh（页面框架）+ selector.sh（选择器）+ viewer.sh（只读查看器）+ pages.sh（页面表）+ menu 入口 + 各页面
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现
@@ -59,8 +60,8 @@ tests/       纯 assert 的用例 + 静态检查
 
 | 文档 | 内容 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | 分层、依赖方向、命令分组与退出码、渲染管线、配置与状态 |
-| [docs/usage.md](docs/usage.md) | 命令速查、26 个配置键 |
+| [docs/architecture.md](docs/architecture.md) | 分层、系统能力层 `sys-*` 规范、依赖方向、命令分组与退出码、渲染管线、配置与状态 |
+| [docs/usage.md](docs/usage.md) | 命令速查、配置键 |
 | [docs/operations.md](docs/operations.md) | systemd 单元、日志、怎么读 doctor、升级与卸载 |
 | [docs/extending.md](docs/extending.md) | 加主题 / 开关 / 命令 / 常驻服务 / 插件 |
 | [docs/known-issues.md](docs/known-issues.md) | 已知限制与明确的取舍 |
@@ -72,7 +73,7 @@ tests/       纯 assert 的用例 + 静态检查
 
 本项目以 MIT 发布，见 [LICENSE](LICENSE)。
 
-`vendor/dynamic-wallpaper` 是 git submodule，只当壁纸图源读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
+`vendor/dynamic-wallpaper` 是 git submodule，只供动态壁纸读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源与许可。
 预览图相关代码源自 kittytgp（Apache-2.0），全文见 `lib/python/LICENSE.kittytgp`。

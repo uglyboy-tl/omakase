@@ -22,8 +22,8 @@
   补跑；开机后长时间没图形登录的那次会空跑，`systemctl --user restart omakase-session` 即可重放。
 - **屏保让位给系统已有的实现**：xscreensaver 在跑，或名单里的 D-Bus 名字（freedesktop / cinnamon /
   gnome / mate / xfce）被占，我们的服务就不启动；两边都没有才由 `omakase-screensaver` 提供。
-- **锁屏是否认证看 `locker_command`**：配了 i3lock / slock / xsecurelock 之类就是真认证，锁屏界面
-  由它自己画；留空则 `power lock` 只跑屏保 —— 遮住屏幕，有输入即退，不含认证。前提是屏保服务在跑：
+- **锁屏是否认证看 `locker_backend`**：配了 i3lock / slock / xsecurelock 之类就是真认证，锁屏界面
+  由它自己画；配 `none` 则 `power lock` 只跑屏保 —— 遮住屏幕，有输入即退，不含认证。前提是屏保服务在跑：
   服务没启用时 `power lock` 直接报「没有屏保服务」并返回 1。
 - **DPMS 归用户**。本项目不设熄屏超时；只在屏保被抑制期间临时关掉，结束后恢复成用户原本的状态。
 - **主题切换没有并发锁**。两个 `omakase ui-theme` 同时跑会互相覆盖产物。

@@ -52,19 +52,18 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 只在用户真正会换的后端/外观选项上做，不把每个数值键都塞进菜单：
 
 1. 在 `defaults/default.conf` 或插件 `defaults.conf` 声明默认值（`omakase config set` 只接受已声明键；值等于默认值时删掉对应的 local.conf 行，也可用 `omakase config reset <键>`）。
-2. 简单枚举项的候选值由对应业务 API 提供，并在该 API 的 `omakase` 命令上加 `--choices` 选项（一行一个候选）：`screenshot --choices` 复用 `screenshot_tool_choices` 并过滤未安装工具，`notify --choices` 复用 `osd_backend_names`，`ui-wallpaper --choices` 按 `ui-wallpaper.requires.conf` 过滤预设，`sys-screensaver --choices` 固定输出 `@none` 与已安装的锁屏预设。写入统一走 `omakase config set <键> <值>`；需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
-3. 在 `menu/pages.sh` 的 `MENU_CONFIG_ITEMS` 表里加一行 `页面|配置键|标签|候选命令`（如 `system|screenshot_tool|截图后端|screenshot --choices`），
-   对应页面用 `menu_items_add_config <页面>` 展开；分发时调 `omakase <候选命令>`，输出交给通用的 `menu-system-config.sh`。
+2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase backend` 列出域/当前值，`omakase backend <域>` 列当前可用候选，`omakase backend <域> <值>` 经 `resolve` 轻检查后写配置，`--reset <域>` 恢复默认；详细诊断只在 `doctor` 动作。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
+3. 在 `lib/sys/capabilities.conf` 声明能力/后端域/标签/配置键，由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase backend`，不再向 `menu/pages.sh` 手写每个后端项。
 
-已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`screenshot_tool`、`osd`、`locker_command`、`wallpaper_command`。
+已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`screenshot_backend` / `osd_backend` / `locker_backend` / `wallpaper_backend` / `volume_backend` / `brightness_backend`（统一在 `omakase backend`）。
 
 ## 加命令
 
 | 谁来调 | 实现 | 命令名 |
 |---|---|---|
-| 人、菜单、插件、unit | `lib/api/<名字>/api.sh` 或 `lib/api/<名字>.sh` | 无前缀 |
-| 人手动操作 | `lib/ui-<名字>.sh` | `ui-<名字>` |
-| 只由 unit 或安装器 | `lib/sys-<名字>.sh` | `sys-<名字>` |
+| 系统能力（无公开 API） | `lib/sys/<名字>.sh`（或单文件 `.py`，CLI 解析可留在该模块） | `sys-<名字>` |
+| 人、菜单、插件公开入口 | `lib/api/<名字>.sh`（后端探测/动作在 `lib/sys/<名字>.sh`；`*_cli` 在 api，旧的插件 alias 可接管则加薄封装，不另开 `sys-*`） | 无前缀 |
+| 人手动操作界面 | `lib/ui-<名字>.sh` | `ui-<名字>` |
 
 参数走 `lib/core/args.sh`；在 `bin/omakase` 的注册表里加一行：本进程函数用 `args.add_subcommand`，
 实现来自别的模块用 `args.add_subcommand_from`，独立命令用 `args.add_subcommand_exec`。
@@ -72,8 +71,9 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 ## 声明依赖
 
-新增功能需要外部依赖时，在模块旁放描述文件：目录组件 `<dir>/requires.conf`，单文件组件
-`<file>.requires.conf`。一行四列：
+系统能力（`lib/sys/`）的依赖由组件代码的 `doctor` 动作输出 `dep` 行（`dep<TAB><owner><TAB><bad|note><TAB><检查项><TAB><说明>`），不再放 `lib/sys/*.requires.conf`。未迁移的组件（`lib/ui-font.requires.conf`、
+`lib/ui-polybar-popup.requires.conf`、`lib/api/power/requires.conf`）仍可按文件声明：目录组件 `<dir>/requires.conf`，
+单文件组件 `<file>.requires.conf`。一行四列：
 
 ```
 <组件>	<级别>	<检查项>	<说明>
@@ -82,20 +82,19 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 级别 `bad` 缺了功能不可启用，`note` 缺了仍可用但降级；检查项 `cmd:命令|备选` / `py:模块` / `lib:库名`。
 核心运行时在 `lib/requires.conf`（只允许 `cmd:`，安装器也读这一份）；插件级依赖写 `plugin.conf`
 的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
-渲染目标写 `render.conf`；壁纸预设放 `lib/ui-wallpaper.requires.conf`。
+渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 通过 `doctor` 的 `dep` 行输出。
 
-组件里用 `lib/requires.sh` 的 `requires_check_self` 做快速启用判断，结果看
-`REQUIRES_MISSING` / `REQUIRES_OPTIONAL_MISSING`，后端顺序在 `REQUIRES_COMMANDS`；
-不要在代码里再写一遍命令列表。doctor 会自动收集所有组件并报启用状态，同时静态审计声明与源码是否一致。
+文件型组件可用 `lib/requires.sh` 的 `requires_check_self`；sys 组件在自己的 `doctor` 动作里按同一行格式加 `dep<TAB>` 前缀输出，doctor 统一收集。
+`REQUIRES_MISSING` / `REQUIRES_OPTIONAL_MISSING` / `REQUIRES_COMMANDS` 仍是统一状态字段。doctor 会自动收集并报启用状态，同时静态审计声明与源码是否一致。
 
 只声明「组件专有、可能缺、缺了会坏或需要 doctor 报出来」的依赖：`deps_audit.py` 的 `BASE_COMMANDS`
 已把 coreutils / util-linux / procps 等系统工具与 `BASE_LIBS` 的 libX11 当基线，不要重复写；
-运行时已有降级且不需要 doctor 报告的（如 api/screenshot 的外部工具）也不要再声明。
+运行时已有降级且不需要 doctor 报告的（如 sys/screenshot 的外部工具）也不要再声明。
 
 ## 加常驻服务
 
 `services/<名字>/` 只放 unit，叫 `omakase-<名字>.{service,timer}`；命令面注册成 `sys-<名字>`，
-实现在 `lib/sys-<名字>.sh` 或 `lib/sys-<名字>/`（独立进程，如屏保服务的 `service.py`）。
+实现在 `lib/sys/<名字>.sh` 或 `lib/sys/<名字>.py`（独立进程，如屏保服务）。
 
 ## 写插件
 

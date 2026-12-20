@@ -30,7 +30,7 @@ journalctl --user -u omakase-session.service -n 50
 ## 升级与卸载
 
 ```bash
-git pull && git submodule update --init
+git pull && git submodule update --init   # 动态图源可选
 ./bin/omakase-setup      # 幂等；动过目录或 unit 名就必须重跑
 ```
 

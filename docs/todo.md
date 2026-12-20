@@ -2,8 +2,14 @@
 
 ## 架构收口
 
-原则见 [architecture.md](architecture.md)「核心边界」。三层：框架基础设施 / 核心内置功能 / 插件。
+原则见 [architecture.md](architecture.md)「核心边界」。四层：框架基础设施 / 系统能力 `lib/sys/` / 界面层 / 插件；外围目录 `menu/`、`themes/`、`plugins/`、`services/` 只能通过 `omakase` 或 `lib/core/` 连接其他能力。
 
+- [x] **系统能力层收口**：`lib/sys/` 放纯系统能力（无 sys- 前缀、单脚本不建子目录）；`notify` / `screenshot` / `volume` / `brightness` 的 CLI 在 `lib/api/` 且不再暴露重复的 `sys-*` 子命令；`sys-wallpaper` / `sys-session` / `sys-sxhkd` 是无公开 API 的系统命令；`sys-screensaver` 改为单文件 `lib/sys/screensaver.py`。
+- [x] **统一后端配置与代码化依赖**：`omakase backend` 统一列域/候选/设置/重置；sys 组件协议收口为 `resolve [--choices] [value]`（轻运行时）与 `doctor`（重诊断，输出 `check`/`dep` 行）；删除 `lib/sys/*.requires.conf`，doctor deps 收集 `dep` 行、config 收集 `check` 行，API 命令移除 `--choices`；`volume_backend` / `brightness_backend` 也接入同一选择与校验流程。
+
+- [x] **壁纸拆层**：`sys-wallpaper` 为壁纸后端（`wallpaper_backend` / 预设 / 单图投递，无状态）；
+      `ui-wallpaper` 管动态风格、状态、预览、小时选图与 timer，只调 `omakase sys-wallpaper <图片>`；
+      屏保不再调用壁纸接口，只读 `screensaver_dir`，留空黑屏；动态图集 submodule 可跳过。
 - [x] **stay-awake 状态收进核心**：`power screensaver --stay-awake on|off|restore` 维护状态与 cookie；
       `plugins/stay-awake/toggle` 只转调开关动作；`omakase-screensaver.service` 的 `ExecStartPost`
       直接调核心 `restore`，不再引用插件 id。
@@ -12,12 +18,26 @@
 - **已定边界**：
   - `wallpaper` / `font` / `theme` / `screensaver` / `notify` / `volume` / `brightness` / `screenshot` /
     `power` 属于核心内置功能，不强行插件化；壁纸适配器依赖全是 `note`，屏保重依赖已在自己的
-    `lib/sys-screensaver/requires.conf`，不进入 `lib/requires.conf`。
+    `lib/sys/screensaver.py` 的 `doctor` dep 行，不进入 `lib/requires.conf`。
   - 不开放插件 session/screensaver hook；session 只保留既有插件 `toggle` 状态重放（受显式开关控制），
     screensaver 不再调用插件实现。
   - `vendor/dynamic-wallpaper` 的 152MB 是数据体积问题，不是插件化理由；是否改为可选图集另行评估。
-- [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各核心功能的外部后端留在自身组件
-      `requires.conf`；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
+- [ ] **外围目录依赖收口**：硬规则见 [architecture.md](architecture.md)「依赖方向」。当前越界点（待修）：
+  - [ ] `menu/menu-about.sh:7`：`import plugin/alias`（`lib/plugin/alias.sh`）
+  - [ ] `menu/selector.sh:10`：直接引用 `lib/python/image_preview.py`
+  - [ ] `menu/viewer.sh:22,41`：直接执行 `lib/python/ansi_to_ansi.py` / `ansi_to_pango.py`
+  - [ ] `menu/viewer.sh:11,18`：直接遍历/拼 `$OMAKASE_HOME/themes/colors/*/`
+  - [ ] `menu/pages.sh:32,139`：直接读 `plugins/menu.conf`、`plugins.conf`、插件 `plugin.conf`（首页可见性热路径）
+  - [ ] `themes/palette.sh:40`：`import config`
+  - [ ] `themes/palette.sh:132`：`import plugin/common`
+  - [ ] `themes/palette.sh:155`：直接遍历 `plugins/*/*.tpl` / `plugins/*/render.conf`
+  - [ ] `themes/palette.sh:174`：直接把 `lib/python/render_theme.py` 读入做签名
+  - [ ] `themes/render.sh:9`：直接执行 `lib/python/render_theme.py`
+  - [ ] `themes/cli:43`：`import api/notify`
+  - [x] `plugins/*`、`services/*` 当前未发现直接引用 `lib/` 或其他层实现、数据文件
+  - [ ] 收口方式：把预览/ANSI 转换、主题渲染/签名、配置读取、通知、插件归属/可见性查询、主题色路径查询收进 `omakase` 命令（或 `lib/core/`）；同步评估 `menu` 首页热路径多一次查询/缓存的代价
+  - [ ] 补契约测试扫描 `menu/`、`themes/`、`plugins/`、`services/`：除 `lib/core/` 与同目录文件外，出现 `import` / `source` / `lib/` / `plugins/` / `themes/` 路径引用或非 `omakase` 的可执行路径时失败
+- [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各系统能力的外部依赖由自身 `doctor` dep 行输出；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
 - [ ] **可选主题适配组件化**：`themes/render.conf` 中第三方应用输出（alacritty / ghostty / urxvt /
       zathura / btop / fcitx5 等）可逐步改成可选组件自带的 `render.conf` + 模板；核心只留框架 UI 产物
       （rofi / 菜单 / viewer 等）。
@@ -72,7 +92,7 @@
 
 - [ ] bash 行覆盖率仍偏低（约 58.4%）：低于 40% 的插件（`audio-output` / `default-apps` / `wifi` 等）
       尚未补齐，`plugins/` 46.8%、`menu/` 62.7%；决定是补用例还是接受插件装配分支不测
-- [ ] 真 D-Bus / GLib 会话集成不自动化：`lib/sys-screensaver/service.py` 主循环与 D-Bus 适配层目前只用假模块
+- [ ] 真 D-Bus / GLib 会话集成不自动化：`lib/sys/screensaver.py` 主循环与 D-Bus 适配层目前只用假模块
       测接线；真实会话（ScreenSaver 服务、Inhibit/UnInhibit、PrepareForSleep）仍靠人工
 - [ ] 端到端 `setup → 渲染 → doctor → uninstall` 没有自动化（见 `docs/known-issues.md`）；
       `bin/omakase-setup` 因改系统状态仍只靠 `--dry-run` 人工过

@@ -1,155 +1,181 @@
 # 架构
 
+本文只写**分层、边界、判据和长期约束**，用来指导以后加功能、改实现时做决定。
+具体命令清单看 `omakase --help`，配置键看 `defaults/default.conf`，扩展方式看
+[extending.md](extending.md)，插件契约看 [plugins/DESIGN.md](../plugins/DESIGN.md) 与
+[plugins/README.md](../plugins/README.md)，测试约定看 [tests/README.md](../tests/README.md)。
+
+## 定位与适用范围
+
+- 这是单用户本机上长期使用的 X11 桌面层，不为多用户、多平台、插件化一切或任意可配置预留结构。
+- 不绑定窗口管理器，不接管系统配置，不安装系统软件；只管理 `~/.config/omakase/`、
+  XDG 状态目录、XDG 缓存目录和声明过的用户产物。
+- 仓库目录永远只读：运行期不写回仓库，脚本必须能从自身位置定位根目录。
+- 能降级就降级，降不了就明确报错；不静默失败，也不为了“可能有用”写防御逻辑。
+
 ## 核心边界
 
-框架分三层：
+系统分四层：
 
-1. **框架基础设施**：CLI 分发、配置/状态/日志、插件协议、requires/doctor、version、主题渲染、菜单/选择器/查看器、session/systemd 壳、setup/uninstall
-2. **核心内置功能**：主题、壁纸、字体、notify、volume、brightness、screenshot、power、screensaver、stay-awake 状态等；它们可以直接互相调用，依赖按各自组件的 `requires.conf` 声明
-3. **插件**：有独立界面/硬件/可选扩展的桌面功能；通过 `omakase` 能力命令和已声明槽位（`toggle` / `menu_label` / `polybar.ini` / `bindings.sxhkd` / `render.conf` / `requires`）接入，不提供任意的 session/screensaver 生命周期 hook
+1. **框架基础设施**：CLI/参数/配置/状态/日志、插件协议、依赖声明与 doctor、版本、渲染引擎、
+   菜单/选择器/查看器、systemd 会话壳、安装/卸载等通用底座。
+2. **系统能力层 `lib/sys/`**：可替换后端与系统动作。无交互界面，可被 UI、插件、unit 和别的
+   系统能力复用；后端探测、选择、降级、底层投递和协议实现留在这一层。
+3. **界面与业务编排层**：`lib/api/` 的命令入口与功能编排、`lib/ui-*` 与 `menu/`、`themes/`。
+   负责“人怎么操作”和“业务步骤怎么组合”，不负责底层后端探测。
+4. **插件**：有独立界面、硬件差异或可选扩展的桌面功能；只能通过 `omakase` 命令与公开槽位接入。
 
 硬规则：
 
-- **核心不认插件 id**：session/screensaver 只编排核心逻辑与通用插件开关重放，不按具体插件 id 分支；插件也不能注册 session/screensaver hook。
-- **依赖分层**：`lib/requires.conf` 只列框架运行时；核心功能的外部命令留在各自组件的 `requires.conf`（壁纸适配器全是 `note`，屏保的 `libXss`/`dbus`/`gi` 在自己的声明里）；插件依赖放插件 `requires=`。
-- **插件只做扩展**：第一方插件与第三方遵守同一契约（不 source `lib/`、只调 `omakase`）；核心内置功能不为了“插件化”硬拆，缺依赖用组件声明与 doctor 报告。
-- **留在核心的默认能力**：主题渲染引擎、菜单/选择器/查看器、notify/process/power 原语、壁纸/字体/屏保等桌面核心功能、plugin/doctor/setup 本体；外围扩展才进插件。
+- **核心不认插件 id**：核心流程、unit、菜单、主题不按具体插件 id 分支；插件也不能注册任意的
+  session/screensaver 生命周期 hook。需要在生命周期里生效的状态归核心所有，插件只做适配/开关。
+- **第一方与第三方插件同一契约**：插件只调 `omakase` 能力，不 source/import `lib/`，插件之间不互相依赖。
+- **不强行插件化内置能力**：主题渲染、菜单/选择器/查看器、系统能力 `sys-*`、process/power 原语、
+  插件/doctor/setup 本体留在核心；只有真正可拔插的功能才进插件。
+- **运行时轻检查，诊断归 doctor**：热路径只保留不做就会坏或越界的判断（用户输入/安全边界、
+  能降级就降级的后端选择、显式操作失败立即报错）；配置拼错、依赖缺失、产物过期、接线断裂、
+  服务异常、残留状态等一律交给 `omakase doctor`。运行时不得为诊断做重量检查。
+- **一个事实只写一处**：可漂移的命令、键名、路径、数量不写进注释或规则文档；规则写文档、原因写
+  “为什么”的注释、使用方式写 README，具体清单指向唯一权威来源。
 
-收口现状与后续待办见 [todo.md](todo.md)「架构收口」。
+## 依赖方向
 
-## 分层
+依赖只能单向，外围目录不得越层拿实现细节。
 
-```
-bin/        可执行入口（omakase / omakase-setup）
-lib/        core/（import/path/console/args）· api/（原语）· ui-*.sh（功能）
-            sys-*.sh（系统侧）· 引擎（config/plugin/doctor/log）· python/（全部
-            snake_case；当命令跑的那几个靠执行位区分）
-menu/       界面层：ui.sh 页面框架 + selector.sh 选择器 + viewer.sh 只读查看器 + pages.sh 页面表 + menu 入口 + 各页面
-services/   systemd unit 与它们拉的常驻脚本
-plugins/    可拔插单元
-themes/     主题层：palette.sh 声明与路径 + render.sh 渲染编排 + cli 入口 + 数据
-defaults/   配置默认值与默认键位片段    vendor/   第三方代码    tests/   用例
-```
+- `menu/`、`themes/`、`plugins/`、`services/`：只能调用 `omakase` 命令，或引用 `lib/core/`；
+  不得直接 import/source 其他 `lib/` 模块（含 Python 引擎、插件协议、API 实现），也不得直接读
+  `plugins/`、`themes/` 的数据文件。
+- `services/` 的 unit 只调用 `%h/.local/bin/omakase` 命令，不引用仓库脚本路径。
+- `lib/api/` 可以调用 `lib/sys/`；`lib/sys/` 不得反向依赖 `lib/api/` 或 UI/主题。
+- `lib/*` 可以 import 其他 `lib/` 模块，但不得依赖 `menu/`、`themes/`、`plugins/`、`services/`。
+- `bin/*` 可以 import `lib/` 任意模块；独立安装器 `bin/omakase-setup` 必须零依赖、可单独执行，
+  不 import 任何 `lib/`（路径规则内联）。
+- 插件目录内部文件和 Python 标准库可用；不能依赖别的插件。
 
-`core/import.sh` 自带重入保护（同进程重复 source 直接返回），所以每个模块都可以自己 source 一次。
-
-依赖单向，这是硬约束：
-
-| 谁 | 可以 | 不可以 |
+| 位置 | 可以用 | 不可以用 |
 |---|---|---|
 | `bin/*` | `import lib/` 任意模块 | —— |
-| `bin/omakase-setup` | 零依赖：可单独下载执行（curl | bash），不 import 任何 `lib/`，路径规则内联 | —— |
-| `menu/*` | `source menu/ui.sh`；功能调 `omakase ui-*` | import 功能实现 |
-| `plugins/*` | 调 `omakase` 任意子命令 | source `lib/` 任何文件 |
-| `services/*` | `import log` `import config` | 依赖 menu |
-| `themes/*` | `source lib/core/import.sh`；`import config` / `plugin/common`（查询 API）；调 `lib/python/` 渲染引擎 | import 其它 `lib/` 业务模块 |
-| `lib/*` | import 其他 lib 模块 | 依赖 `menu/` 或 `plugins/` |
+| `bin/omakase-setup` | 自身逻辑和系统工具 | 任何 `lib/` import/source |
+| `menu/`、`themes/` | 同目录互调、`lib/core/`、`omakase` 命令 | 其他 `lib/`、直接读 `plugins/`/`themes/` 数据 |
+| `plugins/` | 同插件文件、标准库、`omakase` 命令 | 任意 `lib/`、其他插件 |
+| `services/` | `%h/.local/bin/omakase` 命令 | 任意 `lib/`、直接引用脚本/数据 |
+| `lib/` | 其他 `lib/` 模块 | `menu/`、`themes/`、`plugins/`、`services/` |
+
+`lib/` 内部职责：
+
+- **`lib/core/`**：最底层的通用原语（import 去重、路径、参数、控制台、日志基础），不依赖业务规则。
+- **`lib/sys/`**：系统能力的后端探测/选择/降级、底层投递、系统动作和协议实现。
+- **`lib/api/`**：功能包装、业务编排、纯进程/电源等与后端解耦的原语、命令 CLI 入口。
+- 其他 `lib/` 引擎按单一职责放置（配置、插件、doctor、渲染等）；禁止把业务编排塞进 `lib/sys/`。
+
+## 系统能力层与后端协议
+
+### 何时进入 `lib/sys/`
+
+同时满足以下条件才做成系统能力：
+
+1. 有可替换后端（预设、自动探测、多后端降级），或属于必须由系统统一提供的生命周期动作；
+2. 被多个调用方复用（核心 UI、其他 sys、unit、安装器、插件），而不是只服务一个插件页面；
+3. 没有自己的交互界面/选择器/菜单状态；参数化动作、查询、后端选择可以，交互留在 `ui-*`/插件；
+4. 依赖由能力自己声明并给 doctor 收集，不依赖调用方补环境。
+
+反例：插件自己的设备命令留在插件 `requires=`，不无端造 `sys-*`；有菜单/选择流程的能力留在 UI 层。
+
+### 命名与入口
+
+- 有公开 API 入口的能力：后端函数在 `lib/sys/`，CLI 参数解析和薄入口在 `lib/api/`，不另注册
+  重复的 `sys-*` 命令；公开命令可被插件 alias 接管。
+- 无公开 API、只供系统/unit/UI 使用的命令命名为 `sys-*`，不能被插件 alias 抢占；实现与 CLI
+  解析留在对应 `lib/sys/` 模块。
+- 人手敲的界面入口用 `ui-*`；统一后端配置用 `omakase backend`；公开命令只是薄入口，只做接管检查
+  和调用后端，不堆业务逻辑。
+- 命令名分组、参数风格和退出码属于公开契约，具体清单只维护在 `omakase --help`。
+
+### 后端值模型
+
+- 配置值只有三类：内部默认 `auto`、具体后端 id、以及确实存在“关闭功能”语义的 `none`。
+- `auto` 是默认解析规则，不展示给用户、不出现在候选/菜单中；`auto` 永远不解析成 `none`。
+- 具体后端不可用时，运行时回退 `auto`；`auto` 也找不到可用项才失败并报告无可用后端。
+- `none` 只在产品上确实允许关闭某项能力时开放（例如外部锁屏）；“不设壁纸”这类功能状态属于 UI 层，
+  不是后端 `none`。
+- 配置只接受预定义值，不接受任意命令；高级用户的自定义命令通过显式环境变量逃逸，不污染配置契约。
+- 配置键名统一为 `<域>_backend`；能力清单只声明组件/域/标签/键的映射，不承载探测、可用性或依赖逻辑。
+
+### 协议只有两个动作
+
+每个系统能力实现同一协议，且只分两种逻辑：
+
+- **`resolve`（轻量运行时）**：解析当前实际后端；`--choices` 只列当前可用具体候选（不列 `auto`，
+  允许 `none` 的域才列 `none`）。只做最低限度检查：值是否明显非法、命令是否存在；不做详细依赖诊断，
+  失败只给一行简短错误。用于运行时、`omakase backend` 当前值展示和候选列表。
+- **`doctor`（重量检查）**：只给 `omakase doctor` 调用，输出结构化记录：`dep`（静态依赖声明）
+  与 `check`（配置值、可用性、回退、依赖等诊断）。运行时不得调用它。
+
+`omakase backend` 是唯一后端选择入口：无参看实际当前值，给域看候选，给值经轻检查后写入配置，
+`--reset` 回到默认 `auto`；`auto` 不作为用户可设值。API 命令不再各自暴露 `--choices`。
+
+### 依赖声明
+
+- 核心运行基线只放在核心依赖声明；系统能力的依赖由各自代码的 `doctor` 输出 `dep` 行，不另放
+  `lib/sys/*.requires.conf` 之类的旁路声明。
+- 其他非 sys 组件沿用其现有声明文件格式；插件专属依赖放插件自己的 `requires=`。
+- 依赖级别区分 `bad`（缺了功能不可用）与 `note`（缺了降级仍可用）；只声明组件专有、可能缺失且
+  doctor 需要报告的东西，系统工具和基础库不重复声明。
+- doctor 负责聚合、探测、报告缺失与源码声明一致性审计；运行时不需要读全量依赖。
 
 ## 命令
 
-命令名就是分组：`ui-*` 是人手敲的界面入口，`sys-*` 只由 unit 与安装器调，`plugin` 管插件，
-其余（`menu` `notify` `config` `screenshot` `volume` `brightness` `process` `power`）
-是人和插件都会用的东西。
-
-约定：无参 = 开界面或列出；查询用选项（`--list` / `--current` / `--preview <名>`）。
-界面每次渲染都要的数据（如每行的预览图路径）必须有批量查询能力（`--preview all`），
-不要为了省进程让 `menu/` 去拼 data 目录——那会把界面层焊在数据布局上；
-顶层只留 `-h` `-v`。退出码：0 成功 / 1 用法或参数错误 / 2 语义上正常的「无事可做」。
-
-## 能力层 `lib/api/`
-
-只放与后端无关的原语：**没有界面 + 人人要 + 会被别的部件复用**，三条都成立才是 api。
-后端回落就写在各自目录里（`notify` 落到终端、`notify --osd` 两档（默认 notify-send，dunst 可选）、`volume` 三档、`brightness` 三档），
-顺序与降级行为看代码比看文档可靠。缺依赖时的原则只有一条：能降级就降级，降不了就明确报错，
-不静默失败。
-
-判据缺一条就是插件 —— 见 [plugins/DESIGN.md](../plugins/DESIGN.md)。
-
-## 菜单分层
-
-根页按用户目标分域：外观（主题/壁纸/界面字体/终端字体）、设备与连接（无线网络/蓝牙/音频输出）、
-系统（默认应用/后端配置/快捷键/体检）、插件（剩余未提升的插件菜单，无项时隐藏）、开关（功能开关）、关于。
-页面表与页面分发在 `menu/pages.sh`：第一方插件菜单的页面归属与顺序由 `plugins/menu.conf` 官方声明（`id|父页面`），
-未归属的插件菜单才落到「插件」页；页组子项 / 插件项 / 追加项的组装与 `menu:` / `plugin:` / `config:`
-分发也在 `pages.sh`，`ui.sh` 只负责交互（不依赖页面结构）。
-页面按交互分三类：选值页走 `page_pick`（主题/壁纸/字体/配置项），列表/动作页走 `menu_loop`
-（设备/系统/插件/开关/快捷键），只读结果页走 `menu/viewer.sh`（关于、体检）。`viewer.sh` 的 `run_with_loading <提示> <输出文件> <命令...>`
-统一提供等待反馈：GUI 用 viewer 主题的居中加载窗、TUI 在终端画进度条。`menu/menu-doctor.sh` 用它跑一次
-`omakase doctor`，完成后把最终诊断与修复建议交给查看器；修复方案只展示，不自动执行。
-
-## 渲染管线
-
-```
-themes/colors/<主题>/colors.toml   只写真实色值（$XDG_CONFIG_HOME/omakase/themes/ 同名覆盖）
-  ├─ 派生 UI 色 + 注入 ui_font_family / ui_font_size
-  ▼  lib/python/render_theme.py 替换 {{ key }}（单进程，整批一次）
-themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_HOME/omakase/themes/templates/）
-  ▼  themes/render.conf + plugins/*/render.conf
-目标文件（默认相对 $XDG_CONFIG_HOME，`data:` 前缀相对 $XDG_DATA_HOME）
-```
-
-`render.conf` 一行一条 `应用|模板|输出|重载|标记`。三条规则：
-
-- **按应用门控**：`command -v` 成功才渲染，标记 `always` 可无条件渲染。
-- **覆盖保护**：目标前 3 行没有 `generated by omakase` 时先备份成 `.omakase.bak`。
-- **两阶段提交**：整批先渲染并校验（内存里），全过了才备份与原子替换；渲染或校验失败保证零产物。
-
-重载失败逐条报出但不致命；`OMAKASE_DRY_RUN=1` 跳过全部重载。签名（声明 / 注入值 / 模板与调色板 / 引擎代码的校验和）
-是 `omakase doctor` 判断"产物是否过期"的依据。
+- 无参 = 开界面或列出；查询用选项（如 `--list` / `--current` / `--preview`）；顶层只保留 `-h` / `-v`。
+- 退出码约定：`0` 成功，`1` 用法或参数错误，`2` 语义上正常的“无事可做”。
+- 界面每次渲染需要的数据必须支持批量查询；不要让 `menu/` 去拼数据目录或逐行起子进程。
+- `omakase --help` 是命令清单的唯一来源；文档只解释规则和取舍，不复制完整命令/键位表。
 
 ## 配置与状态
 
-配置合并顺序：`defaults/default.conf` → 仓库插件 → 用户插件 → `~/.config/omakase/local.conf`。
-用户只改最后一个；键清单以 `defaults/default.conf` 为准（那里带注释）。
+- 配置合并顺序是“系统默认 → 仓库插件默认 → 用户插件默认 → 用户本地覆盖”；用户只改本地覆盖文件。
+  配置键必须在 defaults 里声明，未知键不生效并由 doctor 报告。
+- 所有写入只落在三个根：配置根（`$XDG_CONFIG_HOME/omakase`）、状态根（`$XDG_STATE_HOME/omakase`）、
+  缓存根（`$XDG_CACHE_HOME/omakase`）。仓库只读，产物必须有可识别的标记，覆盖用户已有文件前先备份。
+- 渲染声明和配置默认值都是数据；不要把声明清单硬编码进业务分支。具体键名和默认值以 defaults 为准。
+- 同进程取值不 fork：单值查询提供输出变量形式，配置/路径/缓存优先用输出变量；打印版只用于跨进程
+  或用户可见输出。不要为拼接路径或读一个配置白起子 shell。
 
-产物与状态的位置只有三个根：`~/.config/omakase/`（配置、插件、用户主题与模板、装配产物）、
-`$XDG_STATE_HOME/omakase/`（当前值、开关、日志、安装清单）、`$XDG_CACHE_HOME/omakase/`（预览缓存）。
-仓库目录永远只读 —— 所有脚本自定位根目录的前提。
+## 渲染管线
 
-**同进程取值不 fork**：返回单值的公开函数支持末尾可选输出变量（不传仍打印），用
-`path.config_dir <变量>` 直接取目录，`cache.dir` / `cache.path` / `cache.get <ns> <键> <ttl> <变量>`
-同理；配置值用 `omakase_conf_var <变量> <键>`。不要写 `"$(path.config_dir)/…"` 或 `"$(omakase_conf 键)"`，
-那是为一次字符串拼接白起子 shell；打印版只在结果要跨进程或给用户看时用。
-（旧写法 `path.*_dir > /dev/null` 后读 `$SCRIPT_*_DIR` 仍能工作，新代码用输出变量。）
+- 主题由颜色数据、模板和渲染声明组成；用户目录同名覆盖仓库；声明决定渲染目标、重载命令和门控标记。
+- 应用门控：按应用是否安装决定是否渲染（声明可标记无条件渲染）；目标没有本项目的生成标记时先备份。
+- 整批提交采用两阶段：先在内存完成渲染与校验，全部通过后才备份并原子替换；任何失败保证零产物。
+- 重载失败逐条报出但不致命；`OMAKASE_DRY_RUN=1` 跳过全部重载副作用。
+- 产物签名由声明、注入值、模板/调色板和渲染引擎代码等输入计算，供 doctor 判断产物是否过期；
+  不在渲染热路径之外重复做过期防御。
 
-样例：`themes/palette.sh`（路径与配置）、`lib/log.sh`（路径）、`lib/config.sh`（配置）。
+## 体检 doctor
 
-## 体检 `doctor`
+- doctor 只读、不自动修改系统；所有可以事后发现的问题都在这里集中检查，运行时不做重复防御。
+- 检查只记录“状态 + 一句话 + 修复建议”，输出统一渲染；退出码只看 `bad` 计数。
+  默认人读输出突出诊断和修复建议，`--verbose` 展开明细，`--json` 输出同一份结构化结果。
+- doctor 的依赖数据来自各组件自己的 `dep` 声明和既有声明机制；不要为 doctor 单独维护第二份清单。
+- doctor 自身不是启动热路径，允许 fork，但不做跨进程状态探索；能从同一份数据推导的不重复起子进程。
 
-运行路径只保留「不做就会坏或越界」的判断：用户输入与安全边界（路径穿越、菜单选中行反查、主题/字体名）、
-能降级就降级的后端选择、以及显式操作失败时立即报错。配置拼错、产物过期、跨文件接线断裂、依赖缺失、
-服务状态异常、残留状态等可以事后发现的问题一律交给 `omakase doctor`，不在热路径上做防御性检查。
+## 会话初始化
 
-实现按域拆在 `lib/doctor/*.sh`，入口 `lib/doctor/cli.sh` 只做注册、加载与主流程：
+- 会话初始化是幂等的 oneshot 流程，由核心负责编排（壁纸、屏保、开关重放等），不引用具体插件 id。
+- 正常“无事可做”（例如还没选壁纸）不算失败，oneshot 必须正常退出；真正异常才返回非 0。
+- X 会话重建后需要能重跑初始化；跨重启需要保留的状态归核心，插件只负责表达开关动作。
+- 屏保/会话的生命周期由核心和 systemd 管理，不向插件开放任意生命周期 hook。
 
-- `report.sh`：检查只调 `_ok` / `_bad <消息> <修复>` / `_note` / `_detail` 记录「状态 + 一句话（+ 修复方案）」，
-  输出在结束时统一渲染；退出码只看 `bad` 计数，人读文本不再被 `grep '✗'` 反推。默认人读输出只展示
-  `bad`（带修复方案）与 `note`，末尾给总览；`--verbose` 才展开 `ok`/`info` 明细。`--json` 从同一份记录输出
-  `{title, version, ok, counts, sections:[{name, items:[{level, message, fix?}]}]}`（`level` 为
-  `ok|bad|note|info`，`fix` 是修复建议，`ok = bad == 0`）。
-- `deps.sh`：收集组件 `requires.conf` 与插件/渲染等既有接口，做启用判定与 `deps` 聚合；通用探测/判定在
-  `lib/requires.sh`，声明与源码的一致性审计在 `lib/python/deps_audit.py`。体检「功能与后端」按组件报
-  已启用 / 降级 / 未启用；声明格式与扩展约定见 [extending.md](extending.md)「声明依赖」。
-- `config.sh`：键枚举、默认值、行格式、重复声明、数值 / 枚举 / 路径 / 字体检查。
-- `env.sh`：路径、后端、systemd 会话、运行期进程。
-- `render.sh`：渲染声明、产物签名、主题与用户主题缺键。
-- `plugin.sh`：插件目录 / alias / 生成物 / 开关依赖 / 残留状态。
-- `wiring.sh`：应用引用、polybar include 递归展开与模块定义、sxhkd 标签。
-- `media.sh`：壁纸风格 / 适配器依赖 / timer / 根窗口，屏保提供方与 `service.py --check`。
+## 性能与代码取舍
 
-检测原则：只读、不改系统；能从同一份数据推导的不起子进程；需要外部状态的走只读查询
-（`systemctl show` / `pgrep` / `xprop`）。doctor 自身不是启动热路径，允许 fork，但不做跨进程批次探索。
+- 只为本机长期使用写代码：合理抽象，重复到第三次再抽；抽象要能一句话说清，说不清说明切错了。
+- 不为微小收益牺牲可读性；但热路径要薄：少 fork、少加载模块、少扫描目录，能用一次批量查询不用多次。
+- 不为未请求的“以后可能有用”预留配置项、hook 或兼容层；需要新能力时再加。
+- 性能约束由 `tests/perf` 的预算守住；预算数字以测试文件为准，不写进架构文档。
 
-## 会话初始化 `sys-session`
+## 扩展时先问这几个问题
 
-登录时由 `omakase-session.service` 跑一次（oneshot）：
-
-1. 壁纸：按当前风格与时段重设。还没选过风格时 `wallpaper_refresh` 返回 2 只写日志，
-   **不影响 `sys-session` 的退出码**：调用方是 oneshot unit（`RemainAfterExit=yes`），
-   非 0 就是 failed，而「还没选壁纸」是正常状态。
-2. 屏保：关掉 X 自带屏保（`xset s off`），所有权交给本项目
-3. 开关：全部插件开关按 settle 重放 —— 等后端就绪再设，不是简单翻转
-
-屏保服务自身重启时由 `omakase-screensaver.service` 直接调用 `power screensaver --stay-awake restore` 恢复核心保存的屏幕常亮状态，不查询插件；`stay-awake` 插件只负责把开关动作转给核心。
-
-X 重建后由 `omakase-session-watch.service` 盯 X socket inode 重跑。
+1. 它属于哪一层？底层系统动作/可替换后端 → `lib/sys/`；业务组合/公开命令 → `lib/api/`；
+   交互/选择/状态 → `ui-*`/`menu/`；可选扩展/硬件差异 → 插件。
+2. 它会破坏依赖方向吗？外围目录是否绕过了 `omakase` 或 `lib/core/` 直接摸实现/数据？
+3. 它把诊断塞进运行时了吗？热路径是否只做最低限度筛查，复杂检查是否放进 doctor？
+4. 它把当前清单写进文档了吗？事实应指向 `omakase --help`、defaults、对应专题文档或测试本身。
+5. 它需要跨重启状态、核心编排或 systemd 生命周期吗？需要就别放插件 hook，归核心并让 doctor 可观测。
