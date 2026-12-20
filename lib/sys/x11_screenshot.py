@@ -42,11 +42,11 @@ def image_to_rgb(raw, width, height, bytes_per_line, bits_per_pixel, byte_order,
     if (red_mask, green_mask, blue_mask) != (0xFF0000, 0xFF00, 0xFF):
         raise ValueError(
             f"不支持的 X11 像素掩码：{red_mask:#x} {green_mask:#x} {blue_mask:#x}；"
-            "可改 screenshot_tool=maim 等外部截图工具"
+            "可改 screenshot_backend=maim 等外部截图工具"
         )
     if bits_per_pixel not in (24, 32):
         raise ValueError(
-            f"不支持的 X11 像素深度：{bits_per_pixel}bpp；可改 screenshot_tool=maim 等外部截图工具"
+            f"不支持的 X11 像素深度：{bits_per_pixel}bpp；可改 screenshot_backend=maim 等外部截图工具"
         )
 
     pixel_bytes = bits_per_pixel // 8

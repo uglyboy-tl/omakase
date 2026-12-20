@@ -5,7 +5,7 @@
 
 # import.sh 自带重入保护：同进程里已加载就直接返回，子进程里重新装
 source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
-import core/args config api/power/logout api/power/screensaver plugin/alias
+import core/args config api/power/logout api/power/screensaver sys/protocol plugin/alias
 
 # 重启进固件设置：systemd 251+ 的 --firmware-setup（需要 UEFI）
 _power_reboot_bios() {
@@ -15,12 +15,13 @@ _power_reboot_bios() {
   }
 }
 
-# sleep 前先锁屏：配了 locker_command 才值得锁（没配只会出无认证遮罩）；
+# sleep 前先锁屏：后端解析到具体锁屏器才值得锁（none 或没有可用锁屏器时只会出无认证遮罩）；
 # 锁定失败不阻止睡眠，服务端另有 logind PrepareForSleep 监听兜底其他睡眠触发
 _power_lock_before_sleep() {
-  local locker
-  omakase_conf_var locker locker_command ""
-  [ -n "$locker" ] && [ "$locker" != "@none" ] || return 0
+  local locker resolved
+  omakase_conf_var locker locker_backend auto
+  resolved="$(sys_protocol_call screensaver resolve "$locker" 2> /dev/null)" || return 0
+  [ "$resolved" != none ] || return 0
   if power_screensaver_action lock > /dev/null 2>&1; then
     sleep 0.3
   fi
@@ -64,7 +65,7 @@ _register() {
   args.add_subcommand suspend "睡眠" _power_action
   args.add_subcommand hibernate "休眠" _power_action
   args.add_subcommand logout "注销：logind 停掉整个 session scope" _power_action
-  args.add_subcommand lock "锁屏：交给屏保服务的 Lock（认证由 locker_command 决定）" _power_action
+  args.add_subcommand lock "锁屏：交给屏保服务的 Lock（认证由 locker_backend 决定）" _power_action
   args.add_subcommand screensaver "屏保：统一管理——启动 / 停止 / 锁屏 / 状态 / 抑制（xscreensaver 或 D-Bus 提供方）" power_screensaver
 }
 

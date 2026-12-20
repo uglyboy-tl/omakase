@@ -9,6 +9,5 @@ page_boot "$@"
 
 menu_items_begin
 menu_items_add_plugins system
-menu_items_add_config system
 menu_items_add_group system
 menu_loop "系统" menu_items_print menu_item_run_index

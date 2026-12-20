@@ -2,7 +2,21 @@
 # doctor/config.sh - 配置自省与体检：键枚举、重复键、默认值、生效值检查
 # 只给 `omakase doctor` 用，所以不放在 config.sh（读取链路）里。
 
-import config api/notify api/screenshot/api doctor/report
+import config sys/protocol doctor/report
+
+_doctor_backend_checks() { # 所有带后端域的组件统一走 doctor 协议的 check 行
+  local component domain key kind level msg fix
+  while IFS='|' read -r component domain _ key; do
+    while IFS=$'\t' read -r kind level msg fix; do
+      [ "$kind" = check ] || continue
+      case "$level" in
+        ok) _ok "$msg" ;;
+        note) _note "$msg" ;;
+        bad) _bad "$msg" "${fix:-改 $key 配置（omakase backend $domain 查看）}" ;;
+      esac
+    done < <(sys_protocol_call "$component" doctor)
+  done < <(sys_backend_domains)
+}
 
 # 空白行或注释行（允许行首空白）：配置默认值与 local.conf 都认
 _doctor_is_comment() {
@@ -163,9 +177,9 @@ doctor_config_file() {
   done < "$OMAKASE_CONF_LOCAL_FILE"
 }
 
-# 数字与枚举：可选值来自 api/notify 的 osd_backend_names，加后端不用改这里
+# 数字与枚举：后端值有效性/可用性统一问 sys 组件协议
 doctor_config_values() {
-  local key value osd_backends screenshot_tools tool screenshot_ok bad dup f out
+  local key value bad dup f out
   local -a conf_files=()
   mapfile -t conf_files < <(_doctor_config_defaults_files)
   if [ -f "$OMAKASE_CONF_LOCAL_FILE" ]; then
@@ -192,28 +206,7 @@ doctor_config_values() {
     [ -n "$dup" ] && _bad "$dup 被多个 defaults 文件重复声明（后者覆盖前者）" "只保留一处声明，删掉重复的 defaults 行"
   done < <(doctor_conf_duplicate_keys)
 
-  osd_backends="$(osd_backend_names | tr '\n' ' ')"
-  omakase_conf_var value osd ""
-  if [ -z "$value" ]; then
-    _bad "osd 被置空（删掉这一行用默认值）" "删掉 local.conf 里的 osd= 行，或设成 ${osd_backends% }"
-  else
-    case " $osd_backends " in
-      *" $value "*) ;;
-      *) _bad "osd 只能是 ${osd_backends% }：$value" "改成：${osd_backends% }" ;;
-    esac
-  fi
-
-  screenshot_tools="$(screenshot_tool_names | tr '\n' ' ')"
-  omakase_conf_var tool screenshot_tool builtin
-  screenshot_ok=0
-  case " $screenshot_tools " in
-    *" $tool "*) screenshot_ok=1 ;;
-  esac
-  if [ "$screenshot_ok" = 0 ]; then
-    _bad "screenshot_tool 只能是 ${screenshot_tools% }：$tool" "改成：${screenshot_tools% }"
-  elif [ "$tool" != builtin ] && ! command -v "$tool" > /dev/null 2>&1; then
-    _note "screenshot_tool=$tool 未安装，运行时回退内置全屏"
-  fi
+  _doctor_backend_checks
 
   # 路径类：留空用内置默认，写了就必须可读
   local dir

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # doctor/env.sh - 路径 / 后端 / 会话 / 运行期
 
-import core/path config version doctor/report doctor/deps api/volume
+import core/path config version doctor/report doctor/deps sys/volume sys/brightness sys/protocol
 
 # systemd user unit 的某个属性；unit 不存在时为空
 _unit_field() { systemctl --user show "$1" -p "$2" --value 2> /dev/null || true; }
@@ -56,7 +56,12 @@ doctor_features() {
 
   while IFS=$'\t' read -r owner file; do
     case "$owner" in core | wallpaper/*) continue ;; esac
-    if requires_check "$file" "$owner"; then
+    if [ "$file" = "-" ]; then
+      deps_owner_check "$owner"
+    else
+      requires_check "$file" "$owner"
+    fi
+    if [ "$?" = 0 ]; then
       if [ -n "$REQUIRES_OPTIONAL_MISSING" ]; then
         _note "$owner 依赖满足，可启用（可选缺：$REQUIRES_OPTIONAL_MISSING）"
       else
@@ -101,15 +106,16 @@ doctor_session() {
 }
 
 doctor_runtime() {
-  local osd_value
+  local osd_value osd_resolved
   _report_section 运行期
   if pgrep -x polybar > /dev/null 2>&1; then
     _ok "polybar 在跑"
   else
     _note "polybar 没在跑（ui-polybar-popup 会退回默认定位）"
   fi
-  omakase_conf_var osd_value osd
-  if [ "$osd_value" = dunst ] && command -v dunst > /dev/null 2>&1; then
+  omakase_conf_var osd_value osd_backend auto
+  osd_resolved="$(sys_protocol_call notify resolve "$osd_value" 2> /dev/null || true)"
+  if [ "$osd_resolved" = dunst ] && command -v dunst > /dev/null 2>&1; then
     if pgrep -x dunst > /dev/null 2>&1; then
       _ok "dunst 在跑"
     else
@@ -120,5 +126,10 @@ doctor_runtime() {
     _ok "音量后端可读：$VOLUME_BACKEND"
   elif [ -z "${REQUIRES_MISSING:-}" ]; then
     _note "音量后端命令在但读不出当前音量（检查音频服务或默认 sink）"
+  fi
+  if brightness_read; then
+    _ok "亮度后端可读：$BRIGHTNESS_BACKEND"
+  elif [ -z "${REQUIRES_MISSING:-}" ]; then
+    _note "亮度后端命令在但读不出当前亮度（检查显示器权限、ddc_display 或驱动）"
   fi
 }

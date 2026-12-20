@@ -1,21 +1,10 @@
 #!/usr/bin/env bash
 # doctor/media.sh - 壁纸 / 屏保
 
-import doctor/report doctor/env doctor/deps config ui-wallpaper api/power/screensaver
-
-# 预设依赖的命令；缺了返回命令名（供 doctor 报缺项），不缺返回 0
-_wallpaper_preset_missing_cmd() { # <预设名>
-  local preset="$1" spec show
-  spec="$(deps_owner_spec "wallpaper/$preset" || true)"
-  [ -n "$spec" ] || spec="cmd:$preset"
-  requires_spec_present "$spec" && return 0
-  show="$(requires_spec_display "$spec")"
-  printf '%s' "${show//|//}"
-  return 1
-}
+import doctor/report doctor/env doctor/deps config sys/wallpaper sys/protocol ui-wallpaper api/power/screensaver
 
 doctor_wallpaper() {
-  local style st miss
+  local style st
   _report_section 壁纸
   style="$(wallpaper_current 2> /dev/null || true)"
   if [ -n "$style" ] && wallpaper_validate "$style"; then
@@ -30,51 +19,15 @@ doctor_wallpaper() {
     _bad '没有记录风格' 'omakase ui-wallpaper（选一个风格）'
   fi
 
-  local wcmd preset backend=""
-  omakase_conf_var wcmd wallpaper_command
-  case "$wcmd" in
-    @auto)
-      backend="$(wallpaper_backend_name 2> /dev/null || true)"
-      if [ -n "$backend" ]; then
-        _ok "投递适配器：@auto（当前解析为 @$backend）"
-      else
-        _bad "投递适配器 @auto 解析失败" "检查 XDG_CURRENT_DESKTOP/DESKTOP_SESSION，或把 wallpaper_command 写成 @预设 或完整命令"
-      fi
-      ;;
-    @none)
-      backend=none
-      _ok "投递适配器：@none（不投递，只记风格）"
-      ;;
-    @*)
-      preset="${wcmd#@}"
-      if [ -n "${WALLPAPER_PRESETS["$preset"]:-}" ]; then
-        backend="$preset"
-        _ok "投递适配器：@$preset"
-      else
-        _bad "投递适配器 @$preset 不存在（可选：${!WALLPAPER_PRESETS[*]}）" "把 wallpaper_command 改成 @${!WALLPAPER_PRESETS[*]} 之一或 @auto"
-      fi
-      ;;
-    *)
-      backend=custom
-      preset="${wcmd%% *}"
-      if [ -x "$preset" ] || command -v "$preset" > /dev/null 2>&1; then
-        _ok "投递适配器：$preset"
-      else
-        _bad "投递适配器命令不存在：$preset" "改成 @预设，或把 wallpaper_command 写成本机存在的命令"
-      fi
-      ;;
-  esac
-  if [ -n "$backend" ] && [ "$backend" != custom ] && [ "$backend" != none ]; then
-    if miss="$(_wallpaper_preset_missing_cmd "$backend")"; then :; else
-      _bad "投递适配器 @$backend 缺命令：$miss" "安装 $miss，或改 wallpaper_command 为别的适配器（omakase ui-wallpaper --help）"
-    fi
-  fi
+  local wcmd backend=""
+  omakase_conf_var wcmd wallpaper_backend auto
+  backend="$(sys_protocol_call wallpaper resolve "$wcmd" 2> /dev/null || true)"
 
   local wp_preset owner wp_spec wp_template wp_cmd wp_ok
   local -a wp_cmds=()
   while IFS= read -r wp_preset; do
     if ! wp_spec="$(deps_owner_spec "wallpaper/$wp_preset" || true)" || [ -z "$wp_spec" ]; then
-      _bad "壁纸预设 $wp_preset 缺少 requires 声明" "在 lib/ui-wallpaper.requires.conf 里补一行 wallpaper/$wp_preset"
+      _bad "壁纸预设 $wp_preset 缺少 requires 声明" "在 lib/sys/wallpaper.sh 的 WALLPAPER_PRESET_SPECS 里补上该预设"
       continue
     fi
     case "$wp_spec" in
@@ -90,7 +43,7 @@ doctor_wallpaper() {
           }
         done
         [ "$wp_ok" = 1 ] ||
-          _bad "壁纸预设 $wp_preset 的声明 ${wp_spec#cmd:} 都没出现在命令模板里" "检查 lib/ui-wallpaper.requires.conf 的 wallpaper/$wp_preset 或预设命令模板"
+          _bad "壁纸预设 $wp_preset 的声明 ${wp_spec#cmd:} 都没出现在命令模板里" "检查 lib/sys/wallpaper.sh 的 WALLPAPER_PRESET_SPECS 或预设命令模板"
         ;;
     esac
   done < <(printf '%s\n' "${!WALLPAPER_PRESETS[@]}" | sort)
@@ -99,7 +52,7 @@ doctor_wallpaper() {
       wallpaper/*)
         wp_preset="${owner#wallpaper/}"
         if [ -z "${WALLPAPER_PRESETS[$wp_preset]:-}" ]; then
-          _bad "壁纸预设声明 $owner 没有对应预设" "删掉 lib/ui-wallpaper.requires.conf 里的该行，或补上预设命令"
+          _bad "壁纸预设声明 $owner 没有对应预设" "删掉 lib/sys/wallpaper.sh 的 WALLPAPER_PRESET_SPECS 里对应项，或补上预设命令"
         fi
         ;;
     esac
@@ -180,12 +133,12 @@ doctor_screensaver() {
       bad)
         case "$msg" in
           *libXss*) _bad "$msg" "安装 libxss1 并确认 user 会话有 DISPLAY/XAUTHORITY，然后 systemctl --user restart omakase-screensaver.service" ;;
-          *图源*) _bad "$msg" "设置 screensaver_dir，或 git submodule update --init，然后 systemctl --user restart omakase-screensaver.service" ;;
-          *locker_command*) _bad "$msg" "改 locker_command 为已安装的预设 @名字 或命令，或留空/@none 不用锁屏" ;;
+          *图源*) _bad "$msg" "把 screensaver_dir 设为含图片的目录，然后 systemctl --user restart omakase-screensaver.service" ;;
+          *locker_backend*) _bad "$msg" "改 locker_backend 为 auto / none 或已安装的预设，或留空用默认 auto" ;;
           *) _bad "$msg" "按上述提示修配置，然后 systemctl --user restart omakase-screensaver.service" ;;
         esac
         ;;
       *) _note "$msg" ;;
     esac
-  done < <(python3 "$OMAKASE_HOME/lib/sys-screensaver/service.py" --check 2> /dev/null)
+  done < <(python3 "$OMAKASE_HOME/lib/sys/screensaver.py" --check 2> /dev/null)
 }

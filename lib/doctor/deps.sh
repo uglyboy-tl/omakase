@@ -4,15 +4,15 @@
 # 依赖声明是纯数据：组件只放 requires 描述文件（格式见 lib/requires.conf），
 # 插件 / 开关 / 渲染目标沿用各自既有接口，由本文件归一化成同一组行后统一探测。
 
-import core/args doctor/report doctor/plugin requires
+import core/args doctor/report doctor/plugin requires sys/protocol
 
 _DEPS_PREPARED=0
-declare -ga _DEPS_FILES=() _DEPS_ROWS=() _DEPS_FILE_OWNERS=() _DEPS_OWNERS=()
+declare -ga _DEPS_FILES=() _DEPS_ROWS=() _DEPS_FILE_OWNERS=() _DEPS_OWNERS=() _DEPS_PROTO_SOURCES=()
 declare -gA _DEPS_OWNER_SPECS=()
 
 deps_prepare() {
   [ "$_DEPS_PREPARED" = 1 ] && return 0
-  local f owner level spec label
+  local f owner level spec label component src
   local -A seen_owner=() seen_file_owner=()
   mapfile -t _DEPS_FILES < <(requires_descriptor_files)
   for f in "${_DEPS_FILES[@]}"; do
@@ -29,6 +29,23 @@ deps_prepare() {
       fi
     done < <(requires_rows "$f")
   done
+  # sys 组件的依赖由组件代码的 requires 协议给出，不再读 requires.conf
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    src="$OMAKASE_HOME/lib/sys/$component.sh"
+    [ -f "$src" ] || src="$OMAKASE_HOME/lib/sys/$component.py"
+    while IFS=$'\t' read -r kind owner level spec label; do
+      [ "$kind" = dep ] || continue
+      [ -n "$owner" ] || continue
+      _DEPS_ROWS+=("$owner"$'\t'"$level"$'\t'"$spec"$'\t'"$label")
+      _DEPS_PROTO_SOURCES+=("$owner"$'\t'"sys/$component"$'\t'"$src")
+      if [ -z "${seen_owner[$owner]:-}" ]; then
+        seen_owner["$owner"]=1
+        _DEPS_OWNERS+=("$owner"$'\t'"-")
+        _DEPS_OWNER_SPECS["$owner"]="$spec"
+      fi
+    done < <(sys_protocol_call "$component" doctor)
+  done < <(sys_capability_components)
   _DEPS_PREPARED=1
 }
 
@@ -42,6 +59,30 @@ deps_owner_spec() { # <组件>：取该组件的第一个检查项
   local spec="${_DEPS_OWNER_SPECS[$1]:-}"
   [ -n "$spec" ] || return 1
   printf '%s\n' "$spec"
+}
+
+deps_owner_check() { # <owner>：按已收集的依赖行检查，写 REQUIRES_MISSING/OPTIONAL_MISSING
+  deps_prepare
+  local want="$1" owner level spec label display
+  REQUIRES_MISSING=""
+  REQUIRES_OPTIONAL_MISSING=""
+  while IFS=$'\t' read -r owner level spec label; do
+    [ "$owner" = "$want" ] || continue
+    requires_spec_present "$spec" && continue
+    case "$spec" in
+      cmd:*)
+        display="${spec#cmd:}"
+        display="${display//|//}"
+        ;;
+      *) display="$(requires_spec_display "$spec")" ;;
+    esac
+    if [ "$level" = bad ]; then
+      REQUIRES_MISSING="${REQUIRES_MISSING:+$REQUIRES_MISSING }$display"
+    else
+      REQUIRES_OPTIONAL_MISSING="${REQUIRES_OPTIONAL_MISSING:+$REQUIRES_OPTIONAL_MISSING }$display"
+    fi
+  done < <(printf '%s\n' "${_DEPS_ROWS[@]}")
+  [ -z "$REQUIRES_MISSING" ]
 }
 _deps_record() { # <级别> <检查项> <说明>
   local level="$1" spec="$2" label="$3" hit spec_show
@@ -117,6 +158,12 @@ _deps_source_map() {
     done < <(requires_descriptor_sources "$f")
   done < <(printf '%s\n' "${_DEPS_FILES[@]}")
 
+  local owner component src
+  for entry in "${_DEPS_PROTO_SOURCES[@]}"; do
+    IFS=$'\t' read -r owner component src <<< "$entry"
+    printf '%s\t%s\t%s\n' "$owner" "$component" "$src"
+  done
+
   while IFS=$'\t' read -r id dir _ _ bin _; do
     if [ "$bin" != "-" ] && [ -n "$bin" ] && [ -f "$dir/$bin" ]; then
       printf 'plugin/%s\tplugin/%s\t%s\n' "$id" "$id" "$dir/$bin"
@@ -163,6 +210,7 @@ doctor_deps_audit() {
   rm -f "$audit_out"
   local src
   for src in "$OMAKASE_HOME"/lib/api/*.sh "$OMAKASE_HOME"/lib/api/*/*.sh \
+    "$OMAKASE_HOME"/lib/sys/*.sh "$OMAKASE_HOME"/lib/sys/*.py \
     "$OMAKASE_HOME"/lib/ui-*.sh "$OMAKASE_HOME"/lib/sys-*.sh; do
     [ -f "$src" ] || continue
     grep -q 'requires_check_self' "$src" 2> /dev/null || continue

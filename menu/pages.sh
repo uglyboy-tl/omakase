@@ -16,6 +16,7 @@ MENU_PAGE_TABLE=(
   'wallpaper|壁纸|appearance|换壁纸'
   'interface-font|界面字体|appearance|换界面字体'
   'terminal-font|终端字体|appearance|换终端字体'
+  'backends|后端|system|壁纸 / OSD / 截图 / 锁屏后端'
   'keys|快捷键|system|快捷键一览'
   'doctor|体检|system|体检与修复建议'
 )
@@ -37,14 +38,6 @@ _menu_load_placements() {
     MENU_PLUGIN_PLACEMENTS+=("$line")
   done < "$file"
 }
-
-# 页面追加的配置项：页面名|配置键|标签|候选命令（omakase 选项，一行一个候选）
-MENU_CONFIG_ITEMS=(
-  'system|wallpaper_command|壁纸后端|ui-wallpaper --choices'
-  'system|locker_command|锁屏后端|sys-screensaver --choices'
-  'system|osd|OSD 后端|notify --choices'
-  'system|screenshot_tool|截图后端|screenshot --choices'
-)
 
 # 运行期数组：由上方常量展开初始化
 MENU_PAGE_KEYS=()
@@ -196,16 +189,6 @@ menu_items_add_plugins() { # <页面名>
   done < <(menu_plugin_rows_for "$1")
 }
 
-menu_items_add_config() { # <页面名>
-  local row page key label
-  for row in "${MENU_CONFIG_ITEMS[@]}"; do
-    IFS='|' read -r page key label _ <<< "$row"
-    [ "$page" = "${1:-}" ] || continue
-    MENU_ITEM_KEYS+=("config:$key")
-    MENU_ITEM_LABELS+=("$label")
-  done
-}
-
 menu_items_add() { # <键> <标签>
   MENU_ITEM_KEYS+=("$1")
   MENU_ITEM_LABELS+=("$2")
@@ -216,30 +199,11 @@ menu_items_print() {
   printf '%s\n' "${MENU_ITEM_LABELS[@]}"
 }
 
-# <键>：按 MENU_CONFIG_ITEMS 声明的候选命令（omakase 参数）取候选，一行一个
-_menu_config_choices() {
-  local row key cmd
-  local -a argv=()
-  for row in "${MENU_CONFIG_ITEMS[@]}"; do
-    IFS='|' read -r _ key _ cmd <<< "$row"
-    [ "$key" = "${1:-}" ] || continue
-    read -r -a argv <<< "$cmd"
-    omakase "${argv[@]}"
-    return
-  done
-  return 1
-}
-
 _menu_item_run() { # <键> <标签>
   local key="$1" label="${2:-}"
   case "$key" in
     menu:*) "$OMAKASE_HOME/menu/menu-${key#menu:}.sh" ;;
     plugin:*) omakase plugin run "${key#plugin:}" ;;
-    config:*)
-      local config_key="${key#config:}" choices
-      choices="$(_menu_config_choices "$config_key")" || return 1
-      "$OMAKASE_HOME/menu/menu-system-config.sh" "$config_key" "$label" "$choices"
-      ;;
     *)
       printf 'omakase menu: 未知菜单项键：%s\n' "$key" >&2
       return 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sys-session.sh - 会话初始化与 X 重建后重跑。
+# sys/session.sh - 会话初始化与 X 重建后重跑。
 
 import core/args config log plugin/toggle ui-wallpaper
 

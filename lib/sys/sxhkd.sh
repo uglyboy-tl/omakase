@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sys-sxhkd.sh - sxhkd：配置发现（唯一来源）+ 守护进程入口
+# sys/sxhkd.sh - sxhkd：配置发现（唯一来源）+ 守护进程入口
 
 import core/args core/path log
 

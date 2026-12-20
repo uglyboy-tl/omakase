@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# menu-system-config.sh - 单个简单配置项的选择页：读当前值 → 选新值 → config set / reset
-# 用法：menu-system-config.sh <键> <标签> <候选（一行一个）> [--gui|--tui]（由 pages.sh 的 config:<键> 分发调用）
+# menu-backend-config.sh - 单个后端域选择页：读当前值 → 选可用值 → omakase backend set / reset
+# 用法：menu-backend-config.sh <域名> <标签> [--gui|--tui]
 
 set -euo pipefail
 
@@ -16,22 +16,33 @@ _has_choice() { # <值> [可选值...]
 }
 
 _current() {
-  omakase config "$key" 2> /dev/null || true
+  local id label current
+  while IFS=$'\t' read -r id label current; do
+    [ "$id" = "$domain" ] && {
+      printf '%s' "${current:-无}"
+      return 0
+    }
+  done < <(omakase backend)
+  printf '无'
 }
 
-key="${1:-}"
+domain="${1:-}"
 label="${2:-}"
-choices_text="${3:-}"
-if [ -z "$key" ] || [ -z "$label" ] || [ -z "$choices_text" ]; then
-  printf '用法: menu-system-config.sh <键> <标签> <候选（一行一个）> [--gui|--tui]\n' >&2
+if [ -z "$domain" ] || [ -z "$label" ]; then
+  printf '用法: menu-backend-config.sh <域名> <标签> [--gui|--tui]\n' >&2
   exit 1
 fi
-mapfile -t choices <<< "$choices_text"
-shift 3 || true
+shift 2 || true
 page_boot "$@"
 
 current="$(_current)"
 while true; do
+  choices_text="$(omakase backend "$domain" 2> /dev/null)" || choices_text=""
+  if [ -z "$choices_text" ]; then
+    omakase notify -e "没有可用后端：$label" > /dev/null 2>&1 || true
+    exit 1
+  fi
+  mapfile -t choices <<< "$choices_text"
   rc=0
   choice="$(select_ui --reset -p "当前$label：${current:-无}" -d "$choices_text" -s "$current")" ||
     rc=$?
@@ -39,7 +50,7 @@ while true; do
     exit "$MENU_EXIT_ALL"
   fi
   if [ "$rc" -eq "$MENU_RESET" ]; then
-    if omakase config reset "$key"; then
+    if omakase backend --reset "$domain"; then
       current="$(_current)"
       omakase notify "已恢复默认$label: ${current:-无}" > /dev/null 2>&1 || true
     else
@@ -53,7 +64,7 @@ while true; do
   if ! _has_choice "$choice" "${choices[@]}"; then
     continue
   fi
-  if ! omakase config set "$key" "$choice"; then
+  if ! omakase backend "$domain" "$choice"; then
     omakase notify -e "设置失败：$label" > /dev/null 2>&1 || true
     continue
   fi
