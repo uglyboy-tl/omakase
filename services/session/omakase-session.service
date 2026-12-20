@@ -1,7 +1,7 @@
 [Unit]
 Description=omakase 会话初始化（壁纸 → 开关重放）
 # X11 会话不会启动 graphical-session.target，所以挂在 default.target 上
-# 等屏保单元先落定：兜底服务要占好 D-Bus 名，开关重放（stay-awake）才能挂到提供方上；
+# 等屏保单元先落定：兜底服务要占好 D-Bus 名，开关重放才能挂到提供方上；
 # 系统自带屏保时该 unit 会被 ExecCondition 跳过，这里立刻继续
 After=omakase-screensaver.service
 

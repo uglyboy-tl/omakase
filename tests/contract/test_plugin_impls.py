@@ -199,6 +199,28 @@ def test_stay_awake_releases_stale_cookie_before_inhibiting(script, run, box: Sa
     assert (box.run / "omakase-stay-awake.cookie").read_text().strip() == "9"
 
 
+def test_stay_awake_settle_waits_for_screensaver_service(script, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    count = box.root / "dbus-owner-count"
+    script(
+        "dbus-send",
+        f"""case "$*" in
+  *NameHasOwner*string:org.freedesktop.ScreenSaver*)
+    n=$(cat {count} 2> /dev/null || echo 0)
+    n=$((n + 1))
+    printf '%s\n' "$n" > {count}
+    if [ "$n" -ge 2 ]; then echo '   boolean true'; else echo '   boolean false'; fi ;;
+  *NameHasOwner*) echo '   boolean false' ;;
+  *Peer.Ping*) exit 0 ;;
+  *Inhibit*) echo '   uint32 7' ;;
+  *UnInhibit*) ;;
+esac
+""",
+    )
+    sh_toggle(box, "stay-awake", "1 settle").assert_rc(0)
+    assert (box.run / "omakase-stay-awake.cookie").read_text().strip() == "7"
+
+
 def test_stay_awake_reports_when_service_missing(script, run, box: Sandbox):
     script("pgrep", "exit 1\n")
     dbus_screen_saver_stub(script, box, owned=False)
@@ -206,6 +228,8 @@ def test_stay_awake_reports_when_service_missing(script, run, box: Sandbox):
     assert r.rc != 0
     assert "没有屏保服务" in r.err, r
     assert not (box.state / "omakase" / "plugins" / "stay-awake.toggle").exists()
+    assert not (box.state / "omakase" / "stay-awake").exists()
+    assert not (box.run / "omakase-stay-awake.cookie").exists()
 
 
 # --- 蓝牙适配器开关 -------------------------------------------------------

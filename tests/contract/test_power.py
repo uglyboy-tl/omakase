@@ -243,9 +243,75 @@ def test_suspend_locks_before_sleep_when_locker_configured(script, run, box: San
     assert sleep_at < suspend_at, calls
 
 
+def test_stay_awake_saves_state_and_restores_after_service_restart(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    state = box.state / "omakase" / "stay-awake"
+    cookie = box.run / "omakase-stay-awake.cookie"
+
+    run("power", "screensaver", "--stay-awake", "on").assert_rc(0)
+    assert state.read_text().strip() == "1"
+    assert cookie.read_text().strip() == "9"
+
+    # 模拟服务重启：旧进程的抑制和 cookie 已失效
+    cookie.unlink()
+    run("power", "screensaver", "--stay-awake", "restore").assert_rc(0)
+    assert cookie.read_text().strip() == "9"
+    calls = (box.home / "dbus.log").read_text()
+    assert "org.freedesktop.ScreenSaver.Inhibit" in calls, calls
+
+    run("power", "screensaver", "--stay-awake", "off").assert_rc(0)
+    assert not state.exists()
+    assert not cookie.exists()
+    calls = (box.home / "dbus.log").read_text()
+    assert "UnInhibit" in calls and "uint32:9" in calls, calls
+
+
+def test_stay_awake_restore_without_state_clears_stale_cookie(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    cookie = box.run / "omakase-stay-awake.cookie"
+    cookie.write_text("3\n")
+    run("power", "screensaver", "--stay-awake", "restore").assert_rc(0)
+    assert not cookie.exists()
+    # 旧 cookie 可能撞上新服务的 cookie 计数器，restore 只清本地文件，不调 UnInhibit
+    assert not (box.home / "dbus.log").exists()
+
+
+def test_stay_awake_off_keeps_cookie_when_uninhibit_fails(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    script(
+        "dbus-send",
+        f"""printf '%s\\n' "$*" >> {box.home}/dbus.log
+case "$*" in
+  *NameHasOwner*string:org.freedesktop.ScreenSaver*) echo '   boolean true' ;;
+  *NameHasOwner*) echo '   boolean false' ;;
+  *Peer.Ping*) exit 0 ;;
+  *UnInhibit*) exit 1 ;;
+  *Inhibit*) echo '   uint32 9' ;;
+esac
+""",
+    )
+    state = box.state / "omakase" / "stay-awake"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("1\n")
+    cookie = box.run / "omakase-stay-awake.cookie"
+    cookie.write_text("3\n")
+    r = run("power", "screensaver", "--stay-awake", "off")
+    assert r.rc == 1
+    assert state.exists() and cookie.exists()
+
+
+def test_stay_awake_rejects_bad_action(run):
+    r = run("power", "screensaver", "--stay-awake", "bogus")
+    assert r.rc == 1
+    assert "未知的屏幕常亮动作" in r.err, r
+
+
 def test_session_replays_toggles_after_screensaver_unit(repo):
     session = (repo / "services/session/omakase-session.service").read_text()
     saver = (repo / "services/screensaver/omakase-screensaver.service").read_text()
     assert "After=omakase-screensaver.service" in session
     assert "After=omakase-session.service" not in saver
-    assert "ExecStartPost=-%h/.local/bin/omakase plugin toggle --apply stay-awake settle" in saver
+    assert "ExecStartPost=-%h/.local/bin/omakase power screensaver --stay-awake restore" in saver
+    assert "plugin toggle --apply stay-awake" not in saver
