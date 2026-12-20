@@ -1,5 +1,22 @@
 # 架构
 
+## 核心边界
+
+框架分三层：
+
+1. **框架基础设施**：CLI 分发、配置/状态/日志、插件协议、requires/doctor、version、主题渲染、菜单/选择器/查看器、session/systemd 壳、setup/uninstall
+2. **核心内置功能**：主题、壁纸、字体、notify、volume、brightness、screenshot、power、screensaver、stay-awake 状态等；它们可以直接互相调用，依赖按各自组件的 `requires.conf` 声明
+3. **插件**：有独立界面/硬件/可选扩展的桌面功能；通过 `omakase` 能力命令和已声明槽位（`toggle` / `menu_label` / `polybar.ini` / `bindings.sxhkd` / `render.conf` / `requires`）接入，不提供任意的 session/screensaver 生命周期 hook
+
+硬规则：
+
+- **核心不认插件 id**：session/screensaver 只编排核心逻辑与通用插件开关重放，不按具体插件 id 分支；插件也不能注册 session/screensaver hook。
+- **依赖分层**：`lib/requires.conf` 只列框架运行时；核心功能的外部命令留在各自组件的 `requires.conf`（壁纸适配器全是 `note`，屏保的 `libXss`/`dbus`/`gi` 在自己的声明里）；插件依赖放插件 `requires=`。
+- **插件只做扩展**：第一方插件与第三方遵守同一契约（不 source `lib/`、只调 `omakase`）；核心内置功能不为了“插件化”硬拆，缺依赖用组件声明与 doctor 报告。
+- **留在核心的默认能力**：主题渲染引擎、菜单/选择器/查看器、notify/process/power 原语、壁纸/字体/屏保等桌面核心功能、plugin/doctor/setup 本体；外围扩展才进插件。
+
+收口现状与后续待办见 [todo.md](todo.md)「架构收口」。
+
 ## 分层
 
 ```
@@ -132,5 +149,7 @@ themes/templates/<应用>/*.tpl   用户目录同名模板优先（$XDG_CONFIG_H
    非 0 就是 failed，而「还没选壁纸」是正常状态。
 2. 屏保：关掉 X 自带屏保（`xset s off`），所有权交给本项目
 3. 开关：全部插件开关按 settle 重放 —— 等后端就绪再设，不是简单翻转
+
+屏保服务自身重启时由 `omakase-screensaver.service` 直接调用 `power screensaver --stay-awake restore` 恢复核心保存的屏幕常亮状态，不查询插件；`stay-awake` 插件只负责把开关动作转给核心。
 
 X 重建后由 `omakase-session-watch.service` 盯 X socket inode 重跑。

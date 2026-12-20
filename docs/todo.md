@@ -1,5 +1,28 @@
 # 待办
 
+## 架构收口
+
+原则见 [architecture.md](architecture.md)「核心边界」。三层：框架基础设施 / 核心内置功能 / 插件。
+
+- [x] **stay-awake 状态收进核心**：`power screensaver --stay-awake on|off|restore` 维护状态与 cookie；
+      `plugins/stay-awake/toggle` 只转调开关动作；`omakase-screensaver.service` 的 `ExecStartPost`
+      直接调核心 `restore`，不再引用插件 id。
+- [x] **插件出口收紧**：`plugin toggle --apply-all` 只重放第一方或已启用插件（disabled 用户插件的
+      残留 `.toggle=1` 不进入登录生命周期）；删除已无调用的 `plugin toggle --apply <id>` 单开关重放接口。
+- **已定边界**：
+  - `wallpaper` / `font` / `theme` / `screensaver` / `notify` / `volume` / `brightness` / `screenshot` /
+    `power` 属于核心内置功能，不强行插件化；壁纸适配器依赖全是 `note`，屏保重依赖已在自己的
+    `lib/sys-screensaver/requires.conf`，不进入 `lib/requires.conf`。
+  - 不开放插件 session/screensaver hook；session 只保留既有插件 `toggle` 状态重放（受显式开关控制），
+    screensaver 不再调用插件实现。
+  - `vendor/dynamic-wallpaper` 的 152MB 是数据体积问题，不是插件化理由；是否改为可选图集另行评估。
+- [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各核心功能的外部后端留在自身组件
+      `requires.conf`；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
+- [ ] **可选主题适配组件化**：`themes/render.conf` 中第三方应用输出（alacritty / ghostty / urxvt /
+      zathura / btop / fcitx5 等）可逐步改成可选组件自带的 `render.conf` + 模板；核心只留框架 UI 产物
+      （rofi / 菜单 / viewer 等）。
+- 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
+
 ## setup 优化
 
 - [ ] `bin/omakase-setup`（565 行）把探测 / 软链 / unit / 清单 / 主题 / 卸载全塞在一个文件里，
@@ -28,12 +51,6 @@
 
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
-
-## 屏保 / 系统服务
-
-- [ ] 重构屏保时评估通用重放钩子：当前 `omakase-screensaver.service` 重启后依赖第一方插件 `stay-awake`
-      重放抑制状态（`ExecStartPost=-... plugin toggle --apply stay-awake settle`）。该依赖可接受
-      （第一方插件，且 `-` 前缀让缺失时忽略失败，不是硬依赖）；后续重构屏保时可评估通用重放钩子。
 
 ## 小工具安装（binup）
 
