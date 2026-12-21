@@ -71,8 +71,7 @@ fzf_select() {
 fzf_show() { # <文件> <提示>
   local file="$1" prompt="$2"
   local converter="$OMAKASE_HOME/menu/python/ansi_to_ansi.py"
-  local colors_file quoted_file placeholder="(预览) - 按 Esc/← 返回"
-  colors_file="$(_ui_colors_file)"
+  local quoted_file placeholder="(预览) - 按 Esc/← 返回"
   printf -v quoted_file '%q' "$file"
 
   local rc=0
@@ -82,7 +81,7 @@ fzf_show() { # <文件> <提示>
     --border \
     --no-sort \
     --no-input \
-    --preview "python3 $(printf '%q' "$converter") --colors $(printf '%q' "$colors_file") < $quoted_file 2>/dev/null" \
+    --preview "python3 $(printf '%q' "$converter") < $quoted_file 2>/dev/null" \
     --preview-window "up:92%:wrap" \
     --bind "left:abort,right:accept,esc:abort" \
     <<< "$placeholder" > /dev/null 2>&1 || rc=$?

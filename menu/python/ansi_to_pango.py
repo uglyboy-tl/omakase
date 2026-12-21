@@ -5,11 +5,13 @@ import argparse
 import sys
 
 from ansi_parse import (
+    DEFAULT_PALETTE,
     cell_width,
     iter_runs,
     load_palette,
     max_cells_width,
     parse_ansi_stream,
+    resolve_color,
     strip_trailing_blank,
 )
 
@@ -20,7 +22,7 @@ def xml_escape(t):
     return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def render_line_pango(cells, spacing=LETTER_SPACING):
+def render_line_pango(cells, spacing=LETTER_SPACING, palette=None):
     if not cells:
         return "\u00a0"
 
@@ -28,10 +30,12 @@ def render_line_pango(cells, spacing=LETTER_SPACING):
     if not cells:
         return "\u00a0"
 
+    palette = palette or DEFAULT_PALETTE
     out = []
-    for text, fg, bold in iter_runs(cells, by_width=True):
+    for text, color, bold in iter_runs(cells, by_width=True):
         w = cell_width(text[0])
         attrs = [f'letter_spacing="{spacing * w}"']
+        fg = resolve_color(color, palette) if color is not None else None
         if fg:
             attrs.append(f'foreground="{fg}"')
         if bold:
@@ -48,12 +52,13 @@ def main():
     args = ap.parse_args()
 
     data = sys.stdin.buffer.read().decode("utf-8", "replace")
-    lines = parse_ansi_stream(data, load_palette(args.colors))
+    lines = parse_ansi_stream(data)
+    palette = load_palette(args.colors)
     out = sys.stdout
     if args.with_width:
         out.write(f"{max_cells_width(lines)}\n")
     for cells in lines:
-        out.write(render_line_pango(cells) + "\n")
+        out.write(render_line_pango(cells, palette=palette) + "\n")
 
 
 if __name__ == "__main__":

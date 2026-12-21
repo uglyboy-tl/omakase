@@ -265,7 +265,9 @@ def test_menu_viewer_tui_uses_fzf(run, box: Sandbox, script):
     run("menu", "viewer", "--tui", "--", "printf", "TUI-OK\\n", env={"DISPLAY": ":0"}).assert_rc(
         0
     ).assert_no_crash()
-    assert "--preview" in calls.read_text()
+    preview = calls.read_text()
+    assert "--preview" in preview
+    assert "ansi_to_ansi.py" in preview and "--colors" not in preview, preview
 
 
 def test_menu_viewer_help_and_missing_command(run, box: Sandbox):

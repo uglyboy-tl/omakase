@@ -55,13 +55,12 @@ def test_load_palette_reads_hex_values(py_lib, box):
 def test_parse_ansi_stream_keeps_text_and_color(py_lib):
     import ansi_parse
 
-    palette = dict(ansi_parse.DEFAULT_PALETTE)
-    lines = ansi_parse.parse_ansi_stream("\x1b[31mred\x1b[0m plain", palette)
+    lines = ansi_parse.parse_ansi_stream("\x1b[31mred\x1b[0m plain")
     assert len(lines) == 1, "没有换行就只有一行"
     cells = lines[0]
     text = "".join(cell[0] for cell in cells)
     assert text == "red plain", repr(text)
-    assert cells[0][1] == palette[1], "第一个字符要有颜色"
+    assert cells[0][1] == 1, "ANSI 31 保留为终端索引色 token"
 
 
 def test_iter_runs_groups_same_style(py_lib):
@@ -87,7 +86,7 @@ def test_pango_renderer_escapes_markup(py_lib):
     import ansi_parse
 
     assert ansi_to_pango.xml_escape("a<b&c") == "a&lt;b&amp;c"
-    cells = ansi_parse.parse_ansi_stream("\x1b[31ma<b\x1b[0m", dict(ansi_parse.DEFAULT_PALETTE))[0]
+    cells = ansi_parse.parse_ansi_stream("\x1b[31ma<b\x1b[0m")[0]
     out = ansi_to_pango.render_line_pango(cells)
     assert "&lt;" in out and "<span" in out, out
 
@@ -104,9 +103,9 @@ def test_ansi_renderer_roundtrip(py_lib):
     import ansi_parse
 
     assert ansi_to_ansi.fg_to_ansi("#ff0000").startswith("\x1b[")
-    cells = ansi_parse.parse_ansi_stream("\x1b[31mred\x1b[0m", dict(ansi_parse.DEFAULT_PALETTE))[0]
+    cells = ansi_parse.parse_ansi_stream("\x1b[31mred\x1b[0m")[0]
     out = ansi_to_ansi.render_line_ansi(cells)
-    assert "red" in out and "\x1b[" in out, repr(out)
+    assert "red" in out and "\x1b[31m" in out and "38;2;" not in out, repr(out)
 
 
 # --- 图片缓存 -------------------------------------------------------------
@@ -205,6 +204,6 @@ def test_ansi_width_uses_display_columns_and_cursor_moves(py_lib):
 def test_ansi_width_handles_multi_param_cursor_safely(py_lib):
     import ansi_parse
 
-    cells = ansi_parse.parse_ansi_stream("a\x1b[1;2Cb", ansi_parse.DEFAULT_PALETTE)[0]
+    cells = ansi_parse.parse_ansi_stream("a\x1b[1;2Cb")[0]
     text = "".join(c for c, _, _ in cells if c != "\x00")
     assert text.startswith("a") and "b" in text

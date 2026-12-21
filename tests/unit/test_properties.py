@@ -41,7 +41,7 @@ sgr = st.sampled_from(["\x1b[31m", "\x1b[0m", "\x1b[1;32m", "\x1b[38;5;200m"])
 @hypothesis.given(st.text(max_size=40))
 def test_ansi_parse_never_crashes(text: str):
     """任意字节序列都不许抛异常：这条路径被 fastfetch 等外部输出直接喂。"""
-    ansi_parse.parse_ansi_stream(text, ansi_parse.DEFAULT_PALETTE)
+    ansi_parse.parse_ansi_stream(text)
 
 
 @hypothesis.settings(max_examples=40, deadline=None)
@@ -49,7 +49,7 @@ def test_ansi_parse_never_crashes(text: str):
 def test_ansi_colors_keep_text_intact(parts: list[tuple[str, str]]):
     """只出现颜色序列时，可见字符必须逐字保留（光标移动/清行不在本属性范围内）。"""
     data = "".join(code + chunk for code, chunk in parts)
-    cells = ansi_parse.parse_ansi_stream(data, ansi_parse.DEFAULT_PALETTE)[0]
+    cells = ansi_parse.parse_ansi_stream(data)[0]
     visible = "".join(c for c, _, _ in cells if c != "\x00")
     assert visible == "".join(chunk for _, chunk in parts)
 
@@ -89,7 +89,7 @@ single_line = st.text(alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
 @hypothesis.given(single_line)
 def test_pango_markup_is_well_formed(text: str):
     """Pango 标记必须能当 XML 解析：`&` / `<` / `>` 没转义就会在这里炸。"""
-    cells = ansi_parse.parse_ansi_stream(text, ansi_parse.DEFAULT_PALETTE)[0]
+    cells = ansi_parse.parse_ansi_stream(text)[0]
     markup = ansi_to_pango.render_line_pango(cells)
     root = ElementTree.fromstring(f"<root>{markup}</root>")
     # 可见文本不能变：空格↔不换行空格不区分，行尾空白按设计会被裁掉
@@ -134,9 +134,9 @@ def test_ansi_roundtrip_keeps_visible_text(parts: list[tuple[str, str]]):
     """ANSI 渲染器重写转义序列时，不能吞掉或重复可见字符（行尾空白按设计会裁掉）。"""
     ansi_to_ansi = importlib.import_module("ansi_to_ansi")
     data = "".join(code + chunk for code, chunk in parts)
-    cells = ansi_parse.parse_ansi_stream(data, ansi_parse.DEFAULT_PALETTE)[0]
+    cells = ansi_parse.parse_ansi_stream(data)[0]
     rendered = ansi_to_ansi.render_line_ansi(list(cells))
-    again = ansi_parse.parse_ansi_stream(rendered, ansi_parse.DEFAULT_PALETTE)[0]
+    again = ansi_parse.parse_ansi_stream(rendered)[0]
     visible = "".join(c for c, _, _ in again if c != "\x00")
     expected = "".join(chunk for _, chunk in parts)
     assert visible.rstrip() == expected.rstrip()

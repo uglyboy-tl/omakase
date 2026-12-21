@@ -77,9 +77,9 @@ def max_cells_width(lines):
     return max((len(cells) for cells in lines), default=0)
 
 
-def max_line_width(data, palette=None):
-    """ANSI 文本的最大显示宽度；palette 省略时用默认调色板。"""
-    return max_cells_width(parse_ansi_stream(data, palette or DEFAULT_PALETTE))
+def max_line_width(data):
+    """ANSI 文本的最大显示宽度。"""
+    return max_cells_width(parse_ansi_stream(data))
 
 
 def color_256(n):
@@ -98,11 +98,22 @@ def color_256(n):
     return f"#{v:02x}{v:02x}{v:02x}"
 
 
+def resolve_color(color, palette):
+    """把解析出的颜色 token 解析成 #hex；None/主题槽位/256 色/真彩色。"""
+    if color is None:
+        return None
+    if isinstance(color, str):
+        return color
+    if color < 16:
+        return palette.get(color)
+    return color_256(color)
+
+
 def cell_width(c):
     return 2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
 
 
-def _parse_sgr(params, palette, fg, bold):
+def _parse_sgr(params, fg, bold):
     codes = [int(x) for x in params.split(";") if x != ""] or [0]
     k = 0
     while k < len(codes):
@@ -117,12 +128,11 @@ def _parse_sgr(params, palette, fg, bold):
             fg = None
         elif 30 <= cd <= 37:
             idx = cd - 30
-            fg = palette.get(idx + 8 if bold else idx)
+            fg = idx + 8 if bold else idx
         elif 90 <= cd <= 97:
-            fg = palette.get(cd - 90 + 8)
+            fg = cd - 90 + 8
         elif cd == 38 and k + 1 < len(codes) and codes[k + 1] == 5 and k + 2 < len(codes):
-            n256 = codes[k + 2]
-            fg = palette.get(n256) if n256 < 16 else color_256(n256)
+            fg = codes[k + 2]
             k += 2
         elif cd == 38 and k + 1 < len(codes) and codes[k + 1] == 2 and k + 4 < len(codes):
             fg = f"#{codes[k + 2]:02x}{codes[k + 3]:02x}{codes[k + 4]:02x}"
@@ -131,8 +141,8 @@ def _parse_sgr(params, palette, fg, bold):
     return fg, bold
 
 
-def parse_ansi_stream(data, palette):
-    """解析 ANSI 流，返回每行的 cells 列表。
+def parse_ansi_stream(data):
+    """解析 ANSI 流，返回每行的 cells 列表；颜色保留为 token，由渲染器决定如何解析。
 
     dcol 按终端显示列递增（CJK=2），CJK 只写1个 cell + "\x00" 占位。
     """
@@ -163,7 +173,7 @@ def parse_ansi_stream(data, palette):
                         except ValueError:
                             dcol = max(0, dcol - 1)
                     elif final == "m":
-                        fg, bold = _parse_sgr(params, palette, fg, bold)
+                        fg, bold = _parse_sgr(params, fg, bold)
                     elif final == "K":
                         del cells[dcol:]
                     continue
@@ -183,12 +193,9 @@ def parse_ansi_stream(data, palette):
 
 def run_cli(render_line, description="ANSI 转换器"):
     ap = argparse.ArgumentParser(description=description)
-    ap.add_argument("--colors", help="colors.toml 路径（主题调色板）")
-    args = ap.parse_args()
-
-    palette = load_palette(args.colors)
+    ap.parse_args()
     data = sys.stdin.buffer.read().decode("utf-8", "replace")
-    for cells in parse_ansi_stream(data, palette):
+    for cells in parse_ansi_stream(data):
         sys.stdout.write(render_line(cells) + "\n")
 
 

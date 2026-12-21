@@ -13,6 +13,16 @@ def fg_to_ansi(hex_color):
     return f"\033[38;2;{r};{g};{b}m"
 
 
+def color_to_ansi(color):
+    if isinstance(color, str):
+        return fg_to_ansi(color)
+    if color < 8:
+        return f"\033[{30 + color}m"
+    if color < 16:
+        return f"\033[{90 + color - 8}m"
+    return f"\033[38;5;{color}m"
+
+
 def render_line_ansi(cells):
     if not cells:
         return ""
@@ -23,14 +33,14 @@ def render_line_ansi(cells):
 
     out = []
     prev = (None, False)
-    for text, fg, bold in iter_runs(cells):
-        if (fg, bold) != prev:
+    for text, color, bold in iter_runs(cells):
+        if (color, bold) != prev:
             out.append("\033[0m")
             if bold:
                 out.append("\033[1m")
-            if fg:
-                out.append(fg_to_ansi(fg))
-            prev = (fg, bold)
+            if color is not None:
+                out.append(color_to_ansi(color))
+            prev = (color, bold)
         out.append(text)
     out.append("\033[0m")
     return "".join(out)
