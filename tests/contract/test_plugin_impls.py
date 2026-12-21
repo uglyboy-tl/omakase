@@ -418,3 +418,19 @@ def test_powermenu_escape_exits_cleanly(run, box: Sandbox, script):
     seed_theme(box, "rofi/plugins/powermenu/powermenu.rasi", 371)
     script("rofi", "exit 1\n")
     run("plugin", "run", "powermenu", env={"DISPLAY": ":0"}).assert_rc(0)
+
+
+def test_powermenu_win_checks_passwordless_sudo(run, box: Sandbox, script):
+    """重启到 Windows 只在运行时检查免密 sudo 权限，失败时明确通知。"""
+    rofi_answers(box, "2", "0")
+    box.write_conf("powermenu_advanced=win\n")
+    script("sudo", "exit 1\n")
+    r = run(
+        "plugin",
+        "run",
+        "powermenu",
+        env={"DISPLAY": ":0", "OMAKASE_DRY_RUN": "0"},
+    ).assert_rc(0)
+    assert "重启到 Windows" in r.err, r
+    notify = [c for c in box.called() if c.startswith("notify-send")]
+    assert notify and "重启到 Windows" in notify[-1] and "sudo" in notify[-1], notify

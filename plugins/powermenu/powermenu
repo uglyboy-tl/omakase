@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # powermenu - 电源菜单插件（关机 / 重启 / 高级 → 锁定 / 注销 / 重启到 Windows / BIOS）
 # 桌面动作都交给 `omakase power`（systemd + polkit，不用 sudo）；
-# 「重启到 Windows」需要改 grub 的默认项，只能走 sudo（免密时静默，否则明确失败）。
+# 「重启到 Windows」需要改 grub 的默认项，运行时检查免密 sudo 权限，缺失就通知失败。
 
 set -euo pipefail
 
@@ -14,6 +14,8 @@ I_SUSPEND="󰒲"
 I_WIN=""
 I_BIOS="󰋊"
 I_BACK=""
+
+readonly _RC_NO_SUDO=86
 
 CONFIRM=0
 ADVANCED=0
@@ -77,6 +79,9 @@ _reboot_win() {
     printf 'powermenu_win_entry 必须是 grub 条目编号：%s\n' "$entry" >&2; return 1
     ;;
   esac
+  if ! sudo -n true > /dev/null 2>&1; then
+    return "$_RC_NO_SUDO"
+  fi
   sudo -n grub-reboot "$entry" && sudo -n reboot
 }
 
@@ -103,11 +108,17 @@ _run() {
 
 # 动作失败（多半是 polkit 拒绝）要能看见，否则菜单像没反应
 _run_or_notify() {
-  if ! _run "$1"; then
-    printf '动作执行失败: %s（权限被拒？）\n' "$1" >&2
-    omakase notify -e "电源菜单：动作执行失败（$1）" 2> /dev/null || true
+  local rc=0
+  _run "$1" || rc=$?
+  if [ "$rc" -eq 0 ]; then return 0; fi
+  if [ "$1" = win ] && [ "$rc" -eq "$_RC_NO_SUDO" ]; then
+    printf '重启到 Windows 失败：需要免密 sudo 权限\n' >&2
+    omakase notify -e "电源菜单：重启到 Windows 需要免密 sudo 权限" 2> /dev/null || true
     return 1
   fi
+  printf '动作执行失败: %s（权限被拒？）\n' "$1" >&2
+  omakase notify -e "电源菜单：动作执行失败（$1）" 2> /dev/null || true
+  return 1
 }
 
 main_menu() {
