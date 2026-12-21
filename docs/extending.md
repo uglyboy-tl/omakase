@@ -72,21 +72,10 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 ## 声明依赖
 
-系统能力（`lib/sys/`）的依赖由组件代码的 `doctor` 动作输出 `dep` 行（`dep<TAB><owner><TAB><bad|note><TAB><检查项><TAB><说明>`），不再放 `lib/sys/*.requires.conf`。未迁移的组件（`lib/ui-font.requires.conf`、
-`lib/ui-polybar-popup.requires.conf`、`lib/api/power/requires.conf`）仍可按文件声明：目录组件 `<dir>/requires.conf`，
-单文件组件 `<file>.requires.conf`。一行四列：
-
-```
-<组件>	<级别>	<检查项>	<说明>
-```
-
-级别 `bad` 缺了功能不可启用，`note` 缺了仍可用但降级；检查项 `cmd:命令|备选` / `py:模块` / `lib:库名`。
-核心运行时在 `lib/requires.conf`（只允许 `cmd:`，安装器也读这一份）；插件级依赖写 `plugin.conf`
-的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
+系统能力（`lib/sys/`）的依赖由组件代码的 `doctor` 动作输出 `dep` 行（`dep<TAB><owner><TAB><bad|note><TAB><检查项><TAB><说明>`）。
+插件级依赖写 `plugin.conf` 的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
 渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 通过 `doctor` 的 `dep` 行输出。
-
-文件型组件可用 `lib/requires.sh` 的 `requires_check_self`；sys 组件在自己的 `doctor` 动作里按同一行格式加 `dep<TAB>` 前缀输出，doctor 统一收集。
-`REQUIRES_MISSING` / `REQUIRES_OPTIONAL_MISSING` / `REQUIRES_COMMANDS` 仍是统一状态字段。doctor 会自动收集并报启用状态，同时静态审计声明与源码是否一致。
+`lib/requires.sh` 已删除；`lib/requires.conf` 作为系统依赖清单保留（当前暂不接入 doctor/setup 解析）；`ui-font` 的 ImageMagick 样张依赖仍在命令内按需检查。
 
 只声明「组件专有、可能缺、缺了会坏或需要 doctor 报出来」的依赖：`deps_audit.py` 的 `BASE_COMMANDS`
 已把 coreutils / util-linux / procps 等系统工具与 `BASE_LIBS` 的 libX11 当基线，不要重复写；

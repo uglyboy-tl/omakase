@@ -38,8 +38,8 @@
 
 | 词是 | 谁执行 |
 |---|---|
-| `menu` / `ui-*`（除 `ui-about`） / `sys-*` | 系统，不能被抢 |
-| `notify` `screenshot` `volume` `brightness` `power` `ui-about` | 插件可以接管 |
+| `menu` / `ui-*` / `sys-*` | 系统，不能被抢 |
+| `notify` `screenshot` `volume` `brightness` `power` `about` | 插件可以接管 |
 | 系统不认识的词 | 插件 |
 
 留口子的范围窄，是因为子命令带着快捷键、帮助和 `doctor` 检查项——那是系统与使用者
@@ -102,7 +102,6 @@ omakase power <动作>              电源动作
 | 保证 | 依据 |
 |---|---|
 | `omakase` 在 PATH | 插件只由 `omakase plugin run` 拉起；键位与 bar 里也一直写裸 `omakase` |
-| core 依赖已装 | [`lib/requires.conf`](../requires.conf)，`doctor` 负责报告 |
 | `requires` 里的命令存在 | `plugin_run` 在 exec 前校验，缺了根本不启动 |
 | 开关的依赖存在 | `plugin toggle` 开启前问 `toggle requires`，缺了拒绝开启并列出来 |
 | 图形会话 | 全部入口都在 X 里 |

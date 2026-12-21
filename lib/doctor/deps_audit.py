@@ -591,18 +591,9 @@ def main(argv: list[str]) -> int:
             print(f"{unit}\tundeclared\tpy:{m}")
         for libname in sorted(used_lib - entry["lib"] - baseline_libs):
             print(f"{unit}\tundeclared\tlib:{libname}")
-        dynamic = any(
-            k in text
-            for k in (
-                "requires_check",
-                "requires_check_self",
-                "requires_rows",
-            )
-        )
-        if not dynamic:
-            for c in sorted(entry["cmd"]):
-                if not text_has_word(text, c):
-                    print(f"{unit}\tunused\tcmd:{c}")
+        for c in sorted(entry["cmd"]):
+            if not text_has_word(text, c):
+                print(f"{unit}\tunused\tcmd:{c}")
         for m in sorted(entry["py"] - used_py):
             print(f"{unit}\tunused\tpy:{m}")
         for libname in sorted(entry["lib"] - used_lib):

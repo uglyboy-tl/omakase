@@ -313,56 +313,9 @@ disable_unit() { # <unit>
   say "  - $unit"
 }
 
-# 核心需求与 doctor 共用 lib/requires.conf：一行「<组件>\t<级别>\t<检查项>\t<说明>」
-CORE_CMDS=()
-load_core_cmds() {
-  local owner level spec
-  CORE_CMDS=()
-  [ -f "$ROOT/lib/requires.conf" ] || return 1
-  while IFS=$'\t' read -r owner level spec _ || [ -n "$owner" ]; do
-    owner="${owner#"${owner%%[![:space:]]*}"}"
-    case "$owner" in '' | '#'*) continue ;; esac
-    [ "$owner" = core ] || continue
-    [ "$level" = bad ] || continue
-    case "$spec" in cmd:?*) ;; *) continue ;; esac
-    CORE_CMDS+=("${spec#cmd:}")
-  done < "$ROOT/lib/requires.conf"
-}
-
-check_required() {
-  if ! load_core_cmds; then
-    warn "缺少核心依赖声明：$ROOT/lib/requires.conf"
-    return 1
-  fi
-  local missing=()
-  local spec alt ok
-  local -a alts=()
-  for spec in ${CORE_CMDS[@]+"${CORE_CMDS[@]}"}; do
-    ok=0
-    IFS='|' read -r -a alts <<< "$spec"
-    for alt in "${alts[@]}"; do
-      if command -v "$alt" > /dev/null 2>&1; then
-        ok=1
-        break
-      fi
-    done
-    [ "$ok" = 1 ] || missing+=("$spec")
-  done
-  if [ "${#missing[@]}" -gt 0 ]; then
-    warn "缺少核心依赖：${missing[*]}"
-    warn "装上它们，或先跑一次 omakase-setup --dry-run 看清会动哪些东西"
-    return 1
-  fi
-  say "  ✓ 核心依赖齐备（${CORE_CMDS[*]}）"
-}
-
 install() {
   say "omakase 安装：$ROOT"
   manifest_begin
-
-  say
-  say "依赖"
-  check_required || say "  （继续安装；缺的东西用 omakase doctor 复查）"
 
   say
   say "命令"

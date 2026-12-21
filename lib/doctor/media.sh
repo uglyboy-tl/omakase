@@ -57,7 +57,7 @@ doctor_wallpaper() {
         fi
         ;;
     esac
-  done < <(_deps_descriptor_rows)
+  done < <(_deps_sys_rows)
 
   if command -v crontab > /dev/null 2>&1; then
     local n

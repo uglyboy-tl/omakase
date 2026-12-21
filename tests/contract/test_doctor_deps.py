@@ -1,4 +1,4 @@
-"""doctor 的组件依赖表：三列格式、--missing 是子集、退出码只看 core。"""
+"""doctor 的组件依赖表：三列格式、--missing 是子集。"""
 
 from __future__ import annotations
 
@@ -21,19 +21,13 @@ def test_each_dependency_has_three_columns(deps: list[str]):
     assert not bad, bad
 
 
-def test_core_dependency_with_python3_present(deps: list[str]):
-    assert "core\tpython3\tpresent" in "\n".join(deps)
-
-
 def test_missing_is_subset_of_full_list(deps: list[str], missing: list[str]):
     assert set(missing) <= set(deps), sorted(set(missing) - set(deps))
     assert not [line for line in missing if "\tpresent" in line], missing
 
 
-def test_exit_code_depends_on_core_only(run_shared, missing: list[str]):
-    core_missing = [line for line in missing if line.split("\t")[0:1] == ["core"]]
-    expected = 1 if core_missing else 0
-    assert run_shared("doctor", "deps", "--missing").rc == expected, core_missing
+def test_deps_missing_exits_zero(run_shared):
+    assert run_shared("doctor", "deps", "--missing").rc == 0
 
 
 @pytest.mark.parametrize("argv", [("doctor", "deps", "watch"), ("doctor", "deps", "--bogus")])

@@ -77,14 +77,6 @@ def test_unknown_font_is_rejected(run, box: Sandbox, fonts):
     assert notify and "未安装" in notify[-1], box.called()
 
 
-def test_missing_fontconfig_exits_1(run, box: Sandbox):
-    env = {**box.bare_env("fc-list"), "DISPLAY": ":0"}
-    r = run("ui-font", "--scope", "terminal", "anything", env=env).assert_rc(1)
-    assert not dropin(box).exists()
-    notify = [call for call in box.called() if call.startswith("notify-send")]
-    assert notify and "fontconfig" in notify[-1], r
-
-
 def test_apply_is_atomic(run, box: Sandbox, fonts):
     """写 drop-in 走 mktemp + mv：中途失败不留半份文件。"""
     run("ui-font", "--scope", "terminal", TERMINAL[0]).assert_rc(0)
@@ -164,13 +156,6 @@ def test_preview_without_imagemagick_reports_error(run, box: Sandbox, fonts, scr
     r = run("ui-font", "--scope", "terminal", "--preview", TERMINAL[0], env=env).assert_rc(1)
     notify = [call for call in box.called() if call.startswith("notify-send")]
     assert notify and "ImageMagick" in notify[-1], r
-
-
-def test_missing_fontconfig_list_exits_1(run, box: Sandbox):
-    env = {**box.bare_env("fc-list"), "DISPLAY": ":0"}
-    r = run("ui-font", "--scope", "terminal", "--list", env=env).assert_rc(1)
-    notify = [call for call in box.called() if call.startswith("notify-send")]
-    assert notify and "fontconfig" in notify[-1], r
 
 
 # ---- interface（默认 scope） ----

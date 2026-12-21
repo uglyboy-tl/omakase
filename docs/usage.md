@@ -10,7 +10,7 @@ omakase doctor
 ```
 
 安装器只链 `bin/`、装 unit 并启动、首次渲染主题；不装依赖，不覆盖文件（覆盖前备份）。
-依赖声明由各组件自己提供：核心运行时在 [`lib/requires.conf`](../lib/requires.conf)，系统能力由各自代码的 `doctor` dep 行输出，插件/渲染/剩余文件型组件从各自声明读取；`omakase doctor deps --missing` 列缺口。
+依赖声明：系统能力由各自代码的 `doctor` dep 行输出，插件级依赖写 `plugin.conf`，开关写 `toggle requires`，渲染目标写 `render.conf`；`omakase doctor deps --missing` 列组件 / 插件 / 开关 / 渲染目标缺口。
 
 ## 命令
 

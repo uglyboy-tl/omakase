@@ -44,7 +44,7 @@ doctor_paths() {
 }
 
 doctor_features() {
-  local found="" cand owner file
+  local found="" cand owner
   _report_section '功能与后端'
   for cand in ghostty alacritty x-terminal-emulator xterm; do
     if command -v "$cand" > /dev/null 2>&1; then
@@ -54,13 +54,9 @@ doctor_features() {
   done
   if [ -n "$found" ]; then _ok "终端：可用的有 $found"; else _note "终端：没有可用终端"; fi
 
-  while IFS=$'\t' read -r owner file; do
-    case "$owner" in core | wallpaper/*) continue ;; esac
-    if [ "$file" = "-" ]; then
-      deps_owner_check "$owner"
-    else
-      requires_check "$file" "$owner"
-    fi
+  while IFS= read -r owner; do
+    case "$owner" in wallpaper/*) continue ;; esac
+    deps_owner_check "$owner"
     if [ "$?" = 0 ]; then
       if [ -n "$REQUIRES_OPTIONAL_MISSING" ]; then
         _note "$owner 依赖满足，可启用（可选缺：$REQUIRES_OPTIONAL_MISSING）"
@@ -70,7 +66,7 @@ doctor_features() {
     else
       _note "$owner 不可启用：缺 $REQUIRES_MISSING（omakase doctor deps --missing 查看）"
     fi
-  done < <(_deps_descriptor_owners)
+  done < <(_deps_sys_owners)
 }
 
 doctor_session() {

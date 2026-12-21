@@ -1,4 +1,4 @@
-"""仓库数据契约：插件/主题/渲染/依赖声明本身也得合法，不能只等运行时报错。"""
+"""仓库数据契约：插件/主题/渲染声明本身也得合法，不能只等运行时报错。"""
 
 from __future__ import annotations
 
@@ -10,15 +10,6 @@ from support.omakase import REPO_ROOT
 PLUGINS = REPO_ROOT / "plugins"
 THEMES = REPO_ROOT / "themes"
 LIB = REPO_ROOT / "lib"
-
-
-def test_all_requires_descriptors_validate(sh):
-    files = sorted(LIB.rglob("*requires.conf"))
-    assert files, "lib 下没有 requires 描述文件"
-    code = "import requires\n"
-    for path in files:
-        code += f"requires_validate_file {shlex.quote(str(path))} || exit 1\n"
-    sh(code).assert_rc(0)
 
 
 def test_first_party_plugins_validate(sh, box):
@@ -197,13 +188,3 @@ def test_services_units_only_exec_omakase():
             assert cmd.startswith("%h/.local/bin/omakase "), (
                 f"{unit}:{lineno} 不是 omakase 命令：{cmd}"
             )
-
-
-def test_plugin_and_wallpaper_do_not_import_requires():
-    files = sorted((LIB / "plugin").glob("*.sh")) + [LIB / "sys" / "wallpaper.sh"]
-    bad = [
-        str(path.relative_to(REPO_ROOT))
-        for path in files
-        if "import requires" in path.read_text() or "requires_spec_present" in path.read_text()
-    ]
-    assert not bad, bad

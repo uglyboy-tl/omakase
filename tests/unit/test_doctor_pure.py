@@ -65,32 +65,17 @@ def test_plugin_conf_keys_scans_omakase_config_form(sh, box: Sandbox):
     assert "known_key" not in r.out, r
 
 
-def test_requires_rows_and_commands_parser(sh, box: Sandbox):
-    f = box.root / "requires.conf"
-    f.write_text(
-        "# 注释\ncore\tbad\tcmd:bash\tBash\napi/volume\tbad\tcmd:definitely_missing|bash|ls\t音量\n"
-    )
-    code = f"""
-import requires
-requires_rows {f} core
-requires_check {f} api/volume
-printf 'C:%s\n' "${{REQUIRES_COMMANDS[*]}}"
-"""
-    r = sh(code).assert_rc(0)
-    assert r.out == "core\tbad\tcmd:bash\tBash\nC:bash ls\n", r
-
-
 def test_dep_present_accepts_alternatives(sh):
     code = """import doctor/deps
-requires_spec_present 'cmd:definitely_missing|bash' && printf ok
-requires_spec_present 'cmd:definitely_missing' || printf miss
+_deps_spec_present 'cmd:definitely_missing|bash' && printf ok
+_deps_spec_present 'cmd:definitely_missing' || printf miss
 """
     r = sh(code).assert_rc(0)
     assert r.out == "okmiss", r
 
 
-def test_feature_requirements_come_from_descriptor_files(sh):
-    r = sh("import doctor/deps\n_deps_descriptor_rows").assert_rc(0)
+def test_feature_requirements_come_from_sys_components(sh):
+    r = sh("import doctor/deps\n_deps_sys_rows").assert_rc(0)
     rows = r.out.splitlines()
     assert any(row.startswith("sys/volume\tbad\tcmd:wpctl|pactl|amixer\t") for row in rows), rows
     assert any(row.startswith("sys/screensaver\tbad\tlib:Xss\t") for row in rows), rows
@@ -122,53 +107,6 @@ def test_deps_audit_detects_undeclared_and_unused_and_clean(sh, box: Sandbox):
     assert "cmd:awk" not in r.out, "基础系统命令不该被当成组件依赖：" + r.out
     assert "api/demo\tunused\tcmd:unused_tool" in r.out, r
     assert "api/demo\tunused\tcmd:bash" not in r.out, r
-
-
-def test_requires_check_separates_required_and_optional(sh, box: Sandbox):
-    f = box.root / "x.requires.conf"
-    f.write_text(
-        "api/x\tbad\tcmd:definitely_missing_required\t必需\n"
-        "api/x\tnote\tcmd:definitely_missing_optional\t可选\n"
-        "api/x\tbad\tcmd:bash\t已装\n"
-    )
-    code = f"""import requires
-if requires_check {f} api/x; then
-  printf 'status:enabled\n'
-else
-  printf 'status:disabled\n'
-fi
-printf 'M:%s\n' "$REQUIRES_MISSING"
-printf 'O:%s\n' "$REQUIRES_OPTIONAL_MISSING"
-"""
-    r = sh(code).assert_rc(0)
-    assert "M:definitely_missing_required" in r.out, r
-    assert "O:definitely_missing_optional" in r.out, r
-    assert "status:disabled" in r.out, r
-
-
-def test_requires_validate_file_flags_bad_level_and_spec(sh, box: Sandbox):
-    f = box.root / "bad.requires.conf"
-    f.write_text(
-        "api/x\twarn\tcmd:bash\t说明\napi/x\tbad\tnotaspec\t说明\napi/x\tbad\tcmd:bash\t\n"
-        "core\tbad\tpy:dbus\tPy\n"
-    )
-    r = sh(f"import requires\nrequires_validate_file {f}").assert_rc(0)
-    assert "级别只能是 bad 或 note" in r.out, r
-    assert "检查项格式不对" in r.out, r
-    assert "缺少列" in r.out, r
-    assert "core 只允许 cmd:" in r.out, r
-
-
-def test_requires_descriptor_path_convention(sh):
-    code = """import requires
-requires_descriptor_for_source "$OMAKASE_HOME/lib/ui-font.sh"
-printf '%s|%s\n' "$_REQUIRES_SELF_OWNER" "${_REQUIRES_SELF_FILE##*/}"
-requires_descriptor_component "$OMAKASE_HOME/lib/ui-font.requires.conf"
-requires_descriptor_for_source "$OMAKASE_HOME/lib/ui-font.sh"
-printf '%s\n' "$_REQUIRES_SELF_OWNER"
-"""
-    r = sh(code).assert_rc(0)
-    assert r.out == "ui-font|ui-font.requires.conf\nui-font\nui-font\n", r
 
 
 def test_deps_audit_handles_heredoc_comment_and_lib_strings(sh, box: Sandbox):

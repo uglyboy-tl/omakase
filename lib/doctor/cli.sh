@@ -15,7 +15,6 @@ unset _self _root
 doctor() {
   doctor_paths
   doctor_config
-  doctor_deps
   doctor_deps_audit
   doctor_features
   doctor_session

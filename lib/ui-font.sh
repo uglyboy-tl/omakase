@@ -3,7 +3,7 @@
 #
 # 终端字体只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args core/path config/engine api/notify requires
+import core/args core/path config/engine api/notify
 
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
 
@@ -13,20 +13,19 @@ FONT_PREVIEW_DIR="$FONT_CACHE_DIR/font-preview"
 FONT_INDEX="$FONT_PREVIEW_DIR/index"
 
 _FONT_MAGICK=""
-_FONT_OPTIONAL_MISSING=""
-_font_require_deps() {
-  if ! requires_check_self; then
-    notify_error "字体功能需要 fontconfig（缺 ${REQUIRES_MISSING:-fc-list}）"
-    return 1
-  fi
-  _FONT_MAGICK="${REQUIRES_OPTIONAL_COMMANDS[0]:-}"
-  _FONT_OPTIONAL_MISSING="${REQUIRES_OPTIONAL_MISSING:-}"
-}
 
 # 样张要真渲染：缺 ImageMagick 就报错，不静默降级（缺不缺由 `omakase doctor` 体检）
 _font_require_magick() {
+  local cmd
+  _FONT_MAGICK=""
+  for cmd in magick convert; do
+    if command -v "$cmd" > /dev/null 2>&1; then
+      _FONT_MAGICK="$cmd"
+      break
+    fi
+  done
   [ -n "$_FONT_MAGICK" ] || {
-    notify_error "字体样张需要 ImageMagick（${_FONT_OPTIONAL_MISSING:-可选依赖}）"
+    notify_error "字体样张需要 ImageMagick（magick|convert）"
     return 1
   }
 }
@@ -39,7 +38,6 @@ _font_is_installed() {
 font_list() { # <scope>
   local scope="${1:-interface}" mode=interface
   [ "$scope" = terminal ] && mode=mono
-  _font_require_deps || return 1
   fc-list -f "%{family[0]}\t%{spacing}\n" 2> /dev/null |
     awk -F'\t' -v mode="$mode" '
       $1 == "" { next }
@@ -57,7 +55,6 @@ font_list() { # <scope>
 font_current() { # <scope>
   local scope="${1:-interface}"
   if [ "$scope" = terminal ]; then
-    _font_require_deps || return 1
     local out
     out="$(fc-match monospace -f '%{family}' 2> /dev/null || true)"
     out="${out%%$'\n'*}"
@@ -125,7 +122,6 @@ _font_write_dropin() { # <字体>：原子写，mode=prepend
 # 按 scope 应用字体：terminal 写 fontconfig drop-in，interface 写配置并重渲染主题
 font_apply() { # <scope> <字体>
   local scope="${1:-interface}" font="${2:-}" theme=""
-  _font_require_deps || return 1
   _font_validate "$font" || return 1
   if [ "$scope" = terminal ]; then
     _font_write_dropin "$font" || return 1
@@ -165,7 +161,6 @@ _font_preview_path() { # <字体>：命中写 REPLY
 # 批量查询「字体<TAB>样张路径」；缺的并行补，每个字体只补一次。
 font_previews() { # <scope>
   local scope="${1:-interface}" idx="$FONT_INDEX"
-  _font_require_deps || return 1
   _font_require_magick || return 1
   local -A have=()
   local f p family
@@ -199,7 +194,6 @@ font_previews() { # <scope>
 # 单个样张：命中索引直接返回，否则渲染并记入索引。
 font_preview() {
   REPLY=""
-  _font_require_deps || return 1
   _font_require_magick || return 1
   local family="${1:-}"
   [ -n "$family" ] || return 0
@@ -222,7 +216,6 @@ font_preview() {
   [ -n "$font_file" ] && [ -f "$font_file" ] || return 0
   printf '%s' "$font_families" | tr ',' '\n' | grep -Fqx -- "$family" || return 0
 
-  [ -n "$_FONT_MAGICK" ] || return 1
   local magick_bin="$_FONT_MAGICK"
 
   # 字体本身缺的字形会留白

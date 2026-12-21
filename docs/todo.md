@@ -18,16 +18,18 @@
 - **已定边界**：
   - `wallpaper` / `font` / `theme` / `screensaver` / `notify` / `volume` / `brightness` / `screenshot` /
     `power` 属于核心内置功能，不强行插件化；壁纸适配器依赖全是 `note`，屏保重依赖已在自己的
-    `doctor` dep 行输出，不进入 `lib/requires.conf`。
+    `doctor` dep 行输出。
   - 不开放插件 session/screensaver hook；session 只保留既有插件 `toggle` 状态重放（受显式开关控制），
     screensaver 不再调用插件实现。
   - `vendor/dynamic-wallpaper` 的 152MB 是数据体积问题，不是插件化理由；是否改为可选图集另行评估。
 - [x] **外围目录依赖收口**：硬规则见 [architecture.md](architecture.md)「依赖方向」。
-  - [x] `menu/` 收口：`about` 调 `omakase ui-about`；预览/ANSI 转换留在 `menu/python/`；查看器统一走 `menu/ui.sh::ui_show`，颜色查询调 `omakase ui-theme --colors-file`；插件归属查询收进插件层；日志重定向改用 `lib/core` 原语
+  - [x] `menu/` 收口：`about` 调 `omakase about`；预览/ANSI 转换留在 `menu/python/`；查看器统一走 `menu/ui.sh::ui_show`，颜色查询调 `omakase ui-theme --colors-file`；插件归属查询收进插件层；日志重定向改用 `lib/core` 原语
   - [x] `themes/` 收口：只保留主题数据与 `themes/render.py`；渲染/签名/输出路径逻辑收进 `lib/theme/engine.sh`；模板归 `plugins/theme-templates/` 与 `menu/templates/`
   - [x] `plugins/*`、`services/*` 未发现直接引用 `lib/` 或其他层实现、数据文件
   - [x] 补契约测试扫描外围目录：`tests/unit/test_repo_data.py` 覆盖 `menu/`、`plugins/`、`services/`、`themes/`
-- [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各系统能力的外部依赖由自身 `doctor` dep 行输出；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
+- [x] **requires 描述文件清理**：删除 `lib/requires.sh` 与文件型 `*.requires.conf`；保留 `lib/requires.conf` 作为系统依赖清单（当前暂不接入 doctor/setup 解析）；`ui-font` 的 fontconfig 依赖归入 `lib/requires.conf`，ImageMagick 样张依赖仍在命令内按需检查；系统能力继续由各自 `doctor` dep 行输出，插件/开关/渲染声明不变。
+- [ ] **重新评估 `xprop` 是否列为系统级依赖**：当前用于 WM 探测 / 会话监视 / 屏保全屏检测 / doctor 根窗口背景 / night-light 开关；先保留在 `lib/requires.conf`，后续讨论判定。
+- [ ] **依赖审计（后续）**：doctor / setup 重构时再评估核心依赖检查；待定：`notify-send` 是否从 `bad` 降为 `note`。
 - [x] **主题适配组件化**：第三方应用渲染声明与模板收进 `plugins/theme-templates/`（`render.conf` + `templates/`）；菜单 rofi 模板归 `menu/templates/` + `menu/render.conf`；`themes/` 只留主题数据与 `render.py`。
 - [x] **`ui-theme` 切换延迟优化**：删除 `themes/cli` 子进程与 `plugin theme` manifest 协议；`lib/theme/engine.sh` 在同进程解析 `menu/render.conf` + active 插件 `render.conf`，解析时缓存目标/模板/输出路径；签名改为单次 `cat + cksum`，并用 `python3 -S`；同名路径通过 `REPLY` 取签名，不再因命令替换重复装载目标，也延迟加载 `api/notify`。当前约 full 5.7x / same 2.7x（见 `tests/perf/budgets.txt`）；旧 FIFO manifest 预取方案随 manifest 删除作废。
 - 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
@@ -53,7 +55,7 @@
   用户级二进制小工具另见「小工具安装」）；
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
   AI/agent/本地模型/听写；硬件机型补丁与 dGPU 切换
-- [x] 「关于」页：`fastfetch` 独立为 `plugins/fastfetch`（`alias=ui-about`，缺依赖自动回退到内置系统信息）；`lib/ui-about.sh` 只输出终端信息，`menu/menu-about.sh` 通过 `ui_show` 展示 `omakase ui-about`。
+- [x] 「关于」页：`fastfetch` 独立为 `plugins/fastfetch`（`alias=about`，缺依赖自动回退到内置系统信息）；`lib/api/about.sh` 只输出终端信息，`menu/menu-about.sh` 通过 `ui_show` 展示 `omakase about`。
 
 ## menu 优化
 
