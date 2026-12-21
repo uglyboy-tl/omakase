@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ui-about.sh - 「关于」命令：输出终端系统信息；插件 alias 可接管 `omakase ui-about`
+# api/about.sh - 「关于」命令：输出终端系统信息；插件 alias 可接管 `omakase about`
 
 import core/args
 import plugin/alias
@@ -20,7 +20,7 @@ about_output() {
 }
 
 about_cli() {
-  plugin_alias_exec ui-about "$@" && return 0
+  plugin_alias_exec about "$@" && return 0
   args.init "关于本机：输出终端系统信息"
   args.process "$@"
   about_output

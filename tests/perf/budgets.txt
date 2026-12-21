@@ -34,7 +34,7 @@ backend wallpaper              | 2  | 545  | 2.0  | both   | 单域候选：走 
 ui-theme --list                | 3  | 600  | 1.4  | both   | 主题列表不逐主题 fork
 ui-theme --current             | 1  | 528  | 1.1  | both   | 读当前主题状态：不启动 themes
 ui-theme --colors-file         | 1  | 612  | 1.6  | both   | colors.toml 路径：查看器取色用（核心直接查主题目录）
-ui-about                       | 1  | 340  | 2.6  | both   | 关于本机：插件 alias 未命中时输出终端系统信息
+about                          | 1  | 349  | 2.6  | both   | 关于本机：插件 alias 未命中时输出终端系统信息
 ui-font --scope terminal --list | 4 | 721  | 1.8  | weight | 字体页（fc-list）
 ui-wallpaper --list            | 3  | 643  | 2.0  | both   | 内置+用户目录合并排序；不逐风格起子进程
 ui-wallpaper --preview all     | 1  | 963  | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )

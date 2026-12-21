@@ -17,7 +17,7 @@ from support.omakase import REPO_ROOT, Sandbox
 # 否则 test_no_args_help_lists_all_subcommands 会红——这是有意的。
 SUBCOMMANDS = [
     "menu",
-    "ui-about",
+    "about",
     "plugin",
     "config",
     "backend",

@@ -204,9 +204,9 @@ plugin_find gamma; plugin_bundled gamma || printf 'gamma;'
     assert r.out == "shared;gamma;", r
 
 
-def test_alias_reserved_allows_only_ui_about(sh):
+def test_alias_reserved_allows_about(sh):
     r = sh(
-        f"{PRELUDE}plugin_alias_reserved ui-about || printf 'allowed;'; plugin_alias_reserved ui-theme && printf 'reserved'"
+        f"{PRELUDE}plugin_alias_reserved about || printf 'allowed;'; plugin_alias_reserved ui-theme && printf 'reserved'"
     )
     assert r.out == "allowed;reserved", r.out
 
@@ -227,9 +227,9 @@ def test_alias_owner_skips_blocked_plugin(sh, box: Sandbox):
     plugin_dir(
         repo,
         "blocked",
-        conf="id=blocked\nalias=ui-about\nrequires=definitely_not_a_command\nbin=impl\n",
+        conf="id=blocked\nalias=about\nrequires=definitely_not_a_command\nbin=impl\n",
     )
-    r = sh(f"{PRELUDE}plugin_alias_owner ui-about", env=scan_env(repo, box.root / "u"))
+    r = sh(f"{PRELUDE}plugin_alias_owner about", env=scan_env(repo, box.root / "u"))
     assert r.rc != 0 and r.out == "", r
 
 

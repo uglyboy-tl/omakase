@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # plugin/alias.sh - 插件 alias 的执行入口（设计见 lib/plugin/DESIGN.md「三」）：
-# api 接管（notify / screenshot / volume / brightness / power）与
+# api 接管（notify / screenshot / volume / brightness / power / about）与
 # 独立命令（`omakase <词>` 找不到内置子命令）都走这里。用户目录优先，再找仓库。
 
 # 插件 alias 不许碰的名字：ui-*/sys-* 是框架命名空间，其余是内置子命令。
-# ui-about 例外：fastfetch 插件用它替换关于输出。
 declare -ga PLUGIN_ALIAS_RESERVED=(menu plugin config 'ui-*' 'sys-*')
 
 plugin_alias_reserved() {
   local pattern
-  [ "${1:-}" = ui-about ] && return 1
   for pattern in "${PLUGIN_ALIAS_RESERVED[@]}"; do
     # shellcheck disable=SC2053 # 本意是模式匹配：ui-* / sys-*
     [[ $1 == $pattern ]] && return 0

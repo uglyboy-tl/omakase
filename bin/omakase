@@ -24,7 +24,7 @@ _version() {
 _register_commands() {
   args.name "omakase"
   args.init "Omakase 风格的 X11 桌面层：默认 bspwm + polybar + rofi + dunst"
-  args.add_options "NOTICE" "插件的 alias 就是命令，也可接管 notify / screenshot / volume / brightness / power / ui-about"
+  args.add_options "NOTICE" "插件的 alias 就是命令，也可接管 notify / screenshot / volume / brightness / power / about"
   args.add_options "NOTICE" "环境变量：OMAKASE_HOME 仓库根；XDG_CONFIG_HOME 渲染产物；XDG_STATE_HOME 状态与日志"
   args.add_options "NOTICE" "环境变量：OMAKASE_DRY_RUN=1 渲染但不重载；SELECTOR_UI=gui|tui 选择界面（默认 tui）"
   args.add_options "EXAMPLE" "menu" "打开设置菜单"
@@ -33,16 +33,17 @@ _register_commands() {
   args.add_options "version" "v" "显示版本"
 
   args.add_subcommand_exec menu "设置菜单 menu [页] [界面选项]；menu viewer 只读查看器（实现：menu/menu）" "$OMAKASE_HOME/menu/menu"
-  args.add_subcommand_from ui-about ui-about "关于本机 ui-about：输出终端系统信息" about_cli
   args.add_subcommand_exec plugin "插件管理 plugin {list|menu|theme|info|enable|disable|assemble|paths|run|toggle}" "$OMAKASE_HOME/lib/plugin/cli.sh"
   args.add_subcommand_from config/cli config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
-  args.add_subcommand_from api/backend backend "后端配置 backend [--reset <域>] [<域> [值]]" backend_cli
-  args.add_subcommand_from api/notify notify "发一条通知 notify [-e|--error] <文本>（后端 sys/notify）" notify_cli
-  args.add_subcommand_from api/screenshot screenshot "截图 screenshot [full|region]（后端 sys/screenshot）" screenshot_cli
+
   args.add_subcommand_from api/volume volume "音量 volume {up|down|mute}（后端 sys/volume）" volume_cli
   args.add_subcommand_from api/brightness brightness "亮度 brightness {up|down|get}（后端 sys/brightness）" brightness_cli
-  args.add_subcommand_exec process "后台进程启停 process {start|stop} [--settle] [--match <regex>] -- <命令> [参数…]" "$OMAKASE_HOME/lib/api/process.sh"
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
+  args.add_subcommand_from api/notify notify "发一条通知 notify [-e|--error] <文本>（后端 sys/notify）" notify_cli
+  args.add_subcommand_from api/screenshot screenshot "截图 screenshot [full|region]（后端 sys/screenshot）" screenshot_cli
+  args.add_subcommand_from api/about about "关于本机 about：输出终端系统信息" about_cli
+  args.add_subcommand_exec process "后台进程启停 process {start|stop} [--settle] [--match <regex>] -- <命令> [参数…]" "$OMAKASE_HOME/lib/api/process.sh"
+  args.add_subcommand_from api/backend backend "后端配置 backend [--reset <域>] [<域> [值]]" backend_cli
 
   args.add_subcommand_from ui-theme ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>|--colors-file [主题]] [主题名]（all 为保留值）" ui_theme_cli
   args.add_subcommand_from ui-wallpaper ui-wallpaper "动态壁纸 ui-wallpaper [--list|--current|--preview <名|all>|--refresh] [风格名]（all 为保留值；投递走 sys-wallpaper）" wallpaper_cli

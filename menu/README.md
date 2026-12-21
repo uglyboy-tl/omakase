@@ -22,7 +22,7 @@
 | `omakase ui-wallpaper` | `--list`、`--current`、`--preview all`、`<风格名>` | 壁纸页候选/当前值/切换 |
 | `omakase ui-font` | `ui-font --scope interface\|terminal` 加 `--list`、`--current`、`--preview all`、`<字体名>` | 界面字体页与终端字体页 |
 | `omakase ui-keys` | `ui-keys`、`ui-keys --align` | 快捷键页数据；TUI 使用对齐后的显示行 |
-| `omakase ui-about` | `ui-about` | 「关于」页内容，经查看器展示 |
+| `omakase about` | `about` | 「关于」页内容，经查看器展示 |
 | `omakase backend` | 无参列域、`backend <域>` 列候选、`backend <域> <值>` 设置、`backend --reset <域>` 恢复默认 | 「后端」页与单个后端选择页 |
 | `omakase plugin menu` | `--page <页面>`、`--unplaced`、`--toggles` | 计算插件菜单归属、未归属项与开关清单（首页按未归属项是否为空决定显示「插件」页） |
 | `omakase plugin run` | `plugin run <id>` | 「设备」「系统」「插件」页执行插件菜单项 |
