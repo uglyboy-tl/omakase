@@ -8,7 +8,7 @@ OMAKASE_HOME="$(cd "$TOOLS_DIR/.." && pwd)"
 source "$OMAKASE_HOME/lib/core/import.sh"
 import core/path
 path.state_dir CAPTURE_STATE_DIR
-COLORS_DIR="$OMAKASE_HOME/themes/colors"
+COLORS_DIR="$OMAKASE_HOME/themes"
 STATE_FILE="$CAPTURE_STATE_DIR/theme/current"
 
 ALL=0

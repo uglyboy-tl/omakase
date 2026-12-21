@@ -4,7 +4,7 @@
 
 原则见 [architecture.md](architecture.md)「核心边界」。四层：框架基础设施 / 系统能力 `lib/sys/` / 界面层 / 插件；外围目录 `menu/`、`themes/`、`plugins/`、`services/` 只能通过 `omakase` 或 `lib/core/` 连接其他能力。
 
-- [x] **系统能力层收口**：`lib/sys/` 放纯系统能力（无 sys- 前缀、单脚本不建子目录）；`notify` / `screenshot` / `volume` / `brightness` 的 CLI 在 `lib/api/` 且不再暴露重复的 `sys-*` 子命令；`sys-wallpaper` / `sys-session` / `sys-sxhkd` 是无公开 API 的系统命令；`sys-screensaver` 改为单文件 `lib/sys/screensaver.py`。
+- [x] **系统能力层收口**：`lib/sys/` 放纯系统能力（无 sys- 前缀、单脚本不建子目录）；`notify` / `screenshot` / `volume` / `brightness` 的 CLI 在 `lib/api/` 且不再暴露重复的 `sys-*` 子命令；`sys-wallpaper` / `sys-session` / `sys-sxhkd` 是无公开 API 的系统命令；`sys-screensaver` 协议在 `lib/sys/screensaver.sh`，服务在 `lib/sys/screensaver_service.py`。
 - [x] **统一后端配置与代码化依赖**：`omakase backend` 统一列域/候选/设置/重置；sys 组件协议收口为 `resolve [--choices] [value]`（轻运行时）与 `doctor`（重诊断，输出 `check`/`dep` 行）；删除 `lib/sys/*.requires.conf`，doctor deps 收集 `dep` 行、config 收集 `check` 行，API 命令移除 `--choices`；`volume_backend` / `brightness_backend` 也接入同一选择与校验流程。
 
 - [x] **壁纸拆层**：`sys-wallpaper` 为壁纸后端（`wallpaper_backend` / 预设 / 单图投递，无状态）；
@@ -18,36 +18,18 @@
 - **已定边界**：
   - `wallpaper` / `font` / `theme` / `screensaver` / `notify` / `volume` / `brightness` / `screenshot` /
     `power` 属于核心内置功能，不强行插件化；壁纸适配器依赖全是 `note`，屏保重依赖已在自己的
-    `lib/sys/screensaver.py` 的 `doctor` dep 行，不进入 `lib/requires.conf`。
+    `doctor` dep 行输出，不进入 `lib/requires.conf`。
   - 不开放插件 session/screensaver hook；session 只保留既有插件 `toggle` 状态重放（受显式开关控制），
     screensaver 不再调用插件实现。
   - `vendor/dynamic-wallpaper` 的 152MB 是数据体积问题，不是插件化理由；是否改为可选图集另行评估。
-- [ ] **外围目录依赖收口**：硬规则见 [architecture.md](architecture.md)「依赖方向」。当前越界点（待修）：
-  - [x] `menu/menu-about.sh:7`：插件 alias 接管移入 `lib/ui-about.sh` 命令，菜单页只调 `omakase about` 取信息
-  - [x] `menu/selector.sh:10`：`image_preview.py` 与依赖移到 `menu/python/`
-  - [x] `menu/viewer.sh:22,41`：`ansi_to_ansi.py` / `ansi_to_pango.py` 移到 `menu/python/`
-  - [x] `menu/viewer.sh:11,18`：改调 `omakase ui-theme --colors`，不再遍历 `themes/colors`
-  - [x] `menu/pages.sh:32,139`：改调 `omakase plugin menu --page/--unplaced/--has-unplaced`，插件归属查询收进插件层
-  - [x] `menu/ui.sh:7`：日志重定向改用 `lib/core` 的 path/console 原语
-  - [x] `themes/palette.sh:40`：`import config` 改为调用 `omakase config`
-  - [x] `themes/palette.sh:132`：改调 `omakase plugin theme`，不再 import plugin/common
-  - [x] `themes/palette.sh:155`：主题签名改用 `omakase plugin theme` 的 digest，不再遍历插件文件
-  - [x] `themes/palette.sh:174`：渲染引擎移到 `themes/python/render_theme.py`，签名读取同目录引擎
-  - [x] `themes/render.sh:9`：执行 `themes/python/render_theme.py`
-  - [x] `themes/cli:43`：`import api/notify` 改为调用 `omakase notify`
-  - [x] `plugins/*`、`services/*` 当前未发现直接引用 `lib/` 或其他层实现、数据文件
-  - [x] `menu/` 收口：预览/ANSI 转换随 `menu/python/` 保留在组件内；主题色路径与插件查询收进 `omakase`；首页可见性改一次轻查询，预算见 `tests/perf/budgets.txt`
-  - [x] 收口方式：主题渲染/签名输入、配置读取、通知收进 `omakase` 命令；`themes/` 不再直接依赖其他层
-  - [x] 补契约测试扫描 `themes/`：`tests/unit/test_repo_data.py` 现覆盖 `menu/`、`plugins/`、`services/`、`themes/`
+- [x] **外围目录依赖收口**：硬规则见 [architecture.md](architecture.md)「依赖方向」。
+  - [x] `menu/` 收口：`about` 调 `omakase ui-about`；预览/ANSI 转换留在 `menu/python/`；查看器统一走 `menu/ui.sh::ui_show`，颜色查询调 `omakase ui-theme --colors-file`；插件归属查询收进插件层；日志重定向改用 `lib/core` 原语
+  - [x] `themes/` 收口：只保留主题数据与 `themes/render.py`；渲染/签名/输出路径逻辑收进 `lib/theme/engine.sh`；模板归 `plugins/theme-templates/` 与 `menu/templates/`
+  - [x] `plugins/*`、`services/*` 未发现直接引用 `lib/` 或其他层实现、数据文件
+  - [x] 补契约测试扫描外围目录：`tests/unit/test_repo_data.py` 覆盖 `menu/`、`plugins/`、`services/`、`themes/`
 - [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各系统能力的外部依赖由自身 `doctor` dep 行输出；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
-- [ ] **可选主题适配组件化**：`themes/render.conf` 中第三方应用输出（alacritty / ghostty / urxvt /
-      zathura / btop / fcitx5 等）可逐步改成可选组件自带的 `render.conf` + 模板；核心只留框架 UI 产物
-      （rofi / 菜单 / viewer 等）。
-- [ ] **`ui-theme` 切换延迟进一步优化（可选，暂不做）**：当前保留 Omakase/themes 边界后，
-      full 8.5x / same 4.8x（见 `tests/perf/budgets.txt`）；剩余大头是 themes 子进程启动和插件 manifest 预取。
-      备选方案：父进程拉起 themes 子进程后，用 FIFO/临时输入协议与 manifest 预取并行（预计省约 4-5ms，
-      代价是通信/清理逻辑）；`python3 -S` 约省 3ms 但影响 site/覆盖率采集；manifest 内部拆并行收益 <1ms。
-      签名与渲染、重载已并行，嵌套 `omakase` 回调已消除。
+- [x] **主题适配组件化**：第三方应用渲染声明与模板收进 `plugins/theme-templates/`（`render.conf` + `templates/`）；菜单 rofi 模板归 `menu/templates/` + `menu/render.conf`；`themes/` 只留主题数据与 `render.py`。
+- [x] **`ui-theme` 切换延迟优化**：删除 `themes/cli` 子进程与 `plugin theme` manifest 协议；`lib/theme/engine.sh` 在同进程解析 `menu/render.conf` + active 插件 `render.conf`，解析时缓存目标/模板/输出路径；签名改为单次 `cat + cksum`，并用 `python3 -S`；同名路径通过 `REPLY` 取签名，不再因命令替换重复装载目标，也延迟加载 `api/notify`。当前约 full 5.7x / same 2.7x（见 `tests/perf/budgets.txt`）；旧 FIFO manifest 预取方案随 manifest 删除作废。
 - 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
 
 ## setup 优化
@@ -71,8 +53,7 @@
   用户级二进制小工具另见「小工具安装」）；
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
   AI/agent/本地模型/听写；硬件机型补丁与 dGPU 切换
-- [x] 「关于」页拆分：`fastfetch` 独立为 `plugins/fastfetch`（`alias=about`，缺依赖自动回退到内置系统信息）；
-  about 命令只输出终端信息（`lib/ui-about.sh`，插件 alias 可接管）；查看器通过 `omakase menu viewer` 复用 `menu/viewer.sh`；`menu/menu-about.sh` 只把 `omakase about` 交给查看器。后续不满意直接改插件。
+- [x] 「关于」页：`fastfetch` 独立为 `plugins/fastfetch`（`alias=ui-about`，缺依赖自动回退到内置系统信息）；`lib/ui-about.sh` 只输出终端信息，`menu/menu-about.sh` 通过 `ui_show` 展示 `omakase ui-about`。
 
 ## menu 优化
 
@@ -80,8 +61,11 @@
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
 - [ ] `plugin toggle --list` 是否应迁移到 `plugin menu` 下：先核对查询类子命令的归属，并重新评估
       `toggle` / `menu` 的子命令与参数命名，避免同一类列表查询分散在两个入口。
-- [ ] 复核 `ui-theme --colors`：确认它当前的含义、调用方和是否仍需要作为公开参数；它与其他 `ui-*`
-      的参数风格不一致，后续决定是收进统一查询接口、改名还是仅保留内部使用。
+- [x] 复核 `ui-theme --colors`：确认它用于查看器取当前主题 `colors.toml` 路径；已改名 `--colors-file`，
+      名称明确为文件查询，保留 `-C` 简写。
+- [ ] 查看器颜色依赖：rofi 查看器目前经 `menu/ui.sh::_ui_colors_file` 调用 `omakase ui-theme --colors-file`
+      取当前主题 `colors.toml`，再传给 `ansi_to_pango.py`；fzf 查看器已不依赖 `colors.toml`（颜色交给终端主题）。
+      后续可评估把 `--colors-file` 查询从 rofi 适配器上移到 `ui_show` 注入，或统一收口查看器颜色接口。
 - [ ] 插件弹窗菜单与 rofi 解耦：插件中直接弹 rofi 的菜单（如 calendar / launcher / powermenu /
       wifi / bluetooth / audio-output / default-apps 等）后续评估改为经 `omakase menu --gui` 或统一
       界面接口调用，让功能与具体展示后端解耦。
@@ -89,8 +73,7 @@
       评估统一的界面调用入口与后端适配方式。
 - [ ] menu 页面结构复用：toggles / backends / plugins 的「列表 → 按 index 回查 → 执行动作」结构相似，
       后续评估统一页面模型或公共 helper。
-- [ ] 主题页与壁纸页抽象：theme / wallpaper 页面结构很相似，后续评估公共选择页；同时复核 keys 页面
-      与它们不一致的结构，确定是否需要统一选择页协议。
+- [x] 主题/壁纸页与 keys 结构复核：theme / wallpaper / interface-font / terminal-font 已统一走 `page_pick`；keys 页是执行选中命令而非设置值，保留 `ui_select` 专用分支，不强行统一。
 
 ## 小工具安装（binup）
 
@@ -112,7 +95,7 @@
 
 - [ ] bash 行覆盖率仍偏低（约 58.4%）：低于 40% 的插件（`audio-output` / `default-apps` / `wifi` 等）
       尚未补齐，`plugins/` 46.8%、`menu/` 62.7%；决定是补用例还是接受插件装配分支不测
-- [ ] 真 D-Bus / GLib 会话集成不自动化：`lib/sys/screensaver.py` 主循环与 D-Bus 适配层目前只用假模块
+- [ ] 真 D-Bus / GLib 会话集成不自动化：`lib/sys/screensaver_service.py` 主循环与 D-Bus 适配层目前只用假模块
       测接线；真实会话（ScreenSaver 服务、Inhibit/UnInhibit、PrepareForSleep）仍靠人工
 - [ ] 端到端 `setup → 渲染 → doctor → uninstall` 没有自动化（见 `docs/known-issues.md`）；
       `bin/omakase-setup` 因改系统状态仍只靠 `--dry-run` 人工过

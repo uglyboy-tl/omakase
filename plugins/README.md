@@ -16,7 +16,7 @@ CLI 的 `plugin_find`、静态 include 路径等按 id 定位）。
 ├── defaults.conf    可选：本插件自己的配置默认值
 ├── polybar.ini      可选：放它就等于声明 bar 模块
 ├── bindings.sxhkd   可选：非空就等于声明键位片段
-├── render.conf      可选：本插件的渲染声明（格式同 themes/render.conf）
+├── render.conf      可选：本插件的渲染声明（格式同 menu/render.conf）
 ├── *.tpl            可选：配合 render.conf 的模板
 └── toggle           可选：可执行即是开关（契约见 docs/extending.md）
 ```
@@ -51,7 +51,6 @@ omakase plugin list                 发现的插件与状态
 omakase plugin info <id>            字段、槽位、缺失依赖
 omakase plugin enable|disable <id>  写入启用列表 → 重建生成物 → 重载
 omakase plugin assemble             按启用列表重建 polybar / sxhkd 装配产物
-omakase plugin theme                给主题渲染的 active 插件 render.conf 目标与模板校验和
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖会明确报错）
 omakase plugin toggle [--list] [<id> [0|1]]  开关：列出 / 翻转 / 设值（缺依赖的开启会被拒）
                                     --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列；声明 @status 时后台同步真实状态到 .toggle
@@ -85,7 +84,7 @@ omakase <alias>                     alias 里声明的命令
 的文件名），然后写模板。`omakase ui-theme` 会一并渲染，产物按插件分目录落盘，例如
 `~/.config/rofi/plugins/<id>/<名字>.rasi`，不会和别人的名字撞上。
 
-加一个产物只改插件目录，`themes/render.conf` 与 `bin/omakase` 都不用动。
+加一个产物只改插件目录，`menu/render.conf` 与 `bin/omakase` 都不用动。
 
 ## 配置
 

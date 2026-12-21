@@ -4,24 +4,25 @@
 
 ## 加主题
 
-一个主题 = `colors/<名字>/colors.toml`（只写真色值，派生色由渲染引擎 `themes/python/render_theme.py` 算）+ 可选的 `preview.jpg`。
+一个主题 = `themes/<名字>/colors.toml`（只写真色值，派生色由渲染引擎 `themes/render.py` 算）+ 可选的 `preview.jpg`。
 放两处之一：
 
 | 想做什么 | 放哪 |
 |---|---|
-| 贡献给仓库 | `themes/colors/<名字>/` |
-| 自己用 | `~/.config/omakase/themes/colors/<名字>/` |
+| 贡献给仓库 | `themes/<名字>/` |
+| 自己用 | `~/.config/omakase/themes/<名字>/` |
 
 两处同名时**用户目录整只覆盖**仓库那份（不合并键），`omakase ui-theme --list` 只列一次。
-用户目录的 `themes/templates/` 也一样，同名模板优先于仓库模板。
+用户目录的 `themes/templates/` 可覆盖 `menu/templates/` 下的菜单模板；插件模板由用户插件覆盖。
 
 覆盖时 `colors.toml` 要写全模板用到的键（照抄一份仓库主题最稳）：少键的后果是渲染直接失败，
 报「引用了未定义的变量」，而不是悄悄少一行颜色。`preview.jpg` 是例外 —— 用户主题没铺时
 `omakase ui-theme --preview` 会回落到仓库同名主题的预览图。
 
-新产物（换模板 / 加一个应用）不在这里做：写到 `themes/render.conf`（仓库）或某个插件的
+新产物（换模板 / 加一个应用）不在这里做：官方模板在 `plugins/theme-templates/`，菜单自己的 rofi 模板在
+`menu/templates/`（声明在 `menu/render.conf`，模板路径相对 `menu/`）；若某个应用单独提供模板，写进对应插件的
 `render.conf`（`plugins/<id>/render.conf`，模板相对插件目录）即可。
-只想换一份模板、不想动仓库时，把它放进 `~/.config/omakase/themes/templates/` 下同名路径即可覆盖。
+只想换一份菜单模板、不想动仓库时，把它放进 `~/.config/omakase/themes/templates/` 下同名路径即可覆盖（相对 `menu/templates/` 的路径）。
 
 ## 加开关
 

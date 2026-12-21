@@ -44,7 +44,7 @@ _register_commands() {
   args.add_subcommand_exec process "后台进程启停 process {start|stop} [--settle] [--match <regex>] -- <命令> [参数…]" "$OMAKASE_HOME/lib/api/process.sh"
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
-  args.add_subcommand_from ui-theme ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>|--colors [主题]] [主题名]（all 为保留值）" ui_theme_cli
+  args.add_subcommand_from ui-theme ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>|--colors-file [主题]] [主题名]（all 为保留值）" ui_theme_cli
   args.add_subcommand_from ui-wallpaper ui-wallpaper "动态壁纸 ui-wallpaper [--list|--current|--preview <名|all>|--refresh] [风格名]（all 为保留值；投递走 sys-wallpaper）" wallpaper_cli
   args.add_subcommand_from ui-font ui-font "换字体 ui-font [--scope interface|terminal] [--list|--current] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli

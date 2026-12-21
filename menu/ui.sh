@@ -287,7 +287,7 @@ ui_line_at() { # <输出变量> <列表> <索引>
 }
 
 _ui_colors_file() {
-  omakase ui-theme --colors 2> /dev/null || true
+  omakase ui-theme --colors-file 2> /dev/null || true
 }
 
 _ui_tick() { # <fd> <秒>：等一个 tick（沙盒里没有真 sleep 也不空转）

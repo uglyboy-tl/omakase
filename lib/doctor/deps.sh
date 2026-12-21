@@ -124,8 +124,8 @@ _deps_toggle_rows() {
 
 _deps_render_rows() {
   local line app flags seen_apps=" "
-  if render_targets > /dev/null 2>&1; then
-    for line in "${_RENDER_TARGETS[@]}"; do
+  if theme_render_targets > /dev/null 2>&1; then
+    for line in "${_THEME_RENDER_TARGETS[@]}"; do
       IFS='|' read -r app _ _ _ flags <<< "$line"
       [[ ",$flags," == *",always,"* ]] && continue
       case " $seen_apps " in *" $app "*) continue ;; esac

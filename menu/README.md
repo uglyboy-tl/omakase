@@ -18,7 +18,7 @@
 
 | 命令 | menu 中的调用形式 | 用途 |
 |---|---|---|
-| `omakase ui-theme` | `--list`、`--current`、`--preview all`、`--colors`、`<主题名>` | 主题页候选/当前值/切换；查看器取当前调色板 |
+| `omakase ui-theme` | `--list`、`--current`、`--preview all`、`--colors-file`、`<主题名>` | 主题页候选/当前值/切换；查看器取当前 `colors.toml` 路径 |
 | `omakase ui-wallpaper` | `--list`、`--current`、`--preview all`、`<风格名>` | 壁纸页候选/当前值/切换 |
 | `omakase ui-font` | `ui-font --scope interface\|terminal` 加 `--list`、`--current`、`--preview all`、`<字体名>` | 界面字体页与终端字体页 |
 | `omakase ui-keys` | `ui-keys`、`ui-keys --align` | 快捷键页数据；TUI 使用对齐后的显示行 |

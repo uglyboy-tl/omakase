@@ -18,10 +18,9 @@ plugin_cli() {
 
   # list.sh
   args.add_subcommand_from plugin/list list "列出发现的插件与状态" plugin_list_cli
-  # query.sh / theme.sh
+  # query.sh
   args.add_subcommand_from plugin/query menu "给菜单用的清单：一行一个「id<TAB>菜单标签」" plugin_menu_cli
   args.add_subcommand_from plugin/query paths "第一方插件里某个文件的 id 与路径 paths <文件名>" plugin_paths_cli
-  args.add_subcommand_from plugin/theme theme "主题渲染输入：active 插件的 render.conf 目标与模板校验和" plugin_theme_cli
   # info.sh
   args.add_subcommand_from plugin/info info "展开一个插件的字段 info <id>" plugin_info_cli
   # manage.sh

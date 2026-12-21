@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import shutil
 
-from support.omakase import REPO_ROOT, Sandbox, run_cli
+from support.omakase import REPO_ROOT, Sandbox
 
-PRELUDE = 'source "$OMAKASE_HOME/themes/render.sh"\n'
+PRELUDE = "import theme/engine\n"
 
 
 def prepare(box: Sandbox, *, user: bool = False) -> dict[str, str]:
@@ -18,89 +18,62 @@ def prepare(box: Sandbox, *, user: bool = False) -> dict[str, str]:
     shutil.copytree(REPO_ROOT / "themes", themes)
     env = {
         "OMAKASE_THEMES_DIR": str(themes),
-        "RENDER_CONF_FILE": str(themes / "render.conf"),
         "THEMES_USER_DIR": str(box.home / "user-themes"),
     }
     if user:
-        (box.home / "user-themes" / "colors").mkdir(parents=True)
+        (box.home / "user-themes").mkdir(parents=True)
         (box.home / "user-themes" / "templates").mkdir(parents=True)
     return env
 
 
-def theme_inputs(box: Sandbox, env: dict[str, str]) -> dict[str, str]:
-    """主题不自行读配置/插件：测试相当于调用方，按当前沙盒状态注入输入。"""
-    cfg = run_cli(
-        box,
-        ["config", "ui_font_family", "ui_font_size", "nerd_font"],
-        extra_env=env,
-    ).assert_rc(0)
-    vals = (cfg.out_lines + ["", "", ""])[:3]
-    manifest = run_cli(box, ["plugin", "theme"], extra_env=env).assert_rc(0).out
-    return {
-        **env,
-        "OMAKASE_THEME_INPUTS_READY": "1",
-        "OMAKASE_THEME_FONT_FAMILY": vals[0],
-        "OMAKASE_THEME_FONT_SIZE": vals[1],
-        "OMAKASE_THEME_FONT_ICON": vals[2],
-        "OMAKASE_THEME_PLUGIN_MANIFEST": manifest,
-    }
-
-
 def test_targets_include_plugin_declarations(sh, box: Sandbox):
-    env = theme_inputs(box, prepare(box))
-    r = sh(f"{PRELUDE}render_targets", env=env).assert_rc(0)
+    env = prepare(box)
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(0)
     for name in (
         "plugins/launcher/launcher.rasi.tpl",
         "plugins/powermenu/powermenu.rasi.tpl",
         "plugins/calendar/calendar.rasi.tpl",
+        "plugins/theme-templates/templates/rofi.rasi.tpl",
     ):
         assert name in r.out, name
 
 
-def test_center_conf_does_not_list_plugin_products(sh, box: Sandbox):
+def test_menu_conf_does_not_list_plugin_products(sh, box: Sandbox):
     env = prepare(box)
-    r = sh('printf "%s" "$(cat "$RENDER_CONF_FILE")"', env=env).assert_rc(0)
+    r = sh('printf "%s" "$(cat "$MENU_RENDER_CONF")"', env=env).assert_rc(0)
     assert "plugins/launcher/launcher.rasi.tpl" not in r.out
 
 
 def test_theme_dir_precedence(sh, box: Sandbox):
     env = prepare(box, user=True)
     user = box.home / "user-themes"
-    shutil.copytree(REPO_ROOT / "themes" / "colors" / "nord", user / "colors" / "nord")
+    shutil.copytree(REPO_ROOT / "themes" / "nord", user / "nord")
     code = f"""{PRELUDE}
 theme_dir nord; printf '%s|' "$REPLY"
 theme_dir gruvbox; printf '%s' "$REPLY"
 """
     r = sh(code, env=env).assert_rc(0)
-    repo = box.home / "themes" / "colors"
-    assert r.out == f"{user / 'colors' / 'nord'}|{repo / 'gruvbox'}", r.out
+    repo = box.home / "themes"
+    assert r.out == f"{user / 'nord'}|{repo / 'gruvbox'}", r.out
 
 
 def test_theme_dir_rejects_traversal(sh, box: Sandbox):
     sh(f"{PRELUDE}theme_dir ../etc", env=prepare(box)).assert_rc(1)
 
 
-def test_theme_validate(sh, box: Sandbox):
-    # theme_validate 在 themes/cli 里（render.sh 只管执行，不定义它）
-    cli = 'source "$OMAKASE_HOME/themes/cli"\n'
-    env = prepare(box)
-    sh(f"{cli}theme_validate nord", env=env).assert_rc(0)
-    sh(f"{cli}theme_validate nosuch", env=env).assert_rc(1)
-
-
 def test_theme_preview_falls_back_to_repo(sh, box: Sandbox):
     env = prepare(box, user=True)
     user = box.home / "user-themes"
     # 只覆盖调色板、不带预览图：这样才验证「回落到仓库同名主题的预览」
-    (user / "colors" / "nord").mkdir(parents=True)
-    shutil.copy(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml", user / "colors" / "nord")
+    (user / "nord").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "themes" / "nord" / "colors.toml", user / "nord")
     code = f"""{PRELUDE}
 theme_preview nord; printf '%s|' "$REPLY"
 theme_preview nosuch; printf '%s' "$REPLY"
 """
     r = sh(code, env=env).assert_rc(0)
     # 用户目录那份没有预览图时会回落到仓库同名主题
-    repo_nord = box.home / "themes" / "colors" / "nord"
+    repo_nord = box.home / "themes" / "nord"
     assert r.out == f"{repo_nord / 'preview.jpg'}|", r.out
 
 
@@ -108,60 +81,66 @@ def test_user_template_wins(sh, box: Sandbox):
     env = prepare(box, user=True)
     user = box.home / "user-themes"
     (user / "templates" / "rofi").mkdir(parents=True)
-    mine = user / "templates" / "rofi" / "base.rasi.tpl"
+    mine = user / "templates" / "rofi" / "viewer.rasi.tpl"
     mine.write_text("user-template {{ background }}\n")
-    code = f"""{PRELUDE}
-render_template_path rofi/base.rasi.tpl; printf '%s|' "$REPLY"
-render_template_path rofi/viewer.rasi.tpl; printf '%s' "$REPLY"
-"""
-    r = sh(code, env=env).assert_rc(0)
-    repo = box.home / "themes" / "templates"
-    assert r.out == f"{mine}|{repo / 'rofi' / 'viewer.rasi.tpl'}", r.out
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(0)
+    repo = REPO_ROOT / "menu" / "templates"
+    assert f"rofi|{mine}|rofi/omakase-viewer.rasi||" in r.out
+    assert f"rofi|{repo / 'rofi' / 'menu.rasi.tpl'}|rofi/omakase-menu.rasi||" in r.out
+
+
+def test_render_declaration_rejects_escaping_template(sh, box: Sandbox):
+    env = prepare(box)
+    conf = box.home / "bad-render.conf"
+    conf.write_text("app|../outside.tpl|out.conf||\n")
+    env["MENU_RENDER_CONF"] = str(conf)
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(1)
+    assert "相对路径" in r.err, r
 
 
 def test_missing_key_fails_without_output(sh, box: Sandbox):
-    env = theme_inputs(box, prepare(box))
+    env = prepare(box)
     themes = box.home / "themes"
     broken = box.home / "broken.toml"
-    text = (themes / "colors" / "nord" / "colors.toml").read_text()
+    text = (themes / "nord" / "colors.toml").read_text()
     broken.write_text(
         "".join(line for line in text.splitlines(True) if not line.startswith("cyan"))
     )
     out = box.home / "broken.rasi"
     code = f"""{PRELUDE}
-render_file "{broken}" "{themes}/templates/rofi/base.rasi.tpl" "{out}"
+theme_render_file "{broken}" "$OMAKASE_HOME/plugins/theme-templates/templates/rofi.rasi.tpl" "{out}"
 """
     sh(code, env=env).assert_rc(1)
     assert not out.exists()
 
 
 def test_state_dir_failure_is_reported(sh, box: Sandbox):
-    env = theme_inputs(box, prepare(box))
+    env = prepare(box)
     blocker = box.home / "state-block"
     blocker.write_text("not a dir")
     env["XDG_STATE_HOME"] = str(blocker)
-    r = sh(f"{PRELUDE}render_theme nord", env=env).assert_rc(1)
+    r = sh(f"{PRELUDE}theme_render_outputs nord", env=env).assert_rc(1)
     assert "状态目录" in r.err, r
 
 
 def signature(sh, box: Sandbox, env: dict[str, str], theme: str = "") -> str:
-    code = f'source "$OMAKASE_HOME/themes/palette.sh"\nrender_signature {theme}'.rstrip()
-    return sh(code, env=theme_inputs(box, env)).assert_rc(0).out
+    code = f'{PRELUDE}theme_render_signature {theme}\nprintf "%s" "$REPLY"'.strip()
+    return sh(code, env=env).assert_rc(0).out
 
 
 def test_signature_tracks_user_theme_template_and_font(sh, box: Sandbox):
     env = prepare(box, user=True)
     user = box.home / "user-themes"
-    shutil.copytree(REPO_ROOT / "themes" / "colors" / "nord", user / "colors" / "mine")
+    shutil.copytree(REPO_ROOT / "themes" / "nord", user / "mine")
 
     before = signature(sh, box, env)
-    with (user / "colors" / "mine" / "colors.toml").open("a") as fh:
+    with (user / "mine" / "colors.toml").open("a") as fh:
         fh.write("\n# tweak\n")
     assert signature(sh, box, env) != before, "改用户主题后签名该变"
 
     before = signature(sh, box, env)
     (user / "templates" / "rofi").mkdir(parents=True)
-    (user / "templates" / "rofi" / "base.rasi.tpl").write_text("v2\n")
+    (user / "templates" / "rofi" / "viewer.rasi.tpl").write_text("v2\n")
     assert signature(sh, box, env) != before, "改用户模板后签名该变"
 
     before = signature(sh, box, env)
@@ -173,18 +152,30 @@ def test_signature_tracks_user_theme_template_and_font(sh, box: Sandbox):
     assert signature(sh, box, env) == before, "与渲染无关的键不该影响签名"
 
 
+def test_signature_rejects_missing_theme(sh, box: Sandbox):
+    env = prepare(box)
+    sh(f"{PRELUDE}theme_render_signature no-such-theme", env=env).assert_rc(1)
+
+
+def test_signature_rejects_missing_template(sh, box: Sandbox):
+    env = prepare(box)
+    (box.root / "bad-render.conf").write_text("app|missing.tpl|out.conf||\n")
+    env["MENU_RENDER_CONF"] = str(box.root / "bad-render.conf")
+    sh(f"{PRELUDE}theme_render_signature nord", env=env).assert_rc(1)
+
+
 def test_signature_can_be_scoped_to_one_theme(sh, box: Sandbox):
     env = prepare(box, user=True)
     user = box.home / "user-themes"
-    shutil.copytree(REPO_ROOT / "themes" / "colors" / "nord", user / "colors" / "nord")
-    shutil.copytree(REPO_ROOT / "themes" / "colors" / "nord", user / "colors" / "mine")
+    shutil.copytree(REPO_ROOT / "themes" / "nord", user / "nord")
+    shutil.copytree(REPO_ROOT / "themes" / "nord", user / "mine")
 
     nord = signature(sh, box, env, "nord")
-    with (user / "colors" / "mine" / "colors.toml").open("a") as fh:
+    with (user / "mine" / "colors.toml").open("a") as fh:
         fh.write("\n# touch\n")
     assert signature(sh, box, env, "nord") == nord, "别的主题不该影响当前主题的签名"
 
-    with (user / "colors" / "nord" / "colors.toml").open("a") as fh:
+    with (user / "nord" / "colors.toml").open("a") as fh:
         fh.write("\n# touch\n")
     assert signature(sh, box, env, "nord") != nord, "该主题自身的改动要算进去"
 
@@ -213,8 +204,7 @@ def test_signature_tracks_active_plugin_template(sh, box: Sandbox):
     (plugin / "tpl.tpl").write_text("color = {{ foreground }}\n")
     after = signature(sh, box, env)
     assert after != before
-    env = theme_inputs(box, env)
-    r = sh(f"{PRELUDE}render_targets", env=env).assert_rc(0)
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(0)
     assert f"app|{plugin / 'tpl.tpl'}|out.conf||" in r.out
 
 

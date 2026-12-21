@@ -99,7 +99,7 @@ def sh(box: Sandbox):
 
 @pytest.fixture
 def py(box: Sandbox):
-    """跑 lib、menu/python 或 themes/python 下当命令用的脚本：`py("ui_keys.py", "--align", stdin="a\tb")`。"""
+    """跑 lib、menu/python 或 themes 下当命令用的脚本：`py("ui_keys.py", "--align", stdin="a\tb")`。"""
 
     def _py(script: str, *argv: str, stdin: str = "", env: dict[str, str] | None = None):
         return run_py(box, script, *argv, stdin=stdin, extra_env=env)
@@ -109,7 +109,7 @@ def py(box: Sandbox):
 
 @pytest.fixture(scope="session")
 def py_lib():
-    """把 lib、menu/python 与 themes/python 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
+    """把 lib、menu/python 与 themes 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
     for path in PY_DIRS:
         text = str(path)
         if text not in sys.path:

@@ -76,12 +76,14 @@ def test_foreign_file_is_backed_up_once(run, box: Sandbox):
 
 def test_broken_template_leaves_no_partial_output(run, box: Sandbox):
     """事务性：一个模板失败，整套都不提交。"""
-    themes = box.home / "themes"
-    shutil.copytree(REPO_ROOT / "themes", themes)
-    (themes / "templates" / "zz-broken.tpl").write_text("x = {{ no_such_var }}\n")
-    conf = themes / "render.conf"
-    conf.write_text(conf.read_text() + "zz|zz-broken.tpl|zz/out.conf||always\n")
-    env = {"OMAKASE_THEMES_DIR": str(themes), "RENDER_CONF_FILE": str(conf)}
+    menu = box.home / "menu"
+    menu.mkdir()
+    shutil.copy(REPO_ROOT / "menu" / "render.conf", menu / "render.conf")
+    shutil.copytree(REPO_ROOT / "menu" / "templates", menu / "templates")
+    (menu / "templates" / "zz-broken.tpl").write_text("x = {{ no_such_var }}\n")
+    conf = menu / "render.conf"
+    conf.write_text(conf.read_text() + "zz|templates/zz-broken.tpl|zz/out.conf||always\n")
+    env = {"MENU_RENDER_CONF": str(conf)}
     run("ui-theme", "nord", env=env).assert_rc(1)
     assert not (box.config / "zz" / "out.conf").exists()
 
@@ -90,7 +92,7 @@ def test_list_and_current(run):
     names = run("ui-theme", "--list").assert_rc(0).out_lines
     assert "nord" in names and "gruvbox" in names, names
     for name in names:
-        assert (REPO_ROOT / "themes" / "colors" / name / "colors.toml").is_file(), name
+        assert (REPO_ROOT / "themes" / name / "colors.toml").is_file(), name
     run("ui-theme", "nord").assert_rc(0)
     assert run("ui-theme", "--current").out.strip() == "nord"
 
@@ -105,9 +107,9 @@ def test_theme_name_traversal_is_rejected(run):
 
 def test_user_theme_overrides_repo_one(run, box: Sandbox):
     user = box.home / "user-themes"
-    target = user / "colors" / "nord"
+    target = user / "nord"
     target.mkdir(parents=True)
-    palette = (REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml").read_text()
+    palette = (REPO_ROOT / "themes" / "nord" / "colors.toml").read_text()
     target.joinpath("colors.toml").write_text(palette.replace("#2e3440", "#101010"))
     env = {"THEMES_USER_DIR": str(user)}
     run("ui-theme", "nord", env=env).assert_rc(0)
@@ -117,27 +119,27 @@ def test_user_theme_overrides_repo_one(run, box: Sandbox):
 
 def test_user_theme_is_listed_once(run, box: Sandbox):
     user = box.home / "user-themes"
-    (user / "colors" / "nord").mkdir(parents=True)
-    shutil.copy(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml", user / "colors" / "nord")
-    (user / "colors" / "mine").mkdir(parents=True)
-    shutil.copy(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml", user / "colors" / "mine")
+    (user / "nord").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "themes" / "nord" / "colors.toml", user / "nord")
+    (user / "mine").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "themes" / "nord" / "colors.toml", user / "mine")
     names = run("ui-theme", "--list", env={"THEMES_USER_DIR": str(user)}).out_lines
     assert names.count("nord") == 1, names
     assert "mine" in names and "gruvbox" in names, names
 
 
 def test_colors_query_current_first_and_user_override(run, box: Sandbox):
-    first = run("ui-theme", "--colors").assert_rc(0).out.strip()
+    first = run("ui-theme", "--colors-file").assert_rc(0).out.strip()
     assert Path(first).is_file() and first.endswith("/colors.toml"), first
     run("ui-theme", "nord").assert_rc(0)
-    expected = str(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml")
-    assert run("ui-theme", "--colors").out.strip() == expected
-    assert run("ui-theme", "--colors", "nord").out.strip() == expected
-    run("ui-theme", "--colors", "no-such-theme").assert_rc(1)
+    expected = str(REPO_ROOT / "themes" / "nord" / "colors.toml")
+    assert run("ui-theme", "--colors-file").out.strip() == expected
+    assert run("ui-theme", "--colors-file", "nord").out.strip() == expected
+    run("ui-theme", "--colors-file", "no-such-theme").assert_rc(1)
 
     user = box.home / "user-themes"
-    target = user / "colors" / "nord" / "colors.toml"
+    target = user / "nord" / "colors.toml"
     target.parent.mkdir(parents=True)
-    target.write_text((REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml").read_text())
+    target.write_text((REPO_ROOT / "themes" / "nord" / "colors.toml").read_text())
     env = {"THEMES_USER_DIR": str(user)}
-    assert run("ui-theme", "--colors", "nord", env=env).out.strip() == str(target)
+    assert run("ui-theme", "--colors-file", "nord", env=env).out.strip() == str(target)

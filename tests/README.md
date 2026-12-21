@@ -35,7 +35,7 @@ uv run pytest --product-cov -n0   # 覆盖率：python 子进程 + bash 行
 |---|---|
 | `box` | 沙盒：`HOME` 与 XDG 根指向 `tmp_path`，`PATH` 只留 stub |
 | `run` / `run_shared` | 调 `bin/omakase`；`run_shared` 是模块级共享沙盒，只给只读命令 |
-| `sh` / `py` | 子 bash 调 `lib/` 内部函数 / 跑 `lib/`、`menu/python/` 或 `themes/python/` 的命令脚本 |
+| `sh` / `py` | 子 bash 调 `lib/` 内部函数 / 跑 `lib/`、`menu/python/` 或 `themes/` 的命令脚本 |
 | `stub` / `script` | 假外部命令（空实现 / 自定义逻辑），调用记进 `box.called()` |
 | `repo` | 仓库根（只读） |
 

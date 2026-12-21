@@ -28,10 +28,10 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 4. **外围组件**：通过清晰边界接入，而不是把实现揉进核心。
    - **`menu/` 是 Omakase 的前端**：只通过 `omakase` 命令获取数据和执行动作，额外只用
      `lib/core/`；不 import 其他 `lib/`，不直接读 `plugins/`、`themes/` 的数据，也不承载业务实现。
-   - **`themes/` 是独立主题功能**：拥有调色板、模板、渲染声明、渲染引擎和动作服务，只依赖
-     自身与 `lib/core/`；不调用 `omakase`，也不直接读配置、插件数据或当前主题状态。
-     `omakase ui-theme` 在命令/动作服务层面依赖它，负责准备输入、维护当前主题状态、重载与通知；
-     主题不反向依赖 Omakase 的实现。
+   - **`themes/` 只提供主题数据与渲染引擎**：存放 `<名字>/colors.toml`、`preview.jpg` 与单文件
+     `render.py`；不发现/管理主题、不读模板声明或插件数据、不处理输出路径/状态/重载。
+     调用方（`lib/theme/engine.sh` / `omakase ui-theme`）负责主题目录、模板目标、输入与重载；
+     模板归 `plugins/theme-templates/` 与 `menu/` 各自声明。
    - **`plugins/` 是可拔插单元**：只通过 `omakase` 命令和公开槽位接入，不 source/import 任意
      `lib/`，插件之间不互相依赖。第一方与第三方遵守同一契约；核心不按插件 id 分支，也不开放
      任意 session/screensaver 生命周期 hook。

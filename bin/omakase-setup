@@ -439,7 +439,11 @@ install() {
     theme="$(cat "$state_file")"
   fi
   if [ -z "$theme" ]; then
-    theme="$(ls "$ROOT/themes/colors" 2> /dev/null | head -n1 || true)"
+    theme="$(for d in "$ROOT"/themes/*/; do
+      [ -f "$d/colors.toml" ] || continue
+      d="${d%/}"
+      printf '%s\n' "${d##*/}"
+    done | head -n1 || true)"
   fi
   if [ -z "$theme" ]; then
     warn "仓库里没有主题，跳过渲染"

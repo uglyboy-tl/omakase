@@ -8,10 +8,8 @@ _self="$(readlink -f "${BASH_SOURCE[0]}")"
 _root="$(readlink -f "${_self%/*}/../..")"
 source "${_root}/lib/core/import.sh"
 
-import core/args config/engine doctor/report doctor/config doctor/deps doctor/plugin doctor/env doctor/render doctor/wiring doctor/media \
-  plugin/alias plugin/theme ui-keys sys/sxhkd version
-# themes/ 是独立层：诊断要读它的内部（细粒度查询），只能 source。
-source "${_root}/themes/palette.sh"
+import core/args config/engine theme/engine doctor/report doctor/config doctor/deps doctor/plugin doctor/env doctor/render doctor/wiring doctor/media \
+  plugin/alias ui-keys sys/sxhkd version
 unset _self _root
 
 doctor() {
@@ -42,28 +40,14 @@ _register() {
   args.add_subcommand artifacts "产物清单：本项目会写入的文件（一行一个绝对路径）" artifacts_cli
 }
 
-_doctor_theme_inputs() {
-  local family size icon manifest=""
-  omakase_conf_var family ui_font_family
-  omakase_conf_var size ui_font_size
-  omakase_conf_var icon nerd_font
-  manifest="$(plugin_theme_manifest)" || manifest=""
-  export OMAKASE_THEME_INPUTS_READY=1
-  export OMAKASE_THEME_FONT_FAMILY="$family"
-  export OMAKASE_THEME_FONT_SIZE="$size"
-  export OMAKASE_THEME_FONT_ICON="$icon"
-  export OMAKASE_THEME_PLUGIN_MANIFEST="$manifest"
-}
-
 main() {
   _register
-  _doctor_theme_inputs
   args.process "$@"
 
   local format=human verbose=0
   args.has "--json" && format=json
   args.has "--verbose" && verbose=1
-  render_fonts_load
+  theme_fonts_load
   _report_begin "$format" "$verbose"
   trap 'rm -f "$_REPORT_FILE"' EXIT
   deps_prepare

@@ -49,8 +49,7 @@ menu/        界面层：page.sh（页面流程与查看包装）+ ui.sh（界�
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现
 defaults/    配置默认值与默认键位片段
-themes/      主题层：colors/、templates/、render.conf、palette.sh（声明与查询）、
-             render.sh（渲染执行）、python/（渲染引擎）、cli（主题动作服务）
+themes/      主题数据：<名字>/colors.toml + preview.jpg，以及 render.py（纯渲染引擎）
 tools/       开发工具：capture.sh（生成主题预览图，机器相关参数在 capture.conf）
 vendor/      第三方代码与资源（dynamic-wallpaper 子模块）
 tests/       纯 assert 的用例 + 静态检查
@@ -75,5 +74,5 @@ tests/       纯 assert 的用例 + 静态检查
 
 `vendor/dynamic-wallpaper` 是 git submodule，只供动态壁纸读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
-主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源与许可。
+主题配色来自各上游项目，逐套在 `themes/<名字>/colors.toml` 文件头注明来源与许可。
 预览图相关代码源自 kittytgp（Apache-2.0），全文见 `menu/python/LICENSE.kittytgp`。

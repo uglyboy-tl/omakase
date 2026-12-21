@@ -51,9 +51,7 @@ def test_path_config_dir_follows_xdg(sh, box: Sandbox):
 
 
 def test_render_dest_lands_in_sandbox(sh, box: Sandbox):
-    r = sh(
-        'source "$OMAKASE_HOME/themes/palette.sh"\nrender_dest rofi/x.rasi\nprintf \'%s\' "$REPLY"'
-    )
+    r = sh("import theme/engine\ntheme_output_path rofi/x.rasi\nprintf '%s' \"$REPLY\"")
     r.assert_rc(0)
     assert r.out.strip() == str(box.config / "rofi" / "x.rasi"), r
 

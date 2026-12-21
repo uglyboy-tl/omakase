@@ -57,14 +57,15 @@ def _render_conf_rows(path):
     return rows
 
 
-def test_theme_render_conf_is_well_formed():
-    conf = THEMES / "render.conf"
+def test_menu_render_conf_is_well_formed():
+    conf = REPO_ROOT / "menu" / "render.conf"
+    menu = REPO_ROOT / "menu"
     rows = _render_conf_rows(conf)
     assert rows
     for no, (app, template, out, _reload, marker) in rows:
         assert app and template and out, f"{conf}:{no} 有空字段"
         assert not template.startswith("/") and ".." not in template.split("/"), template
-        assert (THEMES / "templates" / template).is_file(), f"{conf}:{no} 模板不存在：{template}"
+        assert (menu / template).is_file(), f"{conf}:{no} 模板不存在：{template}"
         if out.startswith("data:"):
             assert len(out) > len("data:")
         else:

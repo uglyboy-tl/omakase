@@ -16,7 +16,7 @@ omakase doctor
 
 ```
 omakase menu           设置菜单
-omakase ui-theme       换主题      --list / --current / --preview <名|all> / --colors [主题]（all 为保留值）
+omakase ui-theme       换主题      --list / --current / --preview <名|all> / --colors-file [主题]（all 为保留值）
 omakase sys-wallpaper        壁纸后端  <图片路径> 只投递不记状态；后端选择见 `omakase backend wallpaper`
 omakase ui-wallpaper         动态壁纸  --list / --current / --preview <名|all> / --refresh；给风格名切换
 omakase ui-font       换字体（--scope interface|terminal，默认 interface）
@@ -46,5 +46,5 @@ locker_backend=i3lock
 键与默认值以 [`defaults/default.conf`](../defaults/default.conf) 为准 —— 壁纸、屏保、锁屏的键都在那儿。
 改字体之后跑一次 `omakase ui-theme <主题>` 重新渲染。
 
-自己的主题放 `~/.config/omakase/themes/colors/<名字>/colors.toml`（照抄一份仓库主题改色即可），
+自己的主题放 `~/.config/omakase/themes/<名字>/colors.toml`（照抄一份仓库主题改色即可），
 和仓库同名就覆盖仓库那份；`omakase ui-theme --list` 会一起列出来。

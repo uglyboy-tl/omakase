@@ -17,7 +17,7 @@ CLI = REPO_ROOT / "bin" / "omakase"
 LIB_DIR = REPO_ROOT / "lib"
 UI_KEYS_PY = LIB_DIR / "ui_keys.py"
 MENU_PY = REPO_ROOT / "menu" / "python"
-THEME_PY = REPO_ROOT / "themes" / "python"
+THEME_PY = REPO_ROOT / "themes"
 PY_DIRS = (LIB_DIR, MENU_PY, THEME_PY)
 
 # `bare_env()` 用的最小系统命令集：只有被测脚本真的需要的那几个。
@@ -387,7 +387,7 @@ def run_py(
     timeout: int = 20,
     extra_env: dict[str, str] | None = None,
 ) -> Result:
-    """跑 lib 根目录、menu/python、themes/python 下当命令用的脚本。"""
+    """跑 lib 根目录、menu/python、themes 下当命令用的脚本。"""
     path = next(
         (directory / script for directory in PY_DIRS if (directory / script).exists()), None
     )

@@ -169,55 +169,6 @@ def test_render_is_transactional(run, box: Sandbox, plugins):
         ini.chmod(0o644)
 
 
-def test_theme_query_returns_active_targets_and_digest(run, plugins):
-    repo = pathlib.Path(plugins["PLUGINS_REPO_DIR"])
-    user = pathlib.Path(plugins["PLUGINS_USER_DIR"])
-    menup = repo / "menup"
-    (menup / "render.conf").write_text("app|a.tpl|out/a.conf||\n")
-    (menup / "a.tpl").write_text("color = {{ background }}\n")
-    delta = user / "delta"
-    (delta / "render.conf").write_text("app|d.tpl|out/d.conf|reload||\n")
-    (delta / "d.tpl").write_text("color = {{ foreground }}\n")
-
-    def parse(out):
-        digest = ""
-        targets = []
-        for line in out.splitlines():
-            kind, _, value = line.partition("\t")
-            if kind == "digest":
-                digest = value
-            elif kind == "target":
-                targets.append(value)
-        return digest, targets
-
-    first = run("plugin", "theme", env=plugins).assert_rc(0)
-    digest, targets = parse(first.out)
-    assert digest
-    assert targets == [f"app|{menup / 'a.tpl'}|out/a.conf||"], targets
-
-    run("plugin", "enable", "delta", env=plugins).assert_rc(0)
-    second = run("plugin", "theme", env=plugins).assert_rc(0)
-    digest2, targets2 = parse(second.out)
-    assert digest2 != digest
-    assert targets2 == [
-        f"app|{menup / 'a.tpl'}|out/a.conf||",
-        f"app|{delta / 'd.tpl'}|out/d.conf|reload|",
-    ], targets2
-
-    (delta / "d.tpl").write_text("color = #ffffff\n")
-    third = run("plugin", "theme", env=plugins).assert_rc(0)
-    digest3, _ = parse(third.out)
-    assert digest3 != digest2
-
-
-@pytest.mark.parametrize("bad_tmpl", ["/tmp/evil.tpl", "../outside.tpl"])
-def test_theme_query_rejects_escaping_templates(run, plugins, bad_tmpl: str):
-    repo = pathlib.Path(plugins["PLUGINS_REPO_DIR"])
-    (repo / "menup" / "render.conf").write_text(f"app|{bad_tmpl}|out/a.conf||\n")
-    r = run("plugin", "theme", env=plugins).assert_rc(1)
-    assert "相对路径" in r.err, r
-
-
 def test_run_forwards_arguments(run, plugins):
     r = run("plugin", "run", "alpha", "hello", "world", env=plugins).assert_rc(0)
     assert r.out.strip() == "hello world", r

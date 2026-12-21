@@ -9,18 +9,17 @@ import shutil
 
 from support.omakase import REPO_ROOT, Sandbox
 
-PRELUDE = 'source "$OMAKASE_HOME/themes/render.sh"\nimport doctor/cli\n'
-PALETTE = REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml"
+PRELUDE = "import doctor/cli\n"
+PALETTE = REPO_ROOT / "themes" / "nord" / "colors.toml"
 
 
 def prepare(box: Sandbox) -> dict[str, str]:
     themes = box.home / "themes"
     shutil.copytree(REPO_ROOT / "themes", themes)
     user = box.home / "user-themes"
-    (user / "colors").mkdir(parents=True)
+    (user).mkdir(parents=True)
     return {
         "OMAKASE_THEMES_DIR": str(themes),
-        "RENDER_CONF_FILE": str(themes / "render.conf"),
         "THEMES_USER_DIR": str(user),
     }
 
@@ -33,10 +32,10 @@ def test_reports_override_count_and_missing_keys(sh, box: Sandbox):
         for line in PALETTE.read_text().splitlines(True)
         if not line.startswith(("cyan", "mode"))
     )
-    (user / "colors" / "nord").mkdir()
-    (user / "colors" / "nord" / "colors.toml").write_text(palette)
-    (user / "colors" / "broken").mkdir()
-    (user / "colors" / "broken" / "colors.toml").write_text(palette)
+    (user / "nord").mkdir()
+    (user / "nord" / "colors.toml").write_text(palette)
+    (user / "broken").mkdir()
+    (user / "broken" / "colors.toml").write_text(palette)
     # 用户目录只有一份同名拆解，两份都是 broken，所以覆盖计数是 2
     r = sh(f"{PRELUDE}doctor_themes", env=env).assert_rc(0)
     assert "同名覆盖" in r.out, r

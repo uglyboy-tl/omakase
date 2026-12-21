@@ -1,4 +1,4 @@
-"""渲染引擎（themes/python/render_theme.py）的纯函数语义：调色板解析、派生色算式、替换与报错。
+"""渲染引擎（themes/render.py）的纯函数语义：调色板解析、派生色算式、替换与报错。
 
 端到端（目标清单、备份、事务性）在 contract/test_theme.py；这里只锁算法与边界。
 """
@@ -22,9 +22,9 @@ selection_foreground = "#d8dee9"
 
 @pytest.fixture
 def engine(py_lib):
-    import render_theme
+    import render  # pyright: ignore[reportMissingImports]
 
-    return render_theme
+    return render
 
 
 def test_parse_colors_strips_quotes_and_tails(engine):
@@ -83,7 +83,7 @@ def test_engine_rejects_empty_colors_file(py, box: Sandbox):
     tpl = box.home / "t.tpl"
     tpl.write_text("x\n")
     env = {"_RENDER_FONT_FAMILY": "F", "_RENDER_FONT_SIZE": "12", "_RENDER_CORNER_RADIUS": "10"}
-    r = py("render_theme.py", str(colors), stdin=f"{tpl}\t{box.home / 'out'}\n", env=env)
+    r = py("render.py", str(colors), stdin=f"{tpl}\t{box.home / 'out'}\n", env=env)
     r.assert_rc(1).assert_err("没有找到颜色定义")
 
 
@@ -101,17 +101,17 @@ def test_engine_cli_all_or_nothing_and_backup(py, box: Sandbox):
 
     pairs = f"{tpl_ok}\t{dest_ok}\n{tpl_bad}\t{dest_bad}\n"
     env = {"_RENDER_FONT_FAMILY": "F", "_RENDER_FONT_SIZE": "12", "_RENDER_CORNER_RADIUS": "10"}
-    r = py("render_theme.py", str(colors), stdin=pairs, env=env)
+    r = py("render.py", str(colors), stdin=pairs, env=env)
     r.assert_rc(1).assert_err("未定义的变量")
     assert dest_ok.read_text() == "用户自己的内容\n", "整批失败时一个目标都不许动"
     assert not dest_bad.exists()
 
     # 去掉坏模板后正常渲染；外来文件先备份一次
     pairs = f"{tpl_ok}\t{dest_ok}\n"
-    py("render_theme.py", str(colors), stdin=pairs, env=env).assert_rc(0).assert_err("已备份原文件")
+    py("render.py", str(colors), stdin=pairs, env=env).assert_rc(0).assert_err("已备份原文件")
     assert dest_ok.read_text() == "bg=#2e3440\n"
     assert (box.home / "out" / "ok.conf.omakase.bak").read_text() == "用户自己的内容\n"
-    py("render_theme.py", str(colors), stdin=pairs, env=env).assert_rc(0)
+    py("render.py", str(colors), stdin=pairs, env=env).assert_rc(0)
     assert (box.home / "out" / "ok.conf.omakase.bak").read_text() == "用户自己的内容\n", (
         "备份只留一次"
     )

@@ -13,7 +13,8 @@ import pytest
 from support.omakase import REPO_ROOT, Sandbox
 
 THEMES = REPO_ROOT / "themes"
-TEMPLATES = THEMES / "templates"
+TEMPLATES = REPO_ROOT / "menu" / "templates"
+PLUGIN_TEMPLATES = REPO_ROOT / "plugins" / "theme-templates" / "templates"
 
 
 def sandbox_themes(box: Sandbox) -> dict[str, str]:
@@ -22,28 +23,24 @@ def sandbox_themes(box: Sandbox) -> dict[str, str]:
     shutil.copytree(THEMES, root)
     return {
         "OMAKASE_THEMES_DIR": str(root),
-        "RENDER_CONF_FILE": str(root / "render.conf"),
-        "OMAKASE_THEME_INPUTS_READY": "1",
-        "OMAKASE_THEME_FONT_FAMILY": "sans",
-        "OMAKASE_THEME_FONT_SIZE": "12",
-        "OMAKASE_THEME_FONT_ICON": "Hack Nerd Font Mono",
+        "THEMES_USER_DIR": str(box.home / "user-themes"),
     }
 
 
 def test_bspwm_template_does_not_depend_on_caller_state():
-    tpl = (TEMPLATES / "bspwm.sh.tpl").read_text()
+    tpl = (PLUGIN_TEMPLATES / "bspwm.sh.tpl").read_text()
     assert "_c " not in tpl, "模板不能依赖调用方的 _c 函数"
     assert "bspc config normal_border_color" in tpl
 
 
 def test_btop_is_theme_only():
     """btop 退出时会回写整份配置，抹掉生成标记，所以只给它主题文件。"""
-    assert not (TEMPLATES / "btop.conf.tpl").exists()
-    assert (TEMPLATES / "btop.theme.tpl").is_file()
+    assert not (PLUGIN_TEMPLATES / "btop.conf.tpl").exists()
+    assert (PLUGIN_TEMPLATES / "btop.theme.tpl").is_file()
 
 
 def test_rofi_base_provides_navigation_keys():
-    base = (TEMPLATES / "rofi" / "base.rasi.tpl").read_text()
+    base = (PLUGIN_TEMPLATES / "rofi.rasi.tpl").read_text()
     assert 'kb-cancel: "Escape,Control+g,Control+bracketleft,Left"' in base
     assert 'kb-accept-entry: "Control+j,Control+m,Return,KP_Enter,Right"' in base
 
@@ -54,7 +51,7 @@ def _kb_cancel(text: str) -> str:
 
 
 def test_rofi_menu_templates_map_escape_to_exit_all():
-    base_cancel = _kb_cancel((TEMPLATES / "rofi" / "base.rasi.tpl").read_text())
+    base_cancel = _kb_cancel((PLUGIN_TEMPLATES / "rofi.rasi.tpl").read_text())
     for name in ("menu.rasi.tpl", "preview.rasi.tpl", "viewer.rasi.tpl"):
         text = (TEMPLATES / "rofi" / name).read_text()
         assert 'kb-custom-1: "Escape"' in text, name
@@ -73,7 +70,7 @@ def test_rofi_menu_templates_accept_on_single_click():
 
 
 def test_rofi_templates_import_base():
-    others = [p for p in (TEMPLATES / "rofi").glob("*.rasi.tpl") if p.name != "base.rasi.tpl"]
+    others = list((TEMPLATES / "rofi").glob("*.rasi.tpl"))
     assert others, "没找到除 base 之外的 rofi 模板"
     missing = [p.name for p in others if '@import "omakase-base"' not in p.read_text()]
     assert not missing, missing
@@ -88,7 +85,11 @@ def test_rofi_menu_uses_tab_stops_for_keys_columns():
 
 def test_plugin_templates_import_base():
     missing = []
-    for path in (REPO_ROOT / "plugins").glob("*/*.rasi.tpl"):
+    paths = list((REPO_ROOT / "plugins").glob("*/*.rasi.tpl"))
+    paths += list(PLUGIN_TEMPLATES.glob("*.rasi.tpl"))
+    for path in paths:
+        if path.name == "rofi.rasi.tpl":
+            continue
         if '@import "omakase-base"' not in path.read_text():
             missing.append(str(path.relative_to(REPO_ROOT)))
     assert not missing, missing
@@ -99,13 +100,14 @@ def render_matrix(sh, box: Sandbox, themes: list[str]) -> str:
     env = sandbox_themes(box)
     root = box.home / "themes"
     names = " ".join(themes)
-    code = f"""source "$OMAKASE_HOME/themes/render.sh"
+    code = f"""source "$OMAKASE_HOME/lib/theme/engine.sh"
 for name in {names}; do
-  theme="$OMAKASE_THEMES_DIR/colors/$name"
-  for tpl in "$OMAKASE_THEMES_DIR"/templates/*.tpl "$OMAKASE_THEMES_DIR"/templates/*/*.tpl \
+  theme="$OMAKASE_THEMES_DIR/$name"
+  for tpl in "$OMAKASE_HOME"/menu/templates/rofi/*.tpl \
+    "$OMAKASE_HOME"/plugins/theme-templates/templates/*.tpl \
     "$OMAKASE_HOME"/plugins/*/*.tpl; do
     [ -f "$tpl" ] || continue
-    render_file "$theme/colors.toml" "$tpl" "{root}/out/$name-$(basename "$tpl")" \
+    theme_render_file "$theme/colors.toml" "$tpl" "{root}/out/$name-$(basename "$tpl")" \
       > /dev/null 2>&1 || printf 'FAIL %s %s\\n' "$name" "$tpl"
   done
 done
@@ -121,7 +123,7 @@ REPRESENTATIVE = ["nord"]
 def test_every_theme_defines_the_same_keys():
     """主题之间只该有颜色差异：键集不一致会让渲染静默留下 {{ key }}。"""
     themes = {}
-    for path in sorted((THEMES / "colors").glob("*/colors.toml")):
+    for path in sorted(THEMES.glob("*/colors.toml")):
         themes[path.parent.name] = {
             m.group(1) for m in re.finditer(r"^\s*([A-Za-z0-9_]+)\s*=", path.read_text(), re.M)
         }
@@ -139,7 +141,7 @@ def test_every_template_renders_with_representative_themes(sh, box: Sandbox):
 @pytest.mark.slow
 def test_every_theme_renders_every_template(sh, box: Sandbox):
     """十套主题 × 全部模板，发版前跑一次就够（`-m slow`）。"""
-    themes = sorted(p.name for p in (THEMES / "colors").iterdir() if p.is_dir())
+    themes = sorted(p.name for p in THEMES.iterdir() if (p / "colors.toml").is_file())
     assert len(themes) >= 8, themes
     failures = render_matrix(sh, box, themes)
     assert failures == "", failures
@@ -150,8 +152,8 @@ def test_rendered_bspwm_fragment_is_valid_shell(sh, box: Sandbox):
     root = box.home / "themes"
     out = box.home / "colors.sh"
     code = (
-        'source "$OMAKASE_HOME/themes/render.sh"\n'
-        f'render_file "{root}/colors/nord/colors.toml" "{root}/templates/bspwm.sh.tpl" "{out}"'
+        'source "$OMAKASE_HOME/lib/theme/engine.sh"\n'
+        f'theme_render_file "{root}/nord/colors.toml" "{PLUGIN_TEMPLATES / "bspwm.sh.tpl"}" "{out}"'
     )
     sh(code, env=env).assert_rc(0)
     assert "bspc config focused_border_color" in out.read_text()
@@ -162,15 +164,14 @@ def test_rendered_bspwm_fragment_is_valid_shell(sh, box: Sandbox):
 
 def test_font_comes_from_config_and_radius_is_constant(sh, box: Sandbox):
     env = sandbox_themes(box)
-    env.update({"OMAKASE_THEME_FONT_FAMILY": "TestFont", "OMAKASE_THEME_FONT_SIZE": "14"})
     root = box.home / "themes"
     box.write_conf("ui_font_family=TestFont\nui_font_size=14\n")
     base = box.home / "base.rasi"
     menu = box.home / "menu.rasi"
     code = (
-        'source "$OMAKASE_HOME/themes/render.sh"\n'
-        f'render_file "{root}/colors/nord/colors.toml" "{root}/templates/rofi/base.rasi.tpl" "{base}"\n'
-        f'render_file "{root}/colors/nord/colors.toml" "{root}/templates/rofi/menu.rasi.tpl" "{menu}"'
+        'source "$OMAKASE_HOME/lib/theme/engine.sh"\n'
+        f'theme_render_file "{root}/nord/colors.toml" "{PLUGIN_TEMPLATES / "rofi.rasi.tpl"}" "{base}"\n'
+        f'theme_render_file "{root}/nord/colors.toml" "$OMAKASE_HOME/menu/templates/rofi/menu.rasi.tpl" "{menu}"'
     )
     sh(code, env=env).assert_rc(0)
     assert 'font: "TestFont 14"' in base.read_text()
