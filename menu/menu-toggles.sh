@@ -22,10 +22,12 @@ toggle_items() {
 }
 
 toggle_run() {
-  local choice="${1:-}" index="${2:--1}" key target
+  local choice="${1:-}" index="${2:--1}" rows row key target
   [ "$index" -ge 0 ] || return 0
-  # 行号与 items 同序：取第 index+1 行的第一列（不建整张表，与 menu-plugins.sh 同一写法）
-  key="$(omakase plugin toggle --list | sed -n "$((index + 1))p" | cut -f1)"
+  # 行号与 items 同序：取第 index 行的第一列
+  rows="$(omakase plugin toggle --list)"
+  _list_line_at row "$rows" "$index"
+  key="${row%%$'\t'*}"
   [ -n "$key" ] || return 0
   # 以用户看到的开/关为准取反：后台同步可能刚改过 .toggle，不能拿它决定方向
   case "$choice" in

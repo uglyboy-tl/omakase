@@ -16,8 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import image_cache  # noqa: E402
+import image_cache
 
 try:
     import fcntl

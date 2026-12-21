@@ -33,7 +33,7 @@ _register_commands() {
   args.add_options "version" "v" "显示版本"
 
   args.add_subcommand_exec menu "设置菜单 menu [页] [--tui|--gui]；menu viewer 只读查看器（实现：menu/menu）" "$OMAKASE_HOME/menu/menu"
-  args.add_subcommand_exec about "关于本机 about [--gui|--tui]" "$OMAKASE_HOME/menu/menu-about.sh"
+  args.add_subcommand_from ui-about about "关于本机 about：输出终端系统信息" about_cli
   args.add_subcommand_exec plugin "插件管理 plugin {list|menu|info|enable|disable|render|paths|run|toggle}" "$OMAKASE_HOME/lib/plugin.sh"
   args.add_subcommand_from config-cli config "读配置值 config <键>...（一行一个、与参数同序）" config_cli
   args.add_subcommand_from api/backend backend "后端配置 backend [--reset <域>] [<域> [值]]" backend_cli
@@ -44,7 +44,7 @@ _register_commands() {
   args.add_subcommand_exec process "后台进程启停 process {start|stop} [--settle] [--match <regex>] -- <命令> [参数…]" "$OMAKASE_HOME/lib/api/process.sh"
   args.add_subcommand_exec power "电源 power {shutdown|reboot|bios|suspend|hibernate|logout|lock|screensaver}" "$OMAKASE_HOME/lib/api/power/api.sh"
 
-  args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>] [主题名]（all 为保留值）" "$OMAKASE_HOME/themes/cli"
+  args.add_subcommand_exec ui-theme "换主题 ui-theme [--list|--current|--preview <名|all>|--colors [主题]] [主题名]（all 为保留值）" "$OMAKASE_HOME/themes/cli"
   args.add_subcommand_from ui-wallpaper ui-wallpaper "动态壁纸 ui-wallpaper [--list|--current|--preview <名|all>|--refresh] [风格名]（all 为保留值；投递走 sys-wallpaper）" wallpaper_cli
   args.add_subcommand_from ui-font ui-font "换字体 ui-font [--scope interface|terminal] [--list|--current] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli

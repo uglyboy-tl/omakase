@@ -4,7 +4,6 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/ui.sh"
-source "${BASH_SOURCE[0]%/*}/pages.sh"
 page_boot "$@"
 
 backend_items() {
@@ -16,9 +15,10 @@ backend_items() {
 }
 
 backend_run() {
-  local index="${2:--1}" row id label current
+  local index="${2:--1}" rows row id label current
   [ "$index" -ge 0 ] || return 0
-  row="$(omakase backend | sed -n "$((index + 1))p")"
+  rows="$(omakase backend)"
+  _list_line_at row "$rows" "$index"
   [ -n "$row" ] || return 0
   IFS=$'\t' read -r id label current <<< "$row"
   "$OMAKASE_HOME/menu/menu-backend-config.sh" "$id" "$label"

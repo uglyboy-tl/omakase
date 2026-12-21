@@ -54,16 +54,19 @@ def load_palette(path):
     if not path or not os.path.isfile(path):
         return palette
     vals = {}
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if "=" not in line or line.startswith("#") or line.startswith(";"):
-                continue
-            k, v = line.split("=", 1)
-            k = k.strip()
-            v = v.strip().strip('"').strip("'")
-            if v.startswith("#") and len(v) == 7:
-                vals[k] = v
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if "=" not in line or line.startswith("#") or line.startswith(";"):
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if v.startswith("#") and len(v) == 7:
+                    vals[k] = v
+    except OSError:
+        return palette
     for name, idx in COLOR_KEYS.items():
         if name in vals:
             palette[idx] = vals[name]
@@ -141,9 +144,15 @@ def parse_ansi_stream(data, palette):
                     params, final = m.group(1), m.group(2)
                     i = m.end()
                     if final == "C":
-                        dcol += int(params or "1")
+                        try:
+                            dcol += int(params.split(";", 1)[0] or "1")
+                        except ValueError:
+                            dcol += 1
                     elif final == "D":
-                        dcol = max(0, dcol - int(params or "1"))
+                        try:
+                            dcol = max(0, dcol - int(params.split(";", 1)[0] or "1"))
+                        except ValueError:
+                            dcol = max(0, dcol - 1)
                     elif final == "m":
                         fg, bold = _parse_sgr(params, palette, fg, bold)
                     elif final == "K":

@@ -5,21 +5,26 @@
 ROFI_VIEWER_THEME="$ROFI_THEME_DIR/omakase-viewer.rasi"
 
 _viewer_colors_file() {
-  local theme_name dir
-  theme_name="$(omakase ui-theme --current 2> /dev/null || true)"
-  if [ -z "$theme_name" ]; then
-    for dir in "$OMAKASE_HOME"/themes/colors/*/; do
-      [ -d "$dir" ] || continue
-      theme_name="${dir%/}"
-      theme_name="${theme_name##*/}"
-      break
-    done
+  omakase ui-theme --colors 2> /dev/null || true
+}
+
+# 按内容最大显示宽度缩放字号：以 80 列为基准，最低 8（如 fastfetch 约 112 列 → 8）
+_VIEWER_FIT_COLUMNS=80
+_VIEWER_MIN_FONT=8
+_viewer_fit_font() { # <文件> <基准字号>
+  local file="$1" size="${2:-12}" width fitted
+  width="$(python3 "$OMAKASE_HOME/menu/python/ansi_width.py" < "$file" 2> /dev/null || printf '0')"
+  case "$width" in '' | *[!0-9]*) width=0 ;; esac
+  if [ "$width" -gt "$_VIEWER_FIT_COLUMNS" ]; then
+    fitted=$((size * _VIEWER_FIT_COLUMNS / width))
+    [ "$fitted" -lt "$_VIEWER_MIN_FONT" ] && fitted="$_VIEWER_MIN_FONT"
+    size="$fitted"
   fi
-  printf '%s\n' "$OMAKASE_HOME/themes/colors/$theme_name/colors.toml"
+  printf '%s' "$size"
 }
 viewer_tui() { # <文件> <提示>
   local file="$1" prompt="$2"
-  local converter="$OMAKASE_HOME/lib/python/ansi_to_ansi.py"
+  local converter="$OMAKASE_HOME/menu/python/ansi_to_ansi.py"
   local colors_file quoted_file placeholder="(预览) - 按 Esc/← 返回"
   colors_file="$(_viewer_colors_file)"
   printf -v quoted_file '%q' "$file"
@@ -38,10 +43,11 @@ viewer_tui() { # <文件> <提示>
 
 viewer_gui() { # <文件> <提示> [字号]
   local file="$1" prompt="$2" font_size="${3:-12}"
-  local converter="$OMAKASE_HOME/lib/python/ansi_to_pango.py"
+  local converter="$OMAKASE_HOME/menu/python/ansi_to_pango.py"
   local rasi="$ROFI_VIEWER_THEME"
   local colors_file
   colors_file="$(_viewer_colors_file)"
+  font_size="$(_viewer_fit_font "$file" "$font_size")"
 
   local -a theme_arg=()
   [ -f "$rasi" ] && theme_arg=(-theme "$rasi")

@@ -21,24 +21,6 @@ MENU_PAGE_TABLE=(
   'doctor|体检|system|体检与修复建议'
 )
 
-# 插件菜单归属是官方声明，放在 plugins/menu.conf（id|父页面，顺序即页内顺序）；
-# 首次用到时再读文件，首页根路由不付出 I/O。
-MENU_PLUGIN_PLACEMENTS=()
-_MENU_PLUGIN_PLACEMENTS_LOADED=0
-_menu_load_placements() {
-  [ "$_MENU_PLUGIN_PLACEMENTS_LOADED" = 1 ] && return 0
-  _MENU_PLUGIN_PLACEMENTS_LOADED=1
-  local repo file line
-  repo="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
-  file="$repo/menu.conf"
-  [ -r "$file" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    case "$line" in '' | '#'*) continue ;; esac
-    MENU_PLUGIN_PLACEMENTS+=("$line")
-  done < "$file"
-}
-
 # 运行期数组：由上方常量展开初始化
 MENU_PAGE_KEYS=()
 MENU_PAGE_LABELS=()
@@ -84,89 +66,19 @@ menu_group_children() {
   done
 }
 
-# <id>：插件 id 是否已在 plugins/menu.conf 里声明
-menu_plugin_placed() {
-  local row id page
-  _menu_load_placements
-  for row in "${MENU_PLUGIN_PLACEMENTS[@]}"; do
-    IFS='|' read -r id page <<< "$row"
-    [ "$id" = "${1:-}" ] && return 0
-  done
-  return 1
-}
-
-# <页名>：该页声明的插件 id（按声明顺序）
-menu_plugin_ids_for() {
-  local row id page
-  _menu_load_placements
-  for row in "${MENU_PLUGIN_PLACEMENTS[@]}"; do
-    IFS='|' read -r id page <<< "$row"
-    [ "$page" = "${1:-}" ] && printf '%s\n' "$id"
-  done
-}
-
-# <页名>：该页可用插件菜单行「id<TAB>label」（按声明顺序，缺依赖的不出）
+# <页名>：该页可用插件菜单行「id<TAB>label」（按 plugins/menu.conf 顺序，缺依赖的不出）
 menu_plugin_rows_for() {
-  local id label
-  local -A labels=()
-  while IFS=$'\t' read -r id label; do
-    [ -n "$id" ] && labels["$id"]="$label"
-  done < <(omakase plugin menu)
-  local -a ids=()
-  mapfile -t ids < <(menu_plugin_ids_for "$1")
-  for id in "${ids[@]}"; do
-    [ -n "${labels[$id]:-}" ] && printf '%s\t%s\n' "$id" "${labels[$id]}"
-  done
+  omakase plugin menu --page "${1:-}"
 }
 
-# 未在 plugins/menu.conf 里的可用插件菜单行（给「插件」页）
+# 未归属的可用插件菜单行（给「插件」页）
 menu_plugin_menu_remaining() {
-  local id label
-  while IFS=$'\t' read -r id label; do
-    [ -n "$id" ] || continue
-    menu_plugin_placed "$id" && continue
-    printf '%s\t%s\n' "$id" "$label"
-  done < <(omakase plugin menu)
+  omakase plugin menu --unplaced
 }
 
-# 首页是否显示「插件」页：第一方菜单都在 plugins/menu.conf，剩余只可能来自用户插件目录。
-# 不调 omakase plugin menu（首页热路径），只做与 plugin_menu_cli 一致的轻量判断：
-# 有 menu_label、未归属、第三方已启用；坏 id/缺依赖等交给 doctor。
+# 首页是否显示「插件」页：有未归属的可用插件菜单项才显示
 menu_plugins_visible() {
-  local config_dir="${SCRIPT_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/omakase}"
-  local user_dir="${PLUGINS_USER_DIR:-${OMAKASE_PLUGIN_USER_DIR:-$config_dir/plugins}}"
-  local enabled_conf="${PLUGINS_CONF:-$config_dir/plugins.conf}"
-  local repo_dir="${PLUGINS_REPO_DIR:-${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
-  local dir file line id label eid
-  local -A enabled=()
-  local -a enabled_ids=()
-  if [ -r "$enabled_conf" ]; then
-    while IFS= read -r line; do
-      case "$line" in
-        enabled=*)
-          read -r -a enabled_ids <<< "${line#enabled=}" || true
-          for eid in "${enabled_ids[@]}"; do enabled["$eid"]=1; done
-          break
-          ;;
-      esac
-    done < "$enabled_conf"
-  fi
-  for dir in "$user_dir"/*/; do
-    file="${dir}plugin.conf"
-    [ -r "$file" ] || continue
-    id="" label=""
-    while IFS= read -r line; do
-      case "$line" in
-        id=?*) [ -n "$id" ] || id="${line#id=}" ;;
-        menu_label=?*) label="${line#menu_label=}" ;;
-      esac
-    done < "$file"
-    [ -n "$id" ] && [ -n "$label" ] || continue
-    menu_plugin_placed "$id" && continue
-    [ -n "${enabled[$id]:-}" ] || [ -f "$repo_dir/$id/plugin.conf" ] || continue
-    return 0
-  done
-  return 1
+  omakase plugin menu --has-unplaced
 }
 
 # 菜单项表：顺序固定为 页组子项 → 插件归属项 → 配置项 / 调用方追加项
@@ -189,18 +101,13 @@ menu_items_add_plugins() { # <页面名>
   done < <(menu_plugin_rows_for "$1")
 }
 
-menu_items_add() { # <键> <标签>
-  MENU_ITEM_KEYS+=("$1")
-  MENU_ITEM_LABELS+=("$2")
-}
-
 menu_items_print() {
   [ "${#MENU_ITEM_LABELS[@]}" -gt 0 ] || return 0
   printf '%s\n' "${MENU_ITEM_LABELS[@]}"
 }
 
-_menu_item_run() { # <键> <标签>
-  local key="$1" label="${2:-}"
+_menu_item_run() { # <键>
+  local key="$1"
   case "$key" in
     menu:*) "$OMAKASE_HOME/menu/menu-${key#menu:}.sh" ;;
     plugin:*) omakase plugin run "${key#plugin:}" ;;
@@ -211,12 +118,11 @@ _menu_item_run() { # <键> <标签>
   esac
 }
 
-# menu_loop 的 handler：根据最后选中的索引取对应的键与标签执行
+# menu_loop 的 handler：根据最后选中的索引取对应的键执行
 menu_item_run_index() { # <选中行> <索引>
-  local index="${2:--1}" key label
+  local index="${2:--1}" key
   [ "$index" -ge 0 ] || return 0
   key="${MENU_ITEM_KEYS[$index]:-}"
-  label="${MENU_ITEM_LABELS[$index]:-}"
   [ -n "$key" ] || return 0
-  _menu_item_run "$key" "$label"
+  _menu_item_run "$key"
 }

@@ -4,16 +4,45 @@
 set -euo pipefail
 
 source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
-import core/args core/path log
+import core/args core/path core/console
 
 source "${BASH_SOURCE[0]%/*}/selector.sh"
+
+# 菜单只依赖 core，不能 import lib/log；这里保留与 log.trim 相同的截断上限
+_ui_log_trim() { # <路径>
+  local file="$1" size keep_file
+  [ -f "$file" ] || return 0
+  size="$(stat -c %s "$file" 2> /dev/null)" || return 0
+  [ "$size" -gt 262144 ] || return 0
+  keep_file="$file.trim"
+  tail -c 131072 "$file" | tail -n +2 > "$keep_file" 2> /dev/null || {
+    rm -f "$keep_file"
+    return 0
+  }
+  [ -s "$keep_file" ] || tail -c 131072 "$file" > "$keep_file" 2> /dev/null
+  cat "$keep_file" > "$file" || {
+    rm -f "$keep_file"
+    return 0
+  }
+  rm -f "$keep_file"
+}
+
+# GUI 菜单的 stdout/stderr 落到日志文件；路径/重定向原语来自 core
+_ui_log_redirect() {
+  local dir="${OMAKASE_LOG_DIR:-}" file name="${0##*/}"
+  name="${name%.sh}"
+  [ -n "$dir" ] || path.log_dir dir
+  file="$dir/$name.log"
+  _ui_log_trim "$file"
+  console.epipe.init "$file"
+}
 
 # 选择界面：调用方的 args 解析过 --gui/--tui；默认 tui（selector.sh 已初始化并 export）
 ui_boot() {
   args.has "--gui" && export SELECTOR_UI=gui
   args.has "--tui" && export SELECTOR_UI=tui
   if [ "$SELECTOR_UI" = gui ]; then
-    log.redirect
+    _ui_log_redirect
   fi
 }
 

@@ -3,10 +3,8 @@
 
 import plugin/common
 
-# 一行一个 id<TAB>菜单标签；第一方要无缺依赖，第三方要已启用
-plugin_menu_cli() {
-  args.init "给菜单用的插件清单：一行一个 id<TAB>菜单标签"
-  args.process "$@"
+# 可用菜单插件行：一行一个 id<TAB>菜单标签；第一方要无缺依赖，第三方要已启用
+_plugin_menu_available_rows() {
   local id dir fp label requires
   while IFS=$'\t' read -r id dir fp _; do
     mapfile -t _PLUGIN_LINES 2> /dev/null < "$dir/plugin.conf" || continue
@@ -22,6 +20,99 @@ plugin_menu_cli() {
     fi
     printf '%s\t%s\n' "$id" "$label"
   done < <(plugin_scan_dirs)
+}
+
+# 读仓库 plugins/menu.conf：填写 _PLUGIN_PLACED_IDS / _PLUGIN_PLACED_PAGES，顺序即页内顺序
+_plugin_menu_placements_load() {
+  declare -ga _PLUGIN_PLACED_IDS=() _PLUGIN_PLACED_PAGES=()
+  local file="$_PLUGIN_REPO_DIR/menu.conf" line id page
+  [ -r "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in '' | '#'*) continue ;; esac
+    IFS='|' read -r id page _ <<< "$line"
+    [ -n "$id" ] && [ -n "$page" ] || continue
+    _PLUGIN_PLACED_IDS+=("$id")
+    _PLUGIN_PLACED_PAGES+=("$page")
+  done < "$file"
+}
+
+# 首页可见性轻检查：只看用户插件目录里未归属且可用的菜单项（第一方归属静态保证）
+_plugin_menu_has_unplaced() {
+  local placed_id dir file line id label eid
+  local -A placed=() enabled=()
+  local -a enabled_ids=()
+  _plugin_menu_placements_load
+  for placed_id in "${_PLUGIN_PLACED_IDS[@]}"; do placed["$placed_id"]=1; done
+  if [ -r "$_PLUGIN_ENABLED_CONF" ]; then
+    while IFS= read -r line; do
+      case "$line" in
+        enabled=*)
+          read -r -a enabled_ids <<< "${line#enabled=}" || true
+          for eid in "${enabled_ids[@]}"; do enabled["$eid"]=1; done
+          break
+          ;;
+      esac
+    done < "$_PLUGIN_ENABLED_CONF"
+  fi
+  for dir in "$_PLUGIN_USER_DIR"/*/; do
+    file="${dir}plugin.conf"
+    [ -r "$file" ] || continue
+    id=""
+    label=""
+    while IFS= read -r line; do
+      case "$line" in
+        id=?*) [ -n "$id" ] || id="${line#id=}" ;;
+        menu_label=?*) label="${line#menu_label=}" ;;
+      esac
+    done < "$file"
+    [ -n "$id" ] && [ -n "$label" ] || continue
+    [ -n "${placed[$id]:-}" ] && continue
+    [ -n "${enabled[$id]:-}" ] || [ -f "$_PLUGIN_REPO_DIR/$id/plugin.conf" ] || continue
+    return 0
+  done
+  return 1
+}
+
+plugin_menu_cli() {
+  args.init "给菜单用的插件清单：一行一个 id<TAB>菜单标签"
+  args.add_options "page" "" "只列该页已归属的插件项（按 plugins/menu.conf 顺序）" "PAGE"
+  args.add_options "unplaced" "" "只列未归属的插件项"
+  args.add_options "has-unplaced" "" "存在未归属插件项时返回 0，否则 1"
+  args.process "$@"
+  local page="" mode="all" id label
+  local -A label_of=() placed=()
+  local -a all_ids=()
+  args.get.into page "--page" || true
+  args.has "--has-unplaced" && mode="has"
+  args.has "--unplaced" && mode="unplaced"
+  [ -n "$page" ] && mode="page"
+  if [ "$mode" = has ]; then
+    _plugin_menu_has_unplaced
+    return
+  fi
+  _plugin_menu_placements_load
+  while IFS=$'\t' read -r id label; do
+    [ -n "$id" ] || continue
+    all_ids+=("$id")
+    label_of["$id"]="$label"
+  done < <(_plugin_menu_available_rows)
+  local i
+  for i in "${!_PLUGIN_PLACED_IDS[@]}"; do
+    placed["${_PLUGIN_PLACED_IDS[$i]}"]=1
+    if [ "$mode" = page ] && [ "${_PLUGIN_PLACED_PAGES[$i]}" = "$page" ] && [ -n "${label_of[${_PLUGIN_PLACED_IDS[$i]}]:-}" ]; then
+      printf '%s\t%s\n' "${_PLUGIN_PLACED_IDS[$i]}" "${label_of[${_PLUGIN_PLACED_IDS[$i]}]}"
+    fi
+  done
+  [ "$mode" = page ] && return 0
+  for id in "${all_ids[@]}"; do
+    if [ -n "${placed[$id]:-}" ]; then
+      [ "$mode" = all ] && printf '%s\t%s\n' "$id" "${label_of[$id]}"
+    elif [ "$mode" = unplaced ] || [ "$mode" = all ]; then
+      printf '%s\t%s\n' "$id" "${label_of[$id]}"
+    fi
+  done
+  return 0
 }
 
 # 只给第一方（第三方键位走 plugin render，setup 不重复链）

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# menu-backend-config.sh - 单个后端域选择页：读当前值 → 选可用值 → omakase backend set / reset
+# menu-backend-config.sh - 单个后端域选择页：读当前值 → 选可用值 → omakase backend <域> <值> / --reset
 # 用法：menu-backend-config.sh <域名> <标签> [--gui|--tui]
 
 set -euo pipefail

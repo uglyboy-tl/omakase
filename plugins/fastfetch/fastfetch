@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fastfetch - alias=about；渲染交给 omakase menu viewer
+# fastfetch - alias=about：只替换终端信息，页面展示交给菜单查看器
 set -euo pipefail
 
-exec omakase menu viewer --prompt "关于" --font-size 8 "$@" -- fastfetch --pipe false
+exec fastfetch --pipe false "$@"

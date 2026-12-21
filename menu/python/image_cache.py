@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # image_cache - fzf 预览图缓存引擎
-# 缓存键 = sha1(源路径 + mtime + 大小 + 目标尺寸)，源变化自动失效。
+# 缓存键 = sha256(源路径 + mtime + 大小 + 目标尺寸)，源变化自动失效。
 import argparse
 import hashlib
 import os
@@ -26,7 +26,7 @@ def cache_path(src, max_w=None, max_h=None):
         raw = f"{os.path.realpath(src)}|{st.st_mtime_ns}|{st.st_size}|{max_w}x{max_h}"
     except OSError:
         raw = f"{src}|{max_w}x{max_h}"
-    return CACHE_DIR / (hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16] + ".png")
+    return CACHE_DIR / (hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16] + ".png")
 
 
 def _is_png_file(path):

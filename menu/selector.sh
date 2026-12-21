@@ -7,7 +7,7 @@ set -euo pipefail
 # --reset 绑定的自定义键（Alt+r）返回码：rofi custom-2 / fzf --expect 都用它
 MENU_RESET=11
 
-IMG_PREVIEW="$OMAKASE_HOME/lib/python/image_preview.py"
+IMG_PREVIEW="$OMAKASE_HOME/menu/python/image_preview.py"
 ROFI_THEME_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 ROFI_PREVIEW_THEME="$ROFI_THEME_DIR/omakase-preview.rasi"
 ROFI_MENU_THEME="$ROFI_THEME_DIR/omakase-menu.rasi"
@@ -125,13 +125,13 @@ fzf_selector() {
   [ "$SELECTOR_RESET" = 1 ] && fzf_args+=(--expect=alt-r)
 
   local result
-  result=$(echo "$data" | fzf "${fzf_args[@]}" 2> /dev/null) || return 1
+  result=$(fzf "${fzf_args[@]}" <<< "$data" 2> /dev/null) || return 1
   if [ "$SELECTOR_RESET" = 1 ]; then
     local key="${result%%$'\n'*}"
     [ "$key" = alt-r ] && return "$MENU_RESET"
     result="${result#*$'\n'}"
   fi
-  echo "$result"
+  printf '%s\n' "$result"
 }
 
 # rofi 的 dmenu 输入：每行可带 `\0icon\x1f<图片路径>`，rofi 只在渲染到该行时才读图。

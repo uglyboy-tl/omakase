@@ -8,13 +8,17 @@ source "${BASH_SOURCE[0]%/*}/pages.sh"
 page_boot "$@"
 
 plugin_items() {
-  menu_plugin_menu_remaining | cut -f2-
+  local id label
+  while IFS=$'\t' read -r id label; do
+    [ -n "$id" ] && printf '%s\n' "$label"
+  done < <(menu_plugin_menu_remaining)
 }
 
 plugin_run() {
-  local index="${2:--1}" row id
+  local index="${2:--1}" rows row id
   [ "$index" -ge 0 ] || return 0
-  row="$(menu_plugin_menu_remaining | sed -n "$((index + 1))p")"
+  rows="$(menu_plugin_menu_remaining)"
+  _list_line_at row "$rows" "$index"
   id="${row%%$'\t'*}"
   [ -n "$id" ] || return 0
   omakase plugin run "$id"

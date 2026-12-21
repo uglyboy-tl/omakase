@@ -81,7 +81,7 @@ _register() {
 main() {
   source "${BASH_SOURCE[0]%/*}/pages.sh"
   _register
-  # args 要在 ui_boot 之前跑：GUI 模式下 log.redirect 会把帮助收进日志
+  # args 要在 ui_boot 之前跑：GUI 模式下日志重定向会把帮助收进日志
   args.process "$@"
   ui_boot
   menu_loop "设置" menu_items handle_item --root
