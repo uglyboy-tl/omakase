@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034  # 结果变量由 api/brightness.sh 读取
 # sys/brightness.sh - 系统亮度后端：DDC/CI（ddcutil），内置屏回退 brightnessctl / xbacklight（没有 CLI）
 
-import core/cache config sys/notify sys/protocol
+import core/cache config/engine sys/notify sys/protocol
 
 BRIGHTNESS_VCP=10 # MCCS 亮度代码
 BRIGHTNESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omakase-brightness-$UID.lock"

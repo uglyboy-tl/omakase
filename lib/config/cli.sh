@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# config-cli.sh - `omakase config` 命令入口：读键 / set / reset（引擎在 lib/config.sh）
+# config/cli.sh - `omakase config` 命令入口：读键 / set / reset（引擎在 lib/config/engine.sh）
 
-import core/args config
+import core/args config/engine
 
 _config_set_cli() {
   args.init "写配置到 local.conf（值等于默认值时会删掉该配置行）"

@@ -5,7 +5,7 @@
 # 系统通知后端底层客户端与 OSD 后端选择（没有 CLI；功能包装 notify/notify_error 在 api/notify）
 
 import core/console
-import config
+import config/engine
 import sys/protocol
 
 # notify-send 客户端：有图形会话且有命令才发，成功返回 0（SELECTOR_UI 只描述选择界面，不代表会话）

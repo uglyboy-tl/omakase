@@ -5,7 +5,7 @@
 
 # import.sh 自带重入保护：同进程里已加载就直接返回，子进程里重新装
 source "${BASH_SOURCE[0]%/*}/../../core/import.sh"
-import core/args config api/power/logout api/power/screensaver sys/protocol plugin/alias
+import core/args config/engine api/power/logout api/power/screensaver sys/protocol plugin/alias
 
 # 重启进固件设置：systemd 251+ 的 --firmware-setup（需要 UEFI）
 _power_reboot_bios() {

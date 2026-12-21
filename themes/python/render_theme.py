@@ -11,11 +11,12 @@
 
 import os
 import sys
+from typing import Any
 
 # 颜色派生规则：colors.toml 只写真值，UI 专用色在这里算。
 # @<键> 直接引用；scale:<键>:<百分比> <100 变暗、>100 变亮；mix:<键A>:<键B>:<B 的权重>。
 # 操作数可写 #rrggbb；colors.toml 里已声明的同名键优先，派生不覆盖。
-DERIVED = (
+DERIVED: tuple[tuple[Any, ...], ...] = (
     ("dark_background", "scale", "background", 80),
     ("darker_background", "scale", "background", 57),
     ("lighter_background", "scale", "background", 130),
@@ -188,6 +189,7 @@ def _backup(dest: str) -> None:
 def _commit(staged: list[tuple[str, str, bytes]]) -> None:
     """先写完全部临时文件再逐个 rename：写临时文件阶段失败目标不动，rename 阶段失败可能已替换一部分。"""
     written: list[tuple[str, str, str]] = []  # (tmp, dest, template)
+    template = dest = ""
     try:
         for template, dest, data in staged:
             directory = os.path.dirname(dest)

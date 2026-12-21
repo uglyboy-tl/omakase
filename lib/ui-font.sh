@@ -3,7 +3,7 @@
 #
 # 终端字体只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args core/path config api/notify requires
+import core/args core/path config/engine api/notify requires
 
 FONTCONF_DROPIN="${FONTCONF_DROPIN:-$XDG_CONFIG_HOME/fontconfig/conf.d/50-omakase-monospace.conf}"
 
@@ -142,7 +142,10 @@ _font_apply_interface() {
     return 1
   }
   theme="$(omakase ui-theme --current 2> /dev/null || true)"
-  [ -z "$theme" ] || omakase ui-theme "$theme" > /dev/null 2>&1 || true
+  if [ -n "$theme" ] && ! omakase ui-theme "$theme" > /dev/null; then
+    notify_error "界面字体已保存，但主题 '$theme' 重渲染失败"
+    return 1
+  fi
   notify "已设置界面字体: $font"
 }
 
@@ -182,7 +185,7 @@ _font_previews_all_for() { # <lister> <scope>
   [ "${#missing[@]}" -gt 0 ] || return 0
   printf '%s\n' "${missing[@]}" |
     xargs -d '\n' -P "${ROFI_IMAGE_JOBS:-8}" -I{} \
-      "$OMAKASE_HOME/bin/omakase" ui-font --scope "$scope" --preview {} > /dev/null 2>&1
+      omakase ui-font --scope "$scope" --preview {} > /dev/null 2>&1
 
   local path
   for family in "${missing[@]}"; do

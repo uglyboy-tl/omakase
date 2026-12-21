@@ -161,6 +161,15 @@ def test_external_full_arguments(script, run, box: Sandbox, shots, tool: str, pr
     assert len(pngs(shots)) == 1
 
 
+def test_full_external_failure_reports_error(script, run, box: Sandbox, shots):
+    configure(box, shots, "maim")
+    maim_stub(script, box, exit_code=1)
+    run("screenshot", "full", env=SESSION).assert_rc(1)
+    assert not pngs(shots)
+    critical = critical_notifies(box)
+    assert critical and "maim" in critical[-1], box.called()
+
+
 def test_cancel_is_not_an_error(script, run, box: Sandbox, shots):
     """用户按 Esc 取消（maim 退非 0）：不留文件、不报错。"""
     configure(box, shots, "maim")

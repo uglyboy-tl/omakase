@@ -89,7 +89,7 @@ def script(box: Sandbox):
 
 @pytest.fixture
 def sh(box: Sandbox):
-    """子 bash 里跑 lib/ 内部函数：`sh('import config\nomakase_conf volume_step')`。"""
+    """子 bash 里跑 lib/ 内部函数：`sh('import config/engine\nomakase_conf volume_step')`。"""
 
     def _sh(code: str, *, stdin: str = "", env: dict[str, str] | None = None, timeout: int = 20):
         return run_unit(box, code, stdin=stdin, extra_env=env, timeout=timeout)
@@ -99,7 +99,7 @@ def sh(box: Sandbox):
 
 @pytest.fixture
 def py(box: Sandbox):
-    """跑 lib/python 或 menu/python 下当命令用的脚本：`py("keys.py", "--align", stdin="a\tb")`。"""
+    """跑 lib、menu/python 或 themes/python 下当命令用的脚本：`py("ui_keys.py", "--align", stdin="a\tb")`。"""
 
     def _py(script: str, *argv: str, stdin: str = "", env: dict[str, str] | None = None):
         return run_py(box, script, *argv, stdin=stdin, extra_env=env)
@@ -109,7 +109,7 @@ def py(box: Sandbox):
 
 @pytest.fixture(scope="session")
 def py_lib():
-    """把 lib/python 与 menu/python 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
+    """把 lib、menu/python 与 themes/python 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
     for path in PY_DIRS:
         text = str(path)
         if text not in sys.path:

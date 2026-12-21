@@ -29,20 +29,25 @@
   - [x] `menu/viewer.sh:11,18`：改调 `omakase ui-theme --colors`，不再遍历 `themes/colors`
   - [x] `menu/pages.sh:32,139`：改调 `omakase plugin menu --page/--unplaced/--has-unplaced`，插件归属查询收进插件层
   - [x] `menu/ui.sh:7`：日志重定向改用 `lib/core` 的 path/console 原语
-  - [ ] `themes/palette.sh:40`：`import config`
-  - [ ] `themes/palette.sh:132`：`import plugin/common`
-  - [ ] `themes/palette.sh:155`：直接遍历 `plugins/*/*.tpl` / `plugins/*/render.conf`
-  - [ ] `themes/palette.sh:174`：直接把 `lib/python/render_theme.py` 读入做签名
-  - [ ] `themes/render.sh:9`：直接执行 `lib/python/render_theme.py`
-  - [ ] `themes/cli:43`：`import api/notify`
+  - [x] `themes/palette.sh:40`：`import config` 改为调用 `omakase config`
+  - [x] `themes/palette.sh:132`：改调 `omakase plugin theme`，不再 import plugin/common
+  - [x] `themes/palette.sh:155`：主题签名改用 `omakase plugin theme` 的 digest，不再遍历插件文件
+  - [x] `themes/palette.sh:174`：渲染引擎移到 `themes/python/render_theme.py`，签名读取同目录引擎
+  - [x] `themes/render.sh:9`：执行 `themes/python/render_theme.py`
+  - [x] `themes/cli:43`：`import api/notify` 改为调用 `omakase notify`
   - [x] `plugins/*`、`services/*` 当前未发现直接引用 `lib/` 或其他层实现、数据文件
   - [x] `menu/` 收口：预览/ANSI 转换随 `menu/python/` 保留在组件内；主题色路径与插件查询收进 `omakase`；首页可见性改一次轻查询，预算见 `tests/perf/budgets.txt`
-  - [ ] 收口方式（剩余）：把主题渲染/签名、配置读取、通知收进 `omakase` 命令（或 `lib/core/`）
-  - [ ] 补契约测试扫描 `themes/`：`menu/`、`plugins/`、`services/` 已由 `tests/unit/test_repo_data.py` 覆盖，主题层收口后加入同一扫描
+  - [x] 收口方式：主题渲染/签名输入、配置读取、通知收进 `omakase` 命令；`themes/` 不再直接依赖其他层
+  - [x] 补契约测试扫描 `themes/`：`tests/unit/test_repo_data.py` 现覆盖 `menu/`、`plugins/`、`services/`、`themes/`
 - [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各系统能力的外部依赖由自身 `doctor` dep 行输出；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
 - [ ] **可选主题适配组件化**：`themes/render.conf` 中第三方应用输出（alacritty / ghostty / urxvt /
       zathura / btop / fcitx5 等）可逐步改成可选组件自带的 `render.conf` + 模板；核心只留框架 UI 产物
       （rofi / 菜单 / viewer 等）。
+- [ ] **`ui-theme` 切换延迟进一步优化（可选，暂不做）**：当前保留 Omakase/themes 边界后，
+      full 8.5x / same 4.8x（见 `tests/perf/budgets.txt`）；剩余大头是 themes 子进程启动和插件 manifest 预取。
+      备选方案：父进程拉起 themes 子进程后，用 FIFO/临时输入协议与 manifest 预取并行（预计省约 4-5ms，
+      代价是通信/清理逻辑）；`python3 -S` 约省 3ms 但影响 site/覆盖率采集；manifest 内部拆并行收益 <1ms。
+      签名与渲染、重载已并行，嵌套 `omakase` 回调已消除。
 - 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
 
 ## setup 优化

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fastfetch - alias=about：只替换终端信息，页面展示交给菜单查看器
+# fastfetch - alias=ui-about：只替换终端信息，页面展示交给菜单查看器
 set -euo pipefail
 
 exec fastfetch --pipe false "$@"

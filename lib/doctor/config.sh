@@ -2,7 +2,7 @@
 # doctor/config.sh - 配置自省与体检：键枚举、重复键、默认值、生效值检查
 # 只给 `omakase doctor` 用，所以不放在 config.sh（读取链路）里。
 
-import config sys/protocol doctor/report
+import config/engine sys/protocol doctor/report
 
 _doctor_backend_checks() { # 所有带后端域的组件统一走 doctor 协议的 check 行
   local component domain key kind level msg fix

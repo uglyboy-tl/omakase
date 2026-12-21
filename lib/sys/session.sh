@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sys/session.sh - 会话初始化与 X 重建后重跑。
 
-import core/args config log plugin/toggle ui-wallpaper
+import core/args config/engine log plugin/toggle ui-wallpaper
 
 # :0 与 :0.0 都指向 /tmp/.X11-unix/X0；优先用 _x_display 解析出的显示号
 _x_socket() { # [display]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # 快捷键相关的单进程工具，三种模式：
-#   keys.py <sxhkdrc...>   -> 展开后的 "文件<TAB>键位<TAB>命令"（doctor / 单测用）
-#   keys.py --rows [--all] -> 读 _KEYS_META 元数据，输出 ui-keys 的 "键位<TAB>描述<TAB>命令"
-#   keys.py --align        -> 读 stdin 的 TSV，按显示宽度补齐前两列（TUI 用）
+#   ui_keys.py <sxhkdrc...>   -> 展开后的 "文件<TAB>键位<TAB>命令"（doctor / 单测用）
+#   ui_keys.py --rows [--all] -> 读 _KEYS_META 元数据，输出 ui-keys 的 "键位<TAB>描述<TAB>命令"
+#   ui_keys.py --align        -> 读 stdin 的 TSV，按显示宽度补齐前两列（TUI 用）
 import itertools
 import os
 import sys
@@ -131,7 +131,7 @@ def parse_meta(raw):
     for lineno, line in enumerate(raw.splitlines(), 1):
         parts = line.split("\t")
         if len(parts) != 3:
-            print(f"keys: 元数据第 {lineno} 行格式错误", file=sys.stderr)
+            print(f"ui_keys: 元数据第 {lineno} 行格式错误", file=sys.stderr)
             continue
         kind, a, b = parts
         if kind == "F":
@@ -141,7 +141,7 @@ def parse_meta(raw):
         elif kind == "D":
             display[a] = b
         else:
-            print(f"keys: 元数据第 {lineno} 行类型未知: {kind}", file=sys.stderr)
+            print(f"ui_keys: 元数据第 {lineno} 行类型未知: {kind}", file=sys.stderr)
     return files, labels, display
 
 
@@ -156,7 +156,7 @@ def iter_key_rows(meta, show_all):
         lines, exc = _read_entries(path)
         if exc is not None:
             # 一个文件读不了不该拖垮整份列表：报到 stderr 继续下一个
-            print(f"keys: {exc}", file=sys.stderr)
+            print(f"ui_keys: {exc}", file=sys.stderr)
             continue
 
         for key, cmds in iter_entries(lines):
@@ -228,7 +228,7 @@ def main():
         lines, exc = _read_entries(path)
         if exc is not None:
             # 一个文件读不了不该拖垮整份列表：报到 stderr 继续下一个
-            print(f"keys: {exc}", file=sys.stderr)
+            print(f"ui_keys: {exc}", file=sys.stderr)
             continue
 
         for key, cmds in iter_entries(lines):

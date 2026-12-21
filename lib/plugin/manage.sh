@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# plugin/manage.sh - 插件启停与装配：enable / disable / render / reload
+# plugin/manage.sh - 插件启停与装配：enable / disable / assemble / reload
 #
 # 用 common 的扫描与启用缓存；校验交给 validate。
 
@@ -26,7 +26,7 @@ _manage_write_enabled() {
 }
 
 # 重建装配产物：已启用的第三方 → polybar 模块片段 + sxhkd 键位片段
-plugin_render() {
+plugin_assemble() {
   local id dir names="" tmp_pb tmp_sx
   local -a ids=() dirs=()
   while IFS=$'\t' read -r id dir; do
@@ -109,7 +109,7 @@ plugin_enable() { # <id>
   }
   plugin_enabled "$id" && return 0
   _manage_write_enabled "${_PLUGIN_ENABLED_CACHE[@]}" "$id" || return 1
-  plugin_render || return 1
+  plugin_assemble || return 1
   _plugin_reload
 }
 
@@ -132,14 +132,14 @@ plugin_disable() { # <id>
     [ "$one" = "$id" ] || kept+=("$one")
   done
   _manage_write_enabled ${kept[@]+"${kept[@]}"} || return 1
-  plugin_render || return 1
+  plugin_assemble || return 1
   _plugin_reload
 }
 
-plugin_render_cli() {
+plugin_assemble_cli() {
   args.init "按启用列表重建装配产物（polybar 模块 / sxhkd 键位）"
   args.process "$@"
-  plugin_render
+  plugin_assemble
 }
 
 plugin_enable_cli() {

@@ -2,7 +2,7 @@
 # api/backend.sh - 统一后端配置：列出域 / 可用候选 / 校验并写配置 / 恢复默认
 
 import core/args
-import config
+import config/engine
 import sys/protocol
 
 _backend_find_domain() { # <domain>：输出 component|domain|label|config_key

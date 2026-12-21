@@ -50,6 +50,8 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 omakase plugin list                 发现的插件与状态
 omakase plugin info <id>            字段、槽位、缺失依赖
 omakase plugin enable|disable <id>  写入启用列表 → 重建生成物 → 重载
+omakase plugin assemble             按启用列表重建 polybar / sxhkd 装配产物
+omakase plugin theme                给主题渲染的 active 插件 render.conf 目标与模板校验和
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖会明确报错）
 omakase plugin toggle [--list] [<id> [0|1]]  开关：列出 / 翻转 / 设值（缺依赖的开启会被拒）
                                     --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列；声明 @status 时后台同步真实状态到 .toggle

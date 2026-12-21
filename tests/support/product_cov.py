@@ -46,9 +46,9 @@ def configure(config: pytest.Config) -> None:
 
     import coverage
 
-    source = [str(REPO_ROOT / "lib" / "python"), str(REPO_ROOT / "lib" / "sys")]
+    source = [str(REPO_ROOT / "lib"), str(REPO_ROOT / "themes" / "python")]
     tmp = Path(tempfile.mkdtemp(prefix="omakase-cov."))
-    config._product_cov = tmp
+    setattr(config, "_product_cov", tmp)
 
     site = tmp / "site"
     site.mkdir()
@@ -71,12 +71,12 @@ source =
     helper.write_text(bash_cov.BASH_ENV.format(trace=tmp / "bash.trace"))
     extra["BASH_ENV"] = str(helper)
 
-    config._product_cov_env = {key: os.environ.get(key) for key in extra}
+    setattr(config, "_product_cov_env", {key: os.environ.get(key) for key in extra})
     os.environ.update(extra)
 
     cov = coverage.Coverage(data_file=str(tmp / ".coverage"), source=source)
     cov.start()
-    config._product_cov_instance = cov
+    setattr(config, "_product_cov_instance", cov)
 
 
 def unconfigure(config: pytest.Config) -> None:
@@ -84,17 +84,17 @@ def unconfigure(config: pytest.Config) -> None:
     if tmp is None:
         return
 
-    cov = config._product_cov_instance
+    cov = getattr(config, "_product_cov_instance")
     cov.stop()
     cov.save()
 
-    for key, was in config._product_cov_env.items():
+    for key, was in getattr(config, "_product_cov_env").items():
         if was is None:
             os.environ.pop(key, None)
         else:
             os.environ[key] = was
 
-    print("\npython 子进程覆盖（lib/python、lib/sys）：", file=sys.stderr)
+    print("\npython 子进程覆盖（lib、themes/python）：", file=sys.stderr)
     cov.combine()
     cov.report(skip_empty=True)
 

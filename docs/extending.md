@@ -4,7 +4,7 @@
 
 ## 加主题
 
-一个主题 = `colors/<名字>/colors.toml`（只写真色值，派生色由渲染引擎 `lib/python/render_theme.py` 算）+ 可选的 `preview.jpg`。
+一个主题 = `colors/<名字>/colors.toml`（只写真色值，派生色由渲染引擎 `themes/python/render_theme.py` 算）+ 可选的 `preview.jpg`。
 放两处之一：
 
 | 想做什么 | 放哪 |

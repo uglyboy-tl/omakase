@@ -8,7 +8,7 @@ from __future__ import annotations
 from support.omakase import Sandbox
 
 PRELUDE = (
-    'source "$OMAKASE_HOME/lib/plugin.sh"\n'
+    'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
     "import plugin/query.sh plugin/validate doctor/plugin plugin/run.sh "
     "plugin/manage.sh plugin/toggle.sh plugin/alias\n"
 )
@@ -195,6 +195,13 @@ plugin_find gamma; plugin_bundled gamma || printf 'gamma;'
     assert r.out == "shared;gamma;", r
 
 
+def test_alias_reserved_allows_only_ui_about(sh):
+    r = sh(
+        f"{PRELUDE}plugin_alias_reserved ui-about || printf 'allowed;'; plugin_alias_reserved ui-theme && printf 'reserved'"
+    )
+    assert r.out == "allowed;reserved", r.out
+
+
 def test_alias_exec_refuses_when_plugin_disabled(sh, box: Sandbox):
     # 第三方插件才需要先启用；第一方随仓库分发，随时可跑
     user = box.root / "u"
@@ -211,9 +218,9 @@ def test_alias_owner_skips_blocked_plugin(sh, box: Sandbox):
     plugin_dir(
         repo,
         "blocked",
-        conf="id=blocked\nalias=about\nrequires=definitely_not_a_command\nbin=impl\n",
+        conf="id=blocked\nalias=ui-about\nrequires=definitely_not_a_command\nbin=impl\n",
     )
-    r = sh(f"{PRELUDE}plugin_alias_owner about", env=scan_env(repo, box.root / "u"))
+    r = sh(f"{PRELUDE}plugin_alias_owner ui-about", env=scan_env(repo, box.root / "u"))
     assert r.rc != 0 and r.out == "", r
 
 

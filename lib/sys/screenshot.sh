@@ -3,7 +3,7 @@
 # sys/screenshot.sh - 系统截图后端：全屏 / 区域，保存到截图目录（没有 CLI）
 # 默认内置 X11 全屏（python3 + libX11，无外部命令）；选区与其它工具通过 screenshot_backend 配置。
 
-import config
+import config/engine
 import sys/protocol
 
 SCREENSHOT_TOOL=""

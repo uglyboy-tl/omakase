@@ -1,4 +1,4 @@
-"""渲染引擎（lib/python/render_theme.py）的纯函数语义：调色板解析、派生色算式、替换与报错。
+"""渲染引擎（themes/python/render_theme.py）的纯函数语义：调色板解析、派生色算式、替换与报错。
 
 端到端（目标清单、备份、事务性）在 contract/test_theme.py；这里只锁算法与边界。
 """

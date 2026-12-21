@@ -272,7 +272,7 @@ fi
 
 # 套用主题时不弹桌面通知（notify 按 SELECTOR_UI 分派，tui 走 stdout 被吃掉）
 apply_theme_quiet() {
-  SELECTOR_UI=tui "$OMAKASE_HOME/bin/omakase" ui-theme "$1" > /dev/null
+  SELECTOR_UI=tui omakase ui-theme "$1" > /dev/null
 }
 
 i=0

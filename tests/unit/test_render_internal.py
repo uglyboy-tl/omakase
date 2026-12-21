@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import shutil
 
-from support.omakase import REPO_ROOT, Sandbox
+from support.omakase import REPO_ROOT, Sandbox, run_cli
 
 PRELUDE = 'source "$OMAKASE_HOME/themes/render.sh"\n'
 
@@ -27,8 +27,28 @@ def prepare(box: Sandbox, *, user: bool = False) -> dict[str, str]:
     return env
 
 
+def theme_inputs(box: Sandbox, env: dict[str, str]) -> dict[str, str]:
+    """主题不自行读配置/插件：测试相当于调用方，按当前沙盒状态注入输入。"""
+    cfg = run_cli(
+        box,
+        ["config", "ui_font_family", "ui_font_size", "nerd_font"],
+        extra_env=env,
+    ).assert_rc(0)
+    vals = (cfg.out_lines + ["", "", ""])[:3]
+    manifest = run_cli(box, ["plugin", "theme"], extra_env=env).assert_rc(0).out
+    return {
+        **env,
+        "OMAKASE_THEME_INPUTS_READY": "1",
+        "OMAKASE_THEME_FONT_FAMILY": vals[0],
+        "OMAKASE_THEME_FONT_SIZE": vals[1],
+        "OMAKASE_THEME_FONT_ICON": vals[2],
+        "OMAKASE_THEME_PLUGIN_MANIFEST": manifest,
+    }
+
+
 def test_targets_include_plugin_declarations(sh, box: Sandbox):
-    r = sh(f"{PRELUDE}render_targets", env=prepare(box)).assert_rc(0)
+    env = theme_inputs(box, prepare(box))
+    r = sh(f"{PRELUDE}render_targets", env=env).assert_rc(0)
     for name in (
         "plugins/launcher/launcher.rasi.tpl",
         "plugins/powermenu/powermenu.rasi.tpl",
@@ -100,7 +120,7 @@ render_template_path rofi/viewer.rasi.tpl; printf '%s' "$REPLY"
 
 
 def test_missing_key_fails_without_output(sh, box: Sandbox):
-    env = prepare(box)
+    env = theme_inputs(box, prepare(box))
     themes = box.home / "themes"
     broken = box.home / "broken.toml"
     text = (themes / "colors" / "nord" / "colors.toml").read_text()
@@ -115,9 +135,18 @@ render_file "{broken}" "{themes}/templates/rofi/base.rasi.tpl" "{out}"
     assert not out.exists()
 
 
+def test_state_dir_failure_is_reported(sh, box: Sandbox):
+    env = theme_inputs(box, prepare(box))
+    blocker = box.home / "state-block"
+    blocker.write_text("not a dir")
+    env["XDG_STATE_HOME"] = str(blocker)
+    r = sh(f"{PRELUDE}render_theme nord", env=env).assert_rc(1)
+    assert "状态目录" in r.err, r
+
+
 def signature(sh, box: Sandbox, env: dict[str, str], theme: str = "") -> str:
     code = f'source "$OMAKASE_HOME/themes/palette.sh"\nrender_signature {theme}'.rstrip()
-    return sh(code, env=env).assert_rc(0).out
+    return sh(code, env=theme_inputs(box, env)).assert_rc(0).out
 
 
 def test_signature_tracks_user_theme_template_and_font(sh, box: Sandbox):
@@ -158,3 +187,45 @@ def test_signature_can_be_scoped_to_one_theme(sh, box: Sandbox):
     with (user / "colors" / "nord" / "colors.toml").open("a") as fh:
         fh.write("\n# touch\n")
     assert signature(sh, box, env, "nord") != nord, "该主题自身的改动要算进去"
+
+
+def test_signature_tracks_active_plugin_template(sh, box: Sandbox):
+    env = prepare(box)
+    repo = box.home / "plugins-repo"
+    user = box.home / "plugins-user"
+    user.mkdir()
+    plugin = repo / "p"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=p\nname=P\nbin=impl\n")
+    (plugin / "impl").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (plugin / "impl").chmod(0o755)
+    (plugin / "render.conf").write_text("app|tpl.tpl|out.conf||\n")
+    (plugin / "tpl.tpl").write_text("color = {{ background }}\n")
+    env.update(
+        {
+            "PLUGINS_REPO_DIR": str(repo),
+            "PLUGINS_USER_DIR": str(user),
+            "OMAKASE_PLUGIN_REPO_DIR": str(repo),
+            "OMAKASE_PLUGIN_USER_DIR": str(user),
+        }
+    )
+    before = signature(sh, box, env)
+    (plugin / "tpl.tpl").write_text("color = {{ foreground }}\n")
+    after = signature(sh, box, env)
+    assert after != before
+    env = theme_inputs(box, env)
+    r = sh(f"{PRELUDE}render_targets", env=env).assert_rc(0)
+    assert f"app|{plugin / 'tpl.tpl'}|out.conf||" in r.out
+
+
+def test_reload_runs_in_parallel_and_reports_failures(sh):
+    code = """source "$OMAKASE_HOME/lib/ui-theme.sh"
+_ui_theme_run_reloads <<'EOF'
+reload	0	okapp	true
+reload	0	failapp	false
+reload	1	ignored	false
+EOF
+"""
+    r = sh(code).assert_rc(1)
+    assert "重载失败: failapp（false）" in r.err, r.err
+    assert "okapp" not in r.err and "ignored" not in r.err, r.err

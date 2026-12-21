@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# config.sh - 配置读取/写回：defaults/default.conf 给默认值，local.conf 覆盖，插件 defaults 只当数据解析
+# config/engine.sh - 配置读取/写回：defaults/default.conf 给默认值，local.conf 覆盖，插件 defaults 只当数据解析
 
 import core/path
 
@@ -11,7 +11,7 @@ OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$OMAKASE_CONFIG_DIR/local.co
 
 declare -g _CONFIG_LOADED=0
 
-# 插件目录的唯一定义处（plugin.sh 直接用这两个值；PLUGINS_* 优先于 OMAKASE_PLUGIN_*）
+# 插件目录的唯一定义处（插件入口直接用这两个值；PLUGINS_* 优先于 OMAKASE_PLUGIN_*）
 : "${PLUGINS_REPO_DIR:=${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
 OMAKASE_PLUGIN_REPO_DIR="$PLUGINS_REPO_DIR"
 : "${PLUGINS_USER_DIR:=${OMAKASE_PLUGIN_USER_DIR:-$OMAKASE_CONFIG_DIR/plugins}}"

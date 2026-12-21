@@ -2,7 +2,7 @@
 # api/volume.sh - volume 的功能包装与 CLI：公开入口保留插件 alias 接管，后端在 sys/volume
 
 import core/args
-import config
+import config/engine
 import plugin/alias
 import sys/notify
 import sys/volume

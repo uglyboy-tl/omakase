@@ -2,7 +2,7 @@
 # api/screenshot.sh - screenshot 的功能包装与 CLI：公开入口保留插件 alias 接管，后端在 sys/screenshot
 
 import core/args
-import config
+import config/engine
 import plugin/alias
 import api/notify
 import sys/screenshot
@@ -41,7 +41,9 @@ screenshot_run() { # <region|full>
       notify_error "截图失败：内置 X11 截图不可用（显示未连接或像素格式不支持）；可改 screenshot_backend=maim 等"
       return 1
     fi
-    return 0 # 用户按 Esc 取消：不算错误
+    [ "$capture_mode" = region ] && return 0 # 选区工具按 Esc 取消：不算错误
+    notify_error "截图失败：$SCREENSHOT_TOOL 执行失败"
+    return 1
   fi
   if [ ! -s "$file" ]; then
     rm -f "$file"

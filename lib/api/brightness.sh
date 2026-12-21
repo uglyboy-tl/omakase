@@ -3,7 +3,7 @@
 
 import core/args
 import core/cache
-import config
+import config/engine
 import plugin/alias
 import api/notify
 import sys/notify

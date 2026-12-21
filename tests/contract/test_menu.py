@@ -204,14 +204,14 @@ def test_keys_page_tui_passes_aligned_rows_to_fzf(run, box: Sandbox, script):
 
 
 def test_about_command_prints_terminal_info(run, box: Sandbox):
-    r = run("about").assert_rc(0).assert_no_crash()
+    r = run("ui-about").assert_rc(0).assert_no_crash()
     assert "omakase" in r.out and "系统" in r.out and "内核" in r.out, r.out
     assert not [c for c in box.called() if c.startswith(("rofi", "fzf"))], box.called()
 
 
 def test_about_uses_alias_plugin_output(run, box: Sandbox, script):
     script("fastfetch", "printf 'FASTFETCH-PLUGIN-OUT\\n'\n")
-    r = run("about").assert_rc(0).assert_no_crash()
+    r = run("ui-about").assert_rc(0).assert_no_crash()
     assert "FASTFETCH-PLUGIN-OUT" in r.out, r.out
     assert not [c for c in box.called() if c.startswith(("rofi", "fzf"))], box.called()
 
@@ -235,7 +235,7 @@ def test_menu_about_auto_fits_wide_fastfetch_to_font_8(run, box: Sandbox, pick, 
 
 
 def test_about_falls_back_when_fastfetch_missing(run, box: Sandbox):
-    r = run("about").assert_rc(0).assert_no_crash()
+    r = run("ui-about").assert_rc(0).assert_no_crash()
     assert "omakase" in r.out and "系统" in r.out, r.out
 
 
@@ -590,7 +590,7 @@ def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sand
     user = box.root / "bad-about"
     plugin = user / "bad"
     plugin.mkdir(parents=True)
-    (plugin / "plugin.conf").write_text("id=bad\nname=Bad\nalias=about\nbin=impl\n")
+    (plugin / "plugin.conf").write_text("id=bad\nname=Bad\nalias=ui-about\nbin=impl\n")
     impl = plugin / "impl"
     impl.write_text("#!/usr/bin/env bash\nexit 7\n")
     impl.chmod(0o755)
@@ -603,5 +603,5 @@ def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sand
         "PLUGINS_REPO_DIR": str(repo),
         "PLUGINS_USER_DIR": str(user),
     }
-    run("about", env=env).assert_rc(7)
+    run("ui-about", env=env).assert_rc(7)
     assert not [c for c in box.called() if c.startswith("rofi")], box.called()

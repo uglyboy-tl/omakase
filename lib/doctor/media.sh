@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # doctor/media.sh - 壁纸 / 屏保
 
-import doctor/report doctor/env doctor/deps config sys/wallpaper sys/protocol ui-wallpaper api/power/screensaver
+import doctor/report doctor/env doctor/deps config/engine sys/wallpaper sys/protocol ui-wallpaper api/power/screensaver
 
 doctor_wallpaper() {
   local style st

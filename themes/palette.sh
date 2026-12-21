@@ -18,7 +18,7 @@ path.state_dir THEMES_STATE_DIR
 # 和 picom 的 corner-radius 保持同一个值就统一了。
 _RENDER_CORNER_RADIUS=10
 
-# 注入值（字体/尺寸/图标）：render_fonts_load 从配置读
+# 注入值（字体/尺寸/图标）：由调用方通过环境变量传入
 _RENDER_FONT_FAMILY=""
 _RENDER_FONT_SIZE=""
 _RENDER_FONT_ICON=""
@@ -34,13 +34,20 @@ RENDER_CONF_FILE="${RENDER_CONF_FILE:-$OMAKASE_THEMES_DIR/render.conf}"
 # shellcheck disable=SC2034  # render.sh 与 cli 消费
 STATE_DIR="$THEMES_STATE_DIR"
 
-# 渲染输入里的配置值（字体/尺寸/图标）：进程内读，与 `omakase config` 同一份 config 引擎
+_themes_require_inputs() {
+  [ "${OMAKASE_THEME_INPUTS_READY:-0}" = 1 ] || {
+    printf '缺少主题渲染输入（需由调用方注入 OMAKASE_THEME_INPUTS_READY）\n' >&2
+    return 1
+  }
+}
+
+# 渲染输入里的配置值（字体/尺寸/图标）：由调用方注入
 render_fonts_load() {
   [ "$_RENDER_FONTS_LOADED" = 1 ] && return 0
-  import config
-  omakase_conf_var _RENDER_FONT_FAMILY ui_font_family
-  omakase_conf_var _RENDER_FONT_SIZE ui_font_size
-  omakase_conf_var _RENDER_FONT_ICON nerd_font
+  _themes_require_inputs || return 1
+  _RENDER_FONT_FAMILY="${OMAKASE_THEME_FONT_FAMILY:-}"
+  _RENDER_FONT_SIZE="${OMAKASE_THEME_FONT_SIZE:-}"
+  _RENDER_FONT_ICON="${OMAKASE_THEME_FONT_ICON:-}"
   _RENDER_FONTS_LOADED=1
 }
 
@@ -108,7 +115,7 @@ render_dest() { # <声明里的输出路径>
   esac
 }
 
-# 追加一份 render.conf：`应用|模板|输出|重载|标记`，模板列加前缀（插件声明加插件目录）
+# 追加一份 render.conf：`应用|模板|输出|重载|标记`，模板列加前缀
 _render_conf_append() { # <数组名> <conf 文件> <模板前缀>
   local -n _rows="$1"
   local app tmpl out reload flags
@@ -119,22 +126,47 @@ _render_conf_append() { # <数组名> <conf 文件> <模板前缀>
   done < "$2"
 }
 
+# 插件提供的主题渲染输入：digest + active 插件的 render.conf 目标
+_THEMES_PLUGIN_MANIFEST_LOADED=0
+_THEMES_PLUGIN_DIGEST=""
+_THEMES_PLUGIN_RENDER_TARGETS=()
+_themes_plugin_manifest_parse() {
+  local kind payload
+  local -a targets=()
+  _THEMES_PLUGIN_DIGEST=""
+  while IFS=$'\t' read -r kind payload; do
+    case "$kind" in
+      digest) _THEMES_PLUGIN_DIGEST="$payload" ;;
+      target) [ -n "$payload" ] && targets+=("$payload") ;;
+    esac
+  done
+  _THEMES_PLUGIN_RENDER_TARGETS=("${targets[@]}")
+  _THEMES_PLUGIN_MANIFEST_LOADED=1
+}
+
+_themes_plugin_manifest_load() {
+  [ "$_THEMES_PLUGIN_MANIFEST_LOADED" = 1 ] && return 0
+  _themes_require_inputs || return 1
+  local manifest="${OMAKASE_THEME_PLUGIN_MANIFEST:-}"
+  _themes_plugin_manifest_parse <<< "$manifest"
+}
+
 # 解析全部渲染声明：填 _RENDER_TARGETS（给本进程），并打印一份（给 doctor 与测试）
 _RENDER_TARGETS=()
 _RENDER_TARGETS_LOADED=0
 render_targets() {
   if [ "$_RENDER_TARGETS_LOADED" = 0 ]; then
     [ -f "$RENDER_CONF_FILE" ] || return 1
+    _themes_plugin_manifest_load || return 1
     local -a parsed=()
     _render_conf_append parsed "$RENDER_CONF_FILE" ""
-    # 插件自带的声明：第一方常驻，第三方要已启用，否则拿掉插件后旧产物还会被重建
-    # （进程内取，与 `omakase plugin paths` 同一份 plugin/common 规则）
-    import plugin/common
-    local dir
-    while IFS=$'\t' read -r _ dir; do
-      [ -f "$dir/render.conf" ] || continue
-      _render_conf_append parsed "$dir/render.conf" "$dir/"
-    done < <(plugin_active_dirs)
+    # 插件自带的声明：目标已由插件层按 active 范围展开为绝对模板路径
+    local line
+    if [ "${#_THEMES_PLUGIN_RENDER_TARGETS[@]}" -gt 0 ]; then
+      for line in "${_THEMES_PLUGIN_RENDER_TARGETS[@]}"; do
+        parsed+=("$line")
+      done
+    fi
     _RENDER_TARGETS=("${parsed[@]}")
     _RENDER_TARGETS_LOADED=1
   fi
@@ -145,15 +177,13 @@ render_targets() {
 # 渲染签名：声明 / 注入值 / 模板 / 调色板 / 引擎代码的校验和，用来判断磁盘上的产物是否过期。
 # 给主题名只算那一份调色板：增删别的主题不该让当前产物过期。
 render_signature() { # [主题名]
-  render_fonts_load
+  render_fonts_load || return 1
   local had_nullglob=0
   shopt -q nullglob && had_nullglob=1
   shopt -s nullglob
-  # 只扫模板目录一层子目录（templates/rofi/*.tpl）与插件目录里的模板；更深层级不计入
+  # 只扫主题模板目录一层子目录（templates/rofi/*.tpl）；插件模板由 manifest digest 纳入
   local -a tpls=("$TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*/*.tpl
-    "$THEMES_USER_DIR"/templates/*.tpl "$THEMES_USER_DIR"/templates/*/*.tpl
-    "$OMAKASE_HOME"/plugins/*/*.tpl "$OMAKASE_HOME"/plugins/*/render.conf
-    "$THEMES_CONFIG_DIR"/plugins/*/*.tpl "$THEMES_CONFIG_DIR"/plugins/*/render.conf)
+    "$THEMES_USER_DIR"/templates/*.tpl "$THEMES_USER_DIR"/templates/*/*.tpl)
   local -a palettes=()
   if [ -n "${1:-}" ] && theme_dir "$1"; then
     palettes=("$REPLY/colors.toml")
@@ -164,14 +194,16 @@ render_signature() { # [主题名]
 
   # 模板缺失说明安装不完整，交给调用方报错，别在这里产出可疑签名
   [ "${#tpls[@]}" -gt 0 ] || return 1
+  _themes_plugin_manifest_load || return 1
 
   {
     cat "$RENDER_CONF_FILE" 2> /dev/null
+    printf 'plugin-render:%s\n' "$_THEMES_PLUGIN_DIGEST"
     # 注入型输入：模板里的字体/圆角不来自 colors.toml，改了它们产物就变
     printf '%s\n' "$_RENDER_FONT_FAMILY" "$_RENDER_FONT_SIZE" "$_RENDER_CORNER_RADIUS" "$_RENDER_FONT_ICON"
     # 引擎代码也算输入：改派生规则或替换逻辑等于改产物
     cat "$OMAKASE_HOME"/themes/{palette.sh,render.sh,cli} \
-      "$OMAKASE_HOME"/lib/python/render_theme.py 2> /dev/null
+      "$OMAKASE_HOME"/themes/python/render_theme.py 2> /dev/null
     cat "${tpls[@]}" "${palettes[@]}" 2> /dev/null
   } | cksum | cut -d' ' -f1
 }

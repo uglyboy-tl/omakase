@@ -113,7 +113,7 @@ def test_deps_audit_detects_undeclared_and_unused_and_clean(sh, box: Sandbox):
         "M\tapi/demo\tapi/demo\t" + str(src) + "\n"
     )
     r = sh(
-        f"""python3 "$OMAKASE_HOME/lib/python/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
+        f"""python3 "$OMAKASE_HOME/lib/doctor/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
 {rows}EOF
 """
     ).assert_rc(0)
@@ -185,7 +185,7 @@ def test_deps_audit_handles_heredoc_comment_and_lib_strings(sh, box: Sandbox):
         f"M\tapi/sh\tapi/sh\t{script}\n"
     )
     r = sh(
-        f"""python3 "$OMAKASE_HOME/lib/python/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
+        f"""python3 "$OMAKASE_HOME/lib/doctor/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
 {rows}EOF
 """
     ).assert_rc(0)
@@ -201,7 +201,7 @@ def test_deps_audit_scans_quoted_command_substitution_and_length_expansion(sh, b
     )
     rows = f"R\tapi/q\tbad\tcmd:bash\tBash\nM\tapi/q\tapi/q\t{script}\n"
     r = sh(
-        f"""python3 "$OMAKASE_HOME/lib/python/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
+        f"""python3 "$OMAKASE_HOME/lib/doctor/deps_audit.py" "$OMAKASE_HOME" <<'EOF'
 {rows}EOF
 """
     ).assert_rc(0)

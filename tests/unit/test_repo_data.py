@@ -28,7 +28,7 @@ def test_first_party_plugins_validate(sh, box):
     user_dir.mkdir()
     env = {"PLUGINS_REPO_DIR": str(PLUGINS), "PLUGINS_USER_DIR": str(user_dir)}
     prelude = (
-        'source "$OMAKASE_HOME/lib/plugin.sh"\n'
+        'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
         "import plugin/query.sh plugin/validate doctor/plugin\n"
     )
     ids = " ".join(shlex.quote(p.name) for p in plugin_dirs)
@@ -102,8 +102,7 @@ def test_first_party_plugin_dirs_have_unique_ids():
 
 
 # 外围目录依赖硬规则：只允许同组件子树、lib/core/ 与 omakase 命令。
-# themes/ 还有待收口的主题引擎引用，下一轮加入这个列表。
-BOUNDARY_COMPONENTS = ("menu", "plugins", "services")
+BOUNDARY_COMPONENTS = ("menu", "plugins", "services", "themes")
 
 
 def _script_files(component: str):

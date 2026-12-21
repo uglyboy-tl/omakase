@@ -2,7 +2,7 @@
 # sys/wallpaper.sh - 壁纸后端：按 wallpaper_backend 投递一张图片，不记状态
 # 无公开 API 入口，命令 `sys-wallpaper` 的 CLI 也在这里。
 
-import core/args core/path config requires sys/protocol
+import core/args core/path config/engine requires sys/protocol
 
 WALLPAPER_DEFAULT_BACKEND="auto"
 

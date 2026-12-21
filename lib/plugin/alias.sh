@@ -6,11 +6,12 @@
 import core/path
 
 # 插件 alias 不许碰的名字：ui-*/sys-* 是框架命名空间，其余是内置子命令。
-# 元素可以带通配（ui-* / sys-*），匹配用 [[ == ]]。
+# ui-about 例外：fastfetch 插件用它替换关于输出。
 declare -ga PLUGIN_ALIAS_RESERVED=(menu plugin config 'ui-*' 'sys-*')
 
 plugin_alias_reserved() {
   local pattern
+  [ "${1:-}" = ui-about ] && return 1
   for pattern in "${PLUGIN_ALIAS_RESERVED[@]}"; do
     # shellcheck disable=SC2053 # 本意是模式匹配：ui-* / sys-*
     [[ $1 == $pattern ]] && return 0

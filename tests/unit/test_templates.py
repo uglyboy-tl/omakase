@@ -20,7 +20,14 @@ def sandbox_themes(box: Sandbox) -> dict[str, str]:
     """模板要被渲染进沙盒；复制一份以免用例里加/改模板时污染仓库。"""
     root = box.home / "themes"
     shutil.copytree(THEMES, root)
-    return {"OMAKASE_THEMES_DIR": str(root), "RENDER_CONF_FILE": str(root / "render.conf")}
+    return {
+        "OMAKASE_THEMES_DIR": str(root),
+        "RENDER_CONF_FILE": str(root / "render.conf"),
+        "OMAKASE_THEME_INPUTS_READY": "1",
+        "OMAKASE_THEME_FONT_FAMILY": "sans",
+        "OMAKASE_THEME_FONT_SIZE": "12",
+        "OMAKASE_THEME_FONT_ICON": "Hack Nerd Font Mono",
+    }
 
 
 def test_bspwm_template_does_not_depend_on_caller_state():
@@ -155,6 +162,7 @@ def test_rendered_bspwm_fragment_is_valid_shell(sh, box: Sandbox):
 
 def test_font_comes_from_config_and_radius_is_constant(sh, box: Sandbox):
     env = sandbox_themes(box)
+    env.update({"OMAKASE_THEME_FONT_FAMILY": "TestFont", "OMAKASE_THEME_FONT_SIZE": "14"})
     root = box.home / "themes"
     box.write_conf("ui_font_family=TestFont\nui_font_size=14\n")
     base = box.home / "base.rasi"

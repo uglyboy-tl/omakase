@@ -110,7 +110,7 @@ wallpaper_preview() { # <风格>：预览缩略图（固定按 12 点取，缺�
 # 调后端 CLI 投递单张图片：动态层不认识 feh/gsettings 等细节
 _wallpaper_apply_image() { # <图片>
   local out="" rc=0
-  out="$("$OMAKASE_HOME/bin/omakase" sys-wallpaper "$1" 2>&1)" || rc=$?
+  out="$(omakase sys-wallpaper "$1" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     wallpaper_error "${out:-设壁纸失败}"
     return 1

@@ -14,9 +14,11 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI = REPO_ROOT / "bin" / "omakase"
-PY_LIB = REPO_ROOT / "lib" / "python"
+LIB_DIR = REPO_ROOT / "lib"
+UI_KEYS_PY = LIB_DIR / "ui_keys.py"
 MENU_PY = REPO_ROOT / "menu" / "python"
-PY_DIRS = (PY_LIB, MENU_PY)
+THEME_PY = REPO_ROOT / "themes" / "python"
+PY_DIRS = (LIB_DIR, MENU_PY, THEME_PY)
 
 # `bare_env()` 用的最小系统命令集：只有被测脚本真的需要的那几个。
 # 不够就加 —— 目标是「没 stub 的外部命令一律不存在」，包括机器上装了真货的
@@ -364,7 +366,7 @@ def run_unit(
     timeout: int = 20,
     extra_env: dict[str, str] | None = None,
 ) -> Result:
-    """在子 bash 里跑 lib/ 的内部函数（`import config` 后再用）。
+    """在子 bash 里跑 lib/ 的内部函数（`import config/engine` 后再用）。
 
     只在从 CLI 真的触达不到时才用：mock 到内部函数就是测实现。
     """
@@ -385,7 +387,7 @@ def run_py(
     timeout: int = 20,
     extra_env: dict[str, str] | None = None,
 ) -> Result:
-    """跑 lib/python、menu/python 下当命令用的脚本。"""
+    """跑 lib 根目录、menu/python、themes/python 下当命令用的脚本。"""
     path = next(
         (directory / script for directory in PY_DIRS if (directory / script).exists()), None
     )

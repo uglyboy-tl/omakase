@@ -38,8 +38,8 @@
 
 | 词是 | 谁执行 |
 |---|---|
-| `menu` / `ui-*` / `sys-*` | 系统，不能被抢 |
-| `notify` `screenshot` `volume` `brightness` `power` `about` | 插件可以接管 |
+| `menu` / `ui-*`（除 `ui-about`） / `sys-*` | 系统，不能被抢 |
+| `notify` `screenshot` `volume` `brightness` `power` `ui-about` | 插件可以接管 |
 | 系统不认识的词 | 插件 |
 
 留口子的范围窄，是因为子命令带着快捷键、帮助和 `doctor` 检查项——那是系统与使用者

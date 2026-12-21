@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# plugin.sh - 插件引擎入口：子命令注册 + 别名扫描（实现都在 lib/plugin/ 下）
+# plugin/cli.sh - 插件引擎入口：子命令注册 + 别名扫描（实现都在 lib/plugin/ 下）
 
 _self="$(readlink -f "${BASH_SOURCE[0]}")"
-source "${_self%/*}/core/import.sh"
+source "${_self%/*}/../core/import.sh"
 unset _self
 
 import core/args
@@ -21,12 +21,13 @@ plugin_cli() {
   # query.sh
   args.add_subcommand_from plugin/query.sh menu "给菜单用的清单：一行一个「id<TAB>菜单标签」" plugin_menu_cli
   args.add_subcommand_from plugin/query.sh paths "第一方插件里某个文件的 id 与路径 paths <文件名>" plugin_paths_cli
+  args.add_subcommand_from plugin/query.sh theme "主题渲染输入：active 插件的 render.conf 目标与模板校验和" plugin_theme_cli
   # info.sh
   args.add_subcommand_from plugin/info.sh info "展开一个插件的字段 info <id>" plugin_info_cli
   # manage.sh
   args.add_subcommand_from plugin/manage.sh enable "启用插件 enable <id>（校验 → 重建生成物 → 重载）" plugin_enable_cli
   args.add_subcommand_from plugin/manage.sh disable "停用插件 disable <id>" plugin_disable_cli
-  args.add_subcommand_from plugin/manage.sh render "按启用列表重建装配产物" plugin_render_cli
+  args.add_subcommand_from plugin/manage.sh assemble "按启用列表重建装配产物" plugin_assemble_cli
   # run.sh
   args.add_subcommand_from plugin/run.sh run "执行插件 run <id> [参数…]（参数原样透传）" plugin_run_cli
   # toggle.sh

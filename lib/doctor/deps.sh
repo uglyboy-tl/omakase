@@ -178,7 +178,7 @@ deps_audit_cli() {
   {
     _deps_all_rows | awk -F'\t' 'BEGIN{OFS="\t"} {print "R",$1,$2,$3,$4}'
     _deps_source_map | awk -F'\t' 'BEGIN{OFS="\t"} {print "M",$1,$2,$3}'
-  } | python3 "$OMAKASE_HOME/lib/python/deps_audit.py" "$OMAKASE_HOME"
+  } | python3 "$OMAKASE_HOME/lib/doctor/deps_audit.py" "$OMAKASE_HOME"
 }
 
 doctor_deps_audit() {
@@ -197,7 +197,7 @@ doctor_deps_audit() {
   deps_audit_cli > "$audit_out" 2> /dev/null || audit_rc=$?
   if [ "$audit_rc" != 0 ]; then
     any=1
-    _bad "依赖审计运行失败（rc=$audit_rc）" "检查 python3 与 lib/python/deps_audit.py 是否完整"
+    _bad "依赖审计运行失败（rc=$audit_rc）" "检查 python3 与 lib/doctor/deps_audit.py 是否完整"
   fi
   while IFS=$'\t' read -r owner kind item; do
     [ -n "$owner" ] || continue

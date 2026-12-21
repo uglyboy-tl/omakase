@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 import hypothesis
 from hypothesis import strategies as st
 
-from support.omakase import PY_DIRS, PY_LIB, Sandbox, run_cli
+from support.omakase import PY_DIRS, REPO_ROOT, UI_KEYS_PY, Sandbox, run_cli
 
 for _python_dir in PY_DIRS:
     if str(_python_dir) not in sys.path:
@@ -25,9 +25,9 @@ for _python_dir in PY_DIRS:
 
 ansi_parse = importlib.import_module("ansi_parse")
 ansi_to_pango = importlib.import_module("ansi_to_pango")
-keys_tool = importlib.import_module("keys")
+keys_tool = importlib.import_module("ui_keys")
 
-_CALENDAR_DIR = PY_LIB.parents[1] / "plugins" / "calendar"
+_CALENDAR_DIR = REPO_ROOT / "plugins" / "calendar"
 if str(_CALENDAR_DIR) not in sys.path:
     sys.path.insert(0, str(_CALENDAR_DIR))
 calendar_view = importlib.import_module("calendar_view")
@@ -71,7 +71,7 @@ def test_column_align_keeps_line_count(rows: list[tuple[str, str]]):
     stdin = "".join(f"{key}\t{desc}\n" for key, desc in rows)
     # 用字节管道：文本模式会把 \r 规整成 \n，行数就对不上了
     done = subprocess.run(
-        [sys.executable, str(PY_LIB / "keys.py"), "--align"],
+        [sys.executable, str(UI_KEYS_PY), "--align"],
         input=stdin.encode(),
         capture_output=True,
     )

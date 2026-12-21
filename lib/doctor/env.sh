@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # doctor/env.sh - 路径 / 后端 / 会话 / 运行期
 
-import core/path config version doctor/report doctor/deps sys/volume sys/brightness sys/protocol
+import core/path config/engine version doctor/report doctor/deps sys/volume sys/brightness sys/protocol
 
 # systemd user unit 的某个属性；unit 不存在时为空
 _unit_field() { systemctl --user show "$1" -p "$2" --value 2> /dev/null || true; }

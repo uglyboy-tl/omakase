@@ -197,6 +197,15 @@ def test_interface_apply_writes_config_and_rerenders_theme(run, box: Sandbox, sc
     assert INTERFACE[0] in rasi, rasi
 
 
+def test_interface_apply_reports_rerender_failure(run, box: Sandbox, script):
+    fake_fontconfig(script, box)
+    state = box.state / "omakase" / "theme" / "current"
+    state.parent.mkdir(parents=True)
+    state.write_text("no-such-theme\n")
+    r = run("ui-font", INTERFACE[0]).assert_rc(1)
+    assert "重渲染失败" in r.err, r
+
+
 def test_interface_apply_rejects_unknown_font(run, box: Sandbox, script):
     fake_fontconfig(script, box)
     r = run("ui-font", "--scope", "interface", "No Such Font").assert_rc(1)

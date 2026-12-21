@@ -3,7 +3,7 @@
 #
 # 原作者：Patrick Wicki <patrick.wicki96 at gmail dot com>
 
-import config
+import config/engine
 import sys/protocol
 
 VOLUME_BACKEND_CANDIDATES=(wpctl pactl amixer)

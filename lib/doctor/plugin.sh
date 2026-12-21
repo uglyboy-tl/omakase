@@ -218,13 +218,13 @@ _plugins_outputs() {
   local -a stale=() all=()
   mapfile -t all < <(doctor_plugin_scan | cut -f1)
   for f in "$_PLUGIN_OUT_POLYBAR" "$_PLUGIN_OUT_SXHKD"; do
-    [ -f "$f" ] || _bad "$(_shrink_path "$f") 不存在" "omakase plugin render（首次安装用 omakase-setup）"
+    [ -f "$f" ] || _bad "$(_shrink_path "$f") 不存在" "omakase plugin assemble（首次安装用 omakase-setup）"
   done
   while IFS= read -r id; do
     doctor_plugin_wired "$id" || stale+=("$id")
   done < <(doctor_plugin_merged_ids)
   if [ "${#stale[@]}" -gt 0 ]; then
-    _bad "生成物少了这些插件的段落：${stale[*]}" "omakase plugin render"
+    _bad "生成物少了这些插件的段落：${stale[*]}" "omakase plugin assemble"
   elif [ "${#all[@]}" -gt 0 ]; then
     _ok "生成物与启用列表一致"
   fi
