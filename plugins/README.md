@@ -1,7 +1,7 @@
 # 插件
 
 一个插件 = 一个目录 + 一份 `plugin.conf`，目录里放它自己那点东西。
-原则与边界见 [`DESIGN.md`](DESIGN.md)，本文只讲怎么放、怎么用。
+原则与边界见 [`lib/plugin/DESIGN.md`](../lib/plugin/DESIGN.md)，本文只讲怎么放、怎么用。
 
 第一方插件在 `plugins/`，用户自己的放 `~/.config/omakase/plugins/`，结构一致。
 **身份是 `plugin.conf` 里的 `id`**：用户插件目录名可以随意；第一方插件目录名必须等于 `id`（`plugins/<id>/`，

@@ -98,7 +98,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 ## 写插件
 
-规则和模板见 [plugins/DESIGN.md](../plugins/DESIGN.md) 与 [plugins/README.md](../plugins/README.md)。
+规则和模板见 [lib/plugin/DESIGN.md](../lib/plugin/DESIGN.md) 与 [plugins/README.md](../plugins/README.md)。
 
 ## 自检
 

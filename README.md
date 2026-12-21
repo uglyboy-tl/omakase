@@ -65,7 +65,7 @@ tests/       纯 assert 的用例 + 静态检查
 | [docs/operations.md](docs/operations.md) | systemd 单元、日志、怎么读 doctor、升级与卸载 |
 | [docs/extending.md](docs/extending.md) | 加主题 / 开关 / 命令 / 常驻服务 / 插件 |
 | [docs/known-issues.md](docs/known-issues.md) | 已知限制与明确的取舍 |
-| [plugins/DESIGN.md](plugins/DESIGN.md) · [plugins/README.md](plugins/README.md) | 插件模型与写插件的规则 |
+| [lib/plugin/DESIGN.md](lib/plugin/DESIGN.md) · [plugins/README.md](plugins/README.md) | 插件模型、引擎内部边界与写插件的规则 |
 
 开发环境、检查与跑法：见 [AGENTS.md](AGENTS.md)。测试分层与性能护栏见 [tests/README.md](tests/README.md)。
 

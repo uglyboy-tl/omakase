@@ -1,7 +1,7 @@
 # AGENTS.md
 
 给在这个仓库里写代码的 agent（以及人）的约定。结构与边界见 [docs/architecture.md](docs/architecture.md)，
-插件规则见 [plugins/DESIGN.md](plugins/DESIGN.md)，测试细则见 [tests/README.md](tests/README.md)。
+插件规则见 [lib/plugin/DESIGN.md](lib/plugin/DESIGN.md)，测试细则见 [tests/README.md](tests/README.md)。
 
 ## 核心原则
 
@@ -42,7 +42,7 @@ uv run pytest                       # 全部用例，参数直通 pytest
 - `declare -n pos=$(...)` 这种写法必触发 SC2155，而拆成两句会变成给目标变量赋值；
   所以统一用 `# shellcheck disable=SC2155` 关掉，不必要的地方不要解释理由。
 - 新增命令的命名与注册方式见 `docs/extending.md`「加命令」。
-- 插件只能调 `omakase` 子命令，规则见 `plugins/DESIGN.md`。
+- 插件只能调 `omakase` 子命令，规则见 `lib/plugin/DESIGN.md`。
 - 产品级硬约束（X11 only / 不装软件 / 不写回仓库）见 `README.md`。
 
 ## 文档与注释

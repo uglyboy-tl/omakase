@@ -2,7 +2,7 @@
 
 本文只保留**定位、边界和判断原则**，避免罗列会随实现漂移的细节。
 具体命令看 `omakase --help`，配置键看 `defaults/default.conf`，扩展约定看
-[extending.md](extending.md)，插件契约看 [plugins/DESIGN.md](../plugins/DESIGN.md)，
+[extending.md](extending.md)，插件契约看 [lib/plugin/DESIGN.md](../lib/plugin/DESIGN.md)，
 测试约定看 [tests/README.md](../tests/README.md)。
 
 ## 定位
@@ -50,6 +50,7 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 - `lib/` 可以内部互相 import，但不得反向依赖 `menu/`、`themes/`、`plugins/`、`services/`。
 - 依赖方向是单向的：调用方知道接口，被调用方不知道调用方；核心能力不感知具体插件或前端。
 - 同一份状态只有一个持有者：当前主题、开关状态、会话状态由核心持有；外围组件不偷偷复制一份。
+- 插件引擎是核心组件，内部模块边界见 [lib/plugin/DESIGN.md](../lib/plugin/DESIGN.md)；外层只依赖其稳定能力模块，不绕过接口直接碰命令实现。
 
 ## 运行时与诊断
 
