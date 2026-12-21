@@ -4,11 +4,12 @@
 import doctor/report doctor/env doctor/deps config/engine sys/wallpaper sys/protocol ui-wallpaper api/power/screensaver
 
 doctor_wallpaper() {
-  local style st
+  local style st style_dir
   _report_section 壁纸
   style="$(wallpaper_current 2> /dev/null || true)"
   if [ -n "$style" ] && wallpaper_validate "$style"; then
-    if _wallpaper_image "$_WALLPAPER_STYLE_DIR" "$(date +%-H)"; then
+    style_dir="$REPLY"
+    if _wallpaper_image "$style_dir" "$(date +%-H)"; then
       _ok "当前风格：$style"
     else
       _bad "当前风格 $style 里没有可用图片（需要 0.jpg…23.jpg）" "往风格目录放 0.jpg…23.jpg，或换风格：omakase ui-wallpaper <现有风格>"
@@ -70,7 +71,8 @@ doctor_wallpaper() {
   local bad_styles="" wp_style
   while IFS= read -r wp_style; do
     _wallpaper_style_dir "$wp_style" || continue
-    _wallpaper_image "$_WALLPAPER_STYLE_DIR" 0 || bad_styles="${bad_styles:+$bad_styles }$wp_style"
+    style_dir="$REPLY"
+    _wallpaper_image "$style_dir" 0 || bad_styles="${bad_styles:+$bad_styles }$wp_style"
   done < <(wallpaper_list)
   [ -z "$bad_styles" ] || _bad "这些风格里没有可用图片：$bad_styles" "往对应风格目录放 0.jpg…23.jpg，或删掉这些风格目录"
 

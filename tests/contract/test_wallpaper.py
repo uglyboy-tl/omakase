@@ -173,7 +173,7 @@ def test_dynamic_previews_lists_styles_with_paths(run, walls):
 
 def test_dynamic_preview_takes_noon_image(run, walls):
     env = {"WALLPAPER_DIR": walls["dir"]}
-    assert run("ui-wallpaper", "--preview", "evening", env=env).out == walls["preview"]
+    assert run("ui-wallpaper", "--preview", "evening", env=env).out == walls["preview"] + "\n"
     assert run("ui-wallpaper", "--preview", "nosuch", env=env).assert_rc(0).out == ""
 
 

@@ -149,15 +149,17 @@ font_apply() { # <scope> <字体>
 }
 
 # 样张缓存：索引文件记 `family<TAB>路径`，文件名带 md5 避免非 ASCII 家族只映射到下划线撞名。
-_font_preview_path() { # <字体>
+_font_preview_path() { # <字体>：命中写 REPLY
+  REPLY=""
   local idx="$FONT_INDEX" family="${1:-}" f p
-  [ -r "$idx" ] || return 0
+  [ -r "$idx" ] || return 1
   while IFS=$'\t' read -r f p; do
     [ "$f" = "$family" ] || continue
     [ -f "$p" ] || continue
-    printf '%s' "$p"
+    REPLY="$p"
     return 0
   done < "$idx"
+  return 1
 }
 
 # 批量查询「字体<TAB>样张路径」；缺的并行补，每个字体只补一次。
@@ -188,25 +190,21 @@ font_previews() { # <scope>
     xargs -d '\n' -P "${ROFI_IMAGE_JOBS:-8}" -I{} \
       omakase ui-font --scope "$scope" --preview {} > /dev/null 2>&1
 
-  local path
   for family in "${missing[@]}"; do
-    path="$(_font_preview_path "$family")"
-    [ -n "$path" ] && printf '%s\t%s\n' "$family" "$path"
+    _font_preview_path "$family" && printf '%s\t%s\n' "$family" "$REPLY"
   done
   return 0
 }
 
 # 单个样张：命中索引直接返回，否则渲染并记入索引。
 font_preview() {
+  REPLY=""
   _font_require_deps || return 1
   _font_require_magick || return 1
   local family="${1:-}"
   [ -n "$family" ] || return 0
 
-  local cached
-  cached="$(_font_preview_path "$family")"
-  if [ -n "$cached" ]; then
-    printf '%s' "$cached"
+  if _font_preview_path "$family"; then
     return 0
   fi
 
@@ -243,7 +241,7 @@ hijklmnopqrstuvwxyz
     xc:white -fill black -annotate +0+0 "$sample" "$tmp" 2> /dev/null; then
     mv -f "$tmp" "$cache"
     printf '%s\t%s\n' "$family" "$cache" >> "$FONT_INDEX"
-    printf '%s' "$cache"
+    REPLY="$cache"
   else
     rm -f "$tmp"
   fi
@@ -283,11 +281,12 @@ font_cli() {
   if args.has "-p" "--preview"; then
     args.get.into preview_arg "-p" "--preview"
     if [ "$preview_arg" = all ]; then
-      font_previews "$scope"
+      font_previews "$scope" || return 1
     else
-      font_preview "$preview_arg"
+      font_preview "$preview_arg" || return 1
+      if [ -n "${REPLY:-}" ]; then printf '%s\n' "$REPLY"; fi
     fi
-    return
+    return 0
   fi
 
   # 字体域特有：切换字体

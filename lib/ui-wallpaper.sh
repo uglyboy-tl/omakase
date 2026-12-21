@@ -2,7 +2,7 @@
 # ui-wallpaper.sh - 动态壁纸：风格 / 当前小时选图 / 整点刷新
 # 只通过 `omakase sys-wallpaper <图片>` 调后端，不读 wallpaper_backend、不碰后端命令细节。
 
-import core/args core/path api/notify log
+import core/args core/path layer api/notify log
 
 _WALLPAPER_DYNAMIC_DEFAULT_DIR="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
 _WALLPAPER_DYNAMIC_DIR="${WALLPAPER_DIR:-$_WALLPAPER_DYNAMIC_DEFAULT_DIR}"
@@ -12,8 +12,6 @@ _WALLPAPER_DYNAMIC_USER_DIR="${_WALLPAPER_DYNAMIC_USER_DIR%/}"
 path.state_dir _WALLPAPER_DYNAMIC_STATE_DIR
 _WALLPAPER_DYNAMIC_STATE="${WALLPAPER_STATE_FILE:-$_WALLPAPER_DYNAMIC_STATE_DIR/wallpaper/current}"
 
-_WALLPAPER_STYLE_DIR=""
-_WALLPAPER_IMAGE=""
 _WALLPAPER_CURRENT=""
 
 wallpaper_error() {
@@ -24,30 +22,20 @@ wallpaper_error() {
   fi
 }
 
-# 风格名 -> 目录。顺带挡住 ../ 之类的越界名；图片是否齐全归 doctor，不在运行路径查
+# 风格名 -> 目录。用户目录同名整只覆盖仓库内置风格；图片是否齐全归 doctor
 _wallpaper_style_dir() { # <风格>
-  local style="${1:-}" dir
-  _WALLPAPER_STYLE_DIR=""
-  case "$style" in '' | */* | *..*) return 1 ;; esac
-  # 用户目录同名整只覆盖仓库内置风格
-  for dir in "$_WALLPAPER_DYNAMIC_USER_DIR/$style" "$_WALLPAPER_DYNAMIC_DIR/$style"; do
-    [ -d "$dir" ] || continue
-    _WALLPAPER_STYLE_DIR="$dir"
-    return 0
-  done
-  return 1
+  layer_find "${1:-}" "" "$_WALLPAPER_DYNAMIC_USER_DIR" "$_WALLPAPER_DYNAMIC_DIR"
 }
 
-# 风格目录里某个小时的那张图（jpg/png 任取其一）；缺这个小时就往前找、回绕，
-# 只要目录里有图就一定能取到（自定义风格允许不完整）
+# 风格目录里某个小时的那张图（jpg/png 任取其一）；缺这个小时就往前找、回绕
 _wallpaper_image() { # <风格目录> <小时>
   local offset h ext
-  _WALLPAPER_IMAGE=""
+  REPLY=""
   for ((offset = 0; offset < 24; offset++)); do
     h=$(((10#$2 - offset + 24) % 24))
     for ext in jpg png; do
       if [ -f "$1/$h.$ext" ]; then
-        _WALLPAPER_IMAGE="$1/$h.$ext"
+        REPLY="$1/$h.$ext"
         return 0
       fi
     done
@@ -55,23 +43,15 @@ _wallpaper_image() { # <风格目录> <小时>
   return 1
 }
 
-_wallpaper_dir_names() { # <根目录>
-  [ -d "$1" ] || return 0
-  find "$1" -maxdepth 1 -mindepth 1 -type d -printf '%f\n'
-}
-
 # 仓库内置 + 用户目录合并；同名只列一次（谁生效由 _wallpaper_style_dir 决定）
 wallpaper_list() {
-  {
-    _wallpaper_dir_names "$_WALLPAPER_DYNAMIC_DIR"
-    _wallpaper_dir_names "$_WALLPAPER_DYNAMIC_USER_DIR"
-  } | sort -u
+  layer_list "" "$_WALLPAPER_DYNAMIC_DIR" "$_WALLPAPER_DYNAMIC_USER_DIR"
 }
 
 # 默认风格：优先内置目录里按名字排第一个；内置为空时才退到合并列表（含用户风格）；有没有图归 doctor
 wallpaper_default_style() {
   local style
-  IFS= read -r style < <(_wallpaper_dir_names "$_WALLPAPER_DYNAMIC_DIR" | sort) || style=""
+  IFS= read -r style < <(layer_list "" "$_WALLPAPER_DYNAMIC_DIR") || style=""
   if [ -z "$style" ]; then
     IFS= read -r style < <(wallpaper_list) || return 1
   fi
@@ -101,10 +81,11 @@ wallpaper_validate() { # <风格>
   _wallpaper_style_dir "${1:-}"
 }
 
-wallpaper_preview() { # <风格>：预览缩略图（固定按 12 点取，缺则回退）
+wallpaper_preview() { # <风格>：预览缩略图路径写 REPLY（固定按 12 点取，缺则回退）
+  REPLY=""
   _wallpaper_style_dir "${1:-}" || return 0
-  _wallpaper_image "$_WALLPAPER_STYLE_DIR" 12 || return 0
-  printf '%s' "$_WALLPAPER_IMAGE"
+  local dir="$REPLY"
+  _wallpaper_image "$dir" 12 || return 0
 }
 
 # 调后端 CLI 投递单张图片：动态层不认识 feh/gsettings 等细节
@@ -117,24 +98,25 @@ _wallpaper_apply_image() { # <图片>
   fi
 }
 
-# 用已解析的 _WALLPAPER_STYLE_DIR 设当前时段那张图（不写状态）
-_wallpaper_apply_current_hour() {
+# 用已解析的风格目录设当前时段那张图（不写状态）
+_wallpaper_apply_current_hour() { # <风格目录>
   local hour
   hour="$(date +%-H)"
-  _wallpaper_image "$_WALLPAPER_STYLE_DIR" "$hour" || {
+  _wallpaper_image "$1" "$hour" || {
     wallpaper_error "壁纸风格里没有图片（需要 0.jpg…23.jpg）"
     return 1
   }
-  _wallpaper_apply_image "$_WALLPAPER_IMAGE"
+  _wallpaper_apply_image "$REPLY"
 }
 
 wallpaper_set_image() { # <风格>：按当前时段设图，不写状态
-  local style="${1:-}"
+  local style="${1:-}" dir
   _wallpaper_style_dir "$style" || {
     wallpaper_error "壁纸风格 '$style' 不存在"
     return 1
   }
-  _wallpaper_apply_current_hour
+  dir="$REPLY"
+  _wallpaper_apply_current_hour "$dir"
 }
 
 wallpaper_apply() { # <风格>：设图并记下风格
@@ -148,7 +130,7 @@ wallpaper_switch() { # <风格>：套用并通知
 }
 
 wallpaper_refresh() {
-  local style def
+  local style def dir
   _wallpaper_read_current
   style="$_WALLPAPER_CURRENT"
   if [ -z "$style" ]; then
@@ -163,7 +145,8 @@ wallpaper_refresh() {
     printf 'wallpaper_refresh: 当前风格 %s 不存在，改用默认风格 %s\n' "$style" "$def" >&2
     _wallpaper_style_dir "$def" || return 1
   fi
-  _wallpaper_apply_current_hour
+  dir="$REPLY"
+  _wallpaper_apply_current_hour "$dir"
 }
 
 # 一次进程返回全部「风格<TAB>预览图」（用户目录与 style_dir 同序优先）
@@ -173,7 +156,7 @@ wallpaper_previews() {
     dir="$_WALLPAPER_DYNAMIC_USER_DIR/$style"
     [ -d "$dir" ] || dir="$_WALLPAPER_DYNAMIC_DIR/$style"
     _wallpaper_image "$dir" 12 || continue
-    printf '%s\t%s\n' "$style" "$_WALLPAPER_IMAGE"
+    printf '%s\t%s\n' "$style" "$REPLY"
   done < <(wallpaper_list)
 }
 
@@ -200,11 +183,12 @@ wallpaper_cli() {
   if args.has "-p" "--preview"; then
     args.get.into preview_arg "-p" "--preview"
     if [ "$preview_arg" = all ]; then
-      wallpaper_previews
+      wallpaper_previews || return 1
     else
-      wallpaper_preview "$preview_arg"
+      wallpaper_preview "$preview_arg" || return 1
+      if [ -n "$REPLY" ]; then printf '%s\n' "$REPLY"; fi
     fi
-    return
+    return 0
   fi
 
   # 壁纸域特有：定时刷新、切换风格
