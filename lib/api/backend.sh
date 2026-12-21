@@ -15,15 +15,45 @@ _backend_find_domain() { # <domain>：输出 component|domain|label|config_key
   return 1
 }
 
-_backend_resolve_current() { # <component> <config_key>：输出实际解析到的后端，失败输出无可用
-  local component="$1" key="$2" value resolved
-  omakase_conf_var value "$key" auto
-  [ -n "$value" ] || value=auto
-  if resolved="$(sys_protocol_call "$component" resolve "$value" 2> /dev/null)"; then
-    printf '%s' "$resolved"
-  else
-    printf '无可用'
+_backend_write_current() { # <component> <配置值> <输出文件>
+  local component="$1" value="$2" out="$3"
+  if ! sys_protocol_call "$component" resolve "$value" 2> /dev/null > "$out"; then
+    printf '无可用' > "$out"
   fi
+}
+
+_backend_list() {
+  local i component domain label key configured row
+  local -a components=() domains=() labels=() values=() pids=()
+  while IFS='|' read -r component domain label key; do
+    components+=("$component")
+    domains+=("$domain")
+    labels+=("$label")
+    omakase_conf_var configured "$key" auto
+    [ -n "$configured" ] || configured=auto
+    values+=("$configured")
+  done < <(sys_backend_domains)
+  [ "${#domains[@]}" -gt 0 ] || return 0
+
+  local tmpdir
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/omakase-backend.XXXXXX")" || {
+    printf 'omakase backend: 无法创建临时目录\n' >&2
+    return 1
+  }
+  trap 'rm -rf "$tmpdir"' EXIT
+  for i in "${!domains[@]}"; do
+    _backend_write_current "${components[i]}" "${values[i]}" "$tmpdir/$i" &
+    pids+=("$!")
+  done
+  for i in "${!domains[@]}"; do
+    wait "${pids[i]}" 2> /dev/null || true
+    row=""
+    IFS= read -r row < "$tmpdir/$i" || true
+    [ -n "$row" ] || row="无可用"
+    printf '%s\t%s\t%s\n' "${domains[i]}" "${labels[i]}" "$row"
+  done
+  rm -rf "$tmpdir"
+  trap - EXIT
 }
 
 backend_cli() {
@@ -50,12 +80,8 @@ backend_cli() {
   fi
 
   if [ "${#pos[@]}" -eq 0 ]; then
-    local row component domain label key current
-    while IFS='|' read -r component domain label key; do
-      current="$(_backend_resolve_current "$component" "$key")"
-      printf '%s\t%s\t%s\n' "$domain" "$label" "$current"
-    done < <(sys_backend_domains)
-    return 0
+    _backend_list
+    return
   fi
 
   local row component domain label key
