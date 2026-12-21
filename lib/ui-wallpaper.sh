@@ -185,17 +185,17 @@ wallpaper_cli() {
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
   args.add_options "ARG" "风格名" "要切换到的动态壁纸风格"
   args.process "$@"
-  local _args_name
+  local _args_name preview_arg=""
   args.args _args_name
   declare -n pos="$_args_name"
-  local preview_arg=""
-  if args.has "-l" "--list"; then
-    wallpaper_list
-    return 0
-  fi
+
   if args.has "-c" "--current"; then
     wallpaper_current
-    return 0
+    return
+  fi
+  if args.has "-l" "--list"; then
+    wallpaper_list
+    return
   fi
   if args.has "-p" "--preview"; then
     args.get.into preview_arg "-p" "--preview"
@@ -204,8 +204,10 @@ wallpaper_cli() {
     else
       wallpaper_preview "$preview_arg"
     fi
-    return 0
+    return
   fi
+
+  # 壁纸域特有：定时刷新、切换风格
   if args.has "-r" "--refresh"; then
     _wallpaper_refresh_log
     return
