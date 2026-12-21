@@ -23,11 +23,12 @@
     screensaver 不再调用插件实现。
   - `vendor/dynamic-wallpaper` 的 152MB 是数据体积问题，不是插件化理由；是否改为可选图集另行评估。
 - [ ] **外围目录依赖收口**：硬规则见 [architecture.md](architecture.md)「依赖方向」。当前越界点（待修）：
-  - [ ] `menu/menu-about.sh:7`：`import plugin/alias`（`lib/plugin/alias.sh`）
-  - [ ] `menu/selector.sh:10`：直接引用 `lib/python/image_preview.py`
-  - [ ] `menu/viewer.sh:22,41`：直接执行 `lib/python/ansi_to_ansi.py` / `ansi_to_pango.py`
-  - [ ] `menu/viewer.sh:11,18`：直接遍历/拼 `$OMAKASE_HOME/themes/colors/*/`
-  - [ ] `menu/pages.sh:32,139`：直接读 `plugins/menu.conf`、`plugins.conf`、插件 `plugin.conf`（首页可见性热路径）
+  - [x] `menu/menu-about.sh:7`：插件 alias 接管移入 `lib/ui-about.sh` 命令，菜单页只调 `omakase about` 取信息
+  - [x] `menu/selector.sh:10`：`image_preview.py` 与依赖移到 `menu/python/`
+  - [x] `menu/viewer.sh:22,41`：`ansi_to_ansi.py` / `ansi_to_pango.py` 移到 `menu/python/`
+  - [x] `menu/viewer.sh:11,18`：改调 `omakase ui-theme --colors`，不再遍历 `themes/colors`
+  - [x] `menu/pages.sh:32,139`：改调 `omakase plugin menu --page/--unplaced/--has-unplaced`，插件归属查询收进插件层
+  - [x] `menu/ui.sh:7`：日志重定向改用 `lib/core` 的 path/console 原语
   - [ ] `themes/palette.sh:40`：`import config`
   - [ ] `themes/palette.sh:132`：`import plugin/common`
   - [ ] `themes/palette.sh:155`：直接遍历 `plugins/*/*.tpl` / `plugins/*/render.conf`
@@ -35,8 +36,9 @@
   - [ ] `themes/render.sh:9`：直接执行 `lib/python/render_theme.py`
   - [ ] `themes/cli:43`：`import api/notify`
   - [x] `plugins/*`、`services/*` 当前未发现直接引用 `lib/` 或其他层实现、数据文件
-  - [ ] 收口方式：把预览/ANSI 转换、主题渲染/签名、配置读取、通知、插件归属/可见性查询、主题色路径查询收进 `omakase` 命令（或 `lib/core/`）；同步评估 `menu` 首页热路径多一次查询/缓存的代价
-  - [ ] 补契约测试扫描 `menu/`、`themes/`、`plugins/`、`services/`：除 `lib/core/` 与同目录文件外，出现 `import` / `source` / `lib/` / `plugins/` / `themes/` 路径引用或非 `omakase` 的可执行路径时失败
+  - [x] `menu/` 收口：预览/ANSI 转换随 `menu/python/` 保留在组件内；主题色路径与插件查询收进 `omakase`；首页可见性改一次轻查询，预算见 `tests/perf/budgets.txt`
+  - [ ] 收口方式（剩余）：把主题渲染/签名、配置读取、通知收进 `omakase` 命令（或 `lib/core/`）
+  - [ ] 补契约测试扫描 `themes/`：`menu/`、`plugins/`、`services/` 已由 `tests/unit/test_repo_data.py` 覆盖，主题层收口后加入同一扫描
 - [ ] **依赖审计**：保持 `lib/requires.conf` 只列核心运行时；各系统能力的外部依赖由自身 `doctor` dep 行输出；`setup`/`doctor` 不把插件或可选后端依赖并入核心。待定：`notify-send` 是否从 `bad` 降为 `note`。
 - [ ] **可选主题适配组件化**：`themes/render.conf` 中第三方应用输出（alacritty / ghostty / urxvt /
       zathura / btop / fcitx5 等）可逐步改成可选组件自带的 `render.conf` + 模板；核心只留框架 UI 产物
@@ -65,7 +67,7 @@
   Hyprland 专属的工作区布局/动画/gaps/圆角/透明度/dock/bar 位置（bar 是默认实现，配置归用户）；
   AI/agent/本地模型/听写；硬件机型补丁与 dGPU 切换
 - [x] 「关于」页拆分：`fastfetch` 独立为 `plugins/fastfetch`（`alias=about`，缺依赖自动回退到内置系统信息）；
-  查看器通过 `omakase menu viewer` 复用 `menu/viewer.sh`；`menu/menu-about.sh` 只保留内置回落。后续不满意直接改插件。
+  about 命令只输出终端信息（`lib/ui-about.sh`，插件 alias 可接管）；查看器通过 `omakase menu viewer` 复用 `menu/viewer.sh`；`menu/menu-about.sh` 只把 `omakase about` 交给查看器。后续不满意直接改插件。
 
 ## menu 优化
 

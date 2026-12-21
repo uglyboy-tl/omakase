@@ -45,7 +45,7 @@ omakase doctor                    # 逐项体检
 bin/         可执行入口：omakase、omakase-setup
 lib/         实现：core/（导入/路径/输出/args）、sys/（系统能力后端，无后缀前缀）、
              api/（公开命令 CLI 薄封装与原语）、ui-*.sh（界面功能）、引擎（config/plugin/doctor/log/python）
-menu/        界面层：ui.sh（页面框架）+ selector.sh（选择器）+ viewer.sh（只读查看器）+ pages.sh（页面表）+ menu 入口 + 各页面
+menu/        界面层：ui.sh（页面框架）+ selector.sh（选择器）+ viewer.sh（只读查看器）+ pages.sh（页面表）+ menu 入口 + 各页面 + python/（菜单专用引擎）
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现
 defaults/    配置默认值与默认键位片段
@@ -76,4 +76,4 @@ tests/       纯 assert 的用例 + 静态检查
 `vendor/dynamic-wallpaper` 是 git submodule，只供动态壁纸读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/colors/<名字>/colors.toml` 文件头注明来源与许可。
-预览图相关代码源自 kittytgp（Apache-2.0），全文见 `lib/python/LICENSE.kittytgp`。
+预览图相关代码源自 kittytgp（Apache-2.0），全文见 `menu/python/LICENSE.kittytgp`。

@@ -16,7 +16,7 @@ omakase doctor
 
 ```
 omakase menu           设置菜单
-omakase ui-theme       换主题      --list / --current / --preview <名|all>（all 为保留值）
+omakase ui-theme       换主题      --list / --current / --preview <名|all> / --colors [主题]（all 为保留值）
 omakase sys-wallpaper        壁纸后端  <图片路径> 只投递不记状态；后端选择见 `omakase backend wallpaper`
 omakase ui-wallpaper         动态壁纸  --list / --current / --preview <名|all> / --refresh；给风格名切换
 omakase ui-font       换字体（--scope interface|terminal，默认 interface）
