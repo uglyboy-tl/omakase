@@ -4,7 +4,7 @@
 # themes/ 只保存主题数据和 Python 渲染引擎；目录发现、模板目标、输出路径、签名、
 # 主程序/安装判断和重载都由调用方（ui-theme / doctor）在这里管理。
 
-import core/path
+import core/path layer
 
 path.config_dir _THEME_CONFIG_DIR
 path.state_dir _THEME_STATE_DIR
@@ -35,28 +35,12 @@ theme_fonts_load() {
 }
 
 theme_dir() { # <名字>：用户层优先，结果写 REPLY
-  local d
-  REPLY=""
-  case "${1:-}" in '' | */* | *..*) return 1 ;; esac
-  for d in "$THEMES_USER_DIR/$1" "$OMAKASE_THEMES_DIR/$1"; do
-    [ -f "$d/colors.toml" ] || continue
-    REPLY="$d"
-    return 0
-  done
-  return 1
+  layer_find "${1:-}" colors.toml "$THEMES_USER_DIR" "$OMAKASE_THEMES_DIR"
 }
 
 # 仓库与用户两层合并；同名只列一次（谁的生效由 theme_dir 决定）
 theme_list() {
-  local dir sub
-  for dir in "$OMAKASE_THEMES_DIR" "$THEMES_USER_DIR"; do
-    [ -d "$dir" ] || continue
-    for sub in "$dir"/*/; do
-      [ -f "${sub}colors.toml" ] || continue
-      sub="${sub%/}"
-      printf '%s\n' "${sub##*/}"
-    done
-  done | sort -u
+  layer_list colors.toml "$OMAKASE_THEMES_DIR" "$THEMES_USER_DIR"
 }
 
 theme_preview() { # <名字>：预览图路径，用户目录没有则回落仓库同名主题；结果写 REPLY
