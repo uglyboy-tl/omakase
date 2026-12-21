@@ -15,6 +15,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI = REPO_ROOT / "bin" / "omakase"
 PY_LIB = REPO_ROOT / "lib" / "python"
+MENU_PY = REPO_ROOT / "menu" / "python"
+PY_DIRS = (PY_LIB, MENU_PY)
 
 # `bare_env()` 用的最小系统命令集：只有被测脚本真的需要的那几个。
 # 不够就加 —— 目标是「没 stub 的外部命令一律不存在」，包括机器上装了真货的
@@ -383,10 +385,14 @@ def run_py(
     timeout: int = 20,
     extra_env: dict[str, str] | None = None,
 ) -> Result:
-    """跑 lib/python/ 下的脚本（当命令用的那几个）。"""
+    """跑 lib/python、menu/python 下当命令用的脚本。"""
+    path = next(
+        (directory / script for directory in PY_DIRS if (directory / script).exists()), None
+    )
+    assert path is not None, f"找不到 Python 脚本：{script}（查过 {PY_DIRS}）"
     return _run(
         sandbox,
-        [sys.executable, str(PY_LIB / script), *argv],
+        [sys.executable, str(path), *argv],
         stdin=stdin,
         timeout=timeout,
         extra_env=extra_env,

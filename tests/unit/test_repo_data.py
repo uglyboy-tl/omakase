@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 
 from support.omakase import REPO_ROOT
@@ -98,3 +99,101 @@ def test_first_party_plugin_dirs_have_unique_ids():
         assert pid, f"{conf} 缺 id"
         ids.append(pid)
     assert len(ids) == len(set(ids)), f"第一方插件 id 有重复：{ids}"
+
+
+# 外围目录依赖硬规则：只允许同组件子树、lib/core/ 与 omakase 命令。
+# themes/ 还有待收口的主题引擎引用，下一轮加入这个列表。
+BOUNDARY_COMPONENTS = ("menu", "plugins", "services")
+
+
+def _script_files(component: str):
+    root = REPO_ROOT / component
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        head = path.read_bytes()[:80]
+        if not head.startswith(b"#!"):
+            continue
+        if b"python" not in head and b"sh" not in head:
+            continue
+        yield path
+
+
+def test_components_only_call_omakase_or_lib_core():
+    assert (REPO_ROOT / "lib" / "core" / "import.sh").is_file()
+    problems = []
+    path_re = re.compile(r"(?<![/A-Za-z0-9._-])((?:lib|menu|themes|plugins|services)/[^\s\"')]*)")
+    rel_re = re.compile(r"(?:\.\./)+(lib|menu|themes|plugins|services)/[^\s\"')]*")
+    home_re = re.compile(r"\$OMAKASE_HOME/(lib|menu|themes|plugins|services)(?:/[^\s\"')]*)?")
+    import_re = re.compile(r"^\s*import\s+(.+)$")
+    for component in BOUNDARY_COMPONENTS:
+        allowed_targets = {component, "lib/core"}
+        for path in _script_files(component):
+            lines = path.read_text(errors="replace").splitlines()
+            first = lines[0] if lines else ""
+            shell = "python" not in first
+            for lineno, raw in enumerate(lines, 1):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if shell:
+                    m = import_re.match(line)
+                    if m:
+                        for token in m.group(1).split():
+                            if not token.startswith("core/"):
+                                problems.append(
+                                    f"{path.relative_to(REPO_ROOT)}:{lineno}: import {token}"
+                                )
+                for m in home_re.finditer(line):
+                    text = m.group(0)
+                    target = m.group(1)
+                    if target not in allowed_targets or (
+                        target == "lib" and not text.startswith("$OMAKASE_HOME/lib/core/")
+                    ):
+                        problems.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {text}")
+                for m in rel_re.finditer(line):
+                    text = m.group(0)
+                    target = m.group(1)
+                    if target == "lib" and "lib/core/" in text:
+                        continue
+                    if target not in allowed_targets:
+                        problems.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {text}")
+                if shell or path.suffix == ".py":
+                    for m in path_re.finditer(line):
+                        token = m.group(1)
+                        if token.startswith("lib/core/"):
+                            continue
+                        if token.split("/", 1)[0] in allowed_targets:
+                            continue
+                        problems.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {token}")
+                if component == "menu" and shell:
+                    for token in (
+                        "plugins.conf",
+                        "plugin.conf",
+                        "plugins/menu.conf",
+                        "colors.toml",
+                    ):
+                        if token in line:
+                            problems.append(
+                                f"{path.relative_to(REPO_ROOT)}:{lineno}: 直接读 {token}"
+                            )
+    assert not problems, "\n".join(problems)
+
+
+def test_services_units_only_exec_omakase():
+    units = sorted((REPO_ROOT / "services").rglob("*.service"))
+    assert units
+    for unit in units:
+        for lineno, raw in enumerate(unit.read_text().splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            assert "$OMAKASE_HOME" not in line, f"{unit}:{lineno} 引用仓库根"
+            if not line.startswith(
+                ("ExecStart=", "ExecStartPre=", "ExecStartPost=", "ExecCondition=")
+            ):
+                continue
+            cmd = line.split("=", 1)[1].lstrip("-")
+            assert cmd.startswith("%h/.local/bin/omakase "), (
+                f"{unit}:{lineno} 不是 omakase 命令：{cmd}"
+            )

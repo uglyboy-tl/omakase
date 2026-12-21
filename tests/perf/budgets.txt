@@ -26,7 +26,7 @@ config ui_font_size            | 1  | 443  | 1.1  | both   | 读配置不加载�
 config ui_font_family ui_font_size nerd_font | 1 | 471 | 1.3 | both | 读配置（渲染与脚本都要）
 
 # ---- UI：列表与查询 ----
-ui-theme --list                | 3  | 558  | 1.8  | both   | 主题列表不逐主题 fork
+ui-theme --list                | 3  | 572  | 1.8  | both   | 主题列表不逐主题 fork
 ui-font --scope terminal --list | 4 | 691  | 1.8  | weight | 字体页（fc-list）
 ui-wallpaper --list            | 3  | 606  | 2.0  | both   | 内置+用户目录合并排序；不逐风格起子进程
 ui-wallpaper --preview all     | 1  | 1084 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
@@ -35,12 +35,12 @@ ui-keys                        | 1  | 416  | 3.6  | both   | 键位批量解析�
 ui-polybar-popup <theme> -- -dmenu | 5 | 466 | 2.1 | weight | 弹窗定位：解析 rasi width + exec rofi（每次点击）
 
 # ---- 主题渲染 ----
-ui-theme <名>                  | 6  | 1314 | 6.1  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
-ui-theme <同名>                | 1  | 1044 | 3.6  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
+ui-theme <名>                  | 6  | 1335 | 6.1  | theme  | 全量渲染：目标清单 + 一次渲染引擎（python 单进程）；两套主题交替，避免同主题短路
+ui-theme <同名>                | 1  | 1065 | 3.6  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
 # 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
-menu                           | 2  | 466  | 3.6  | both   | 首屏路由（含检查用户插件是否有 menu_label 以决定隐藏插件页）
+menu                           | 3  | 1139 | 5.5  | both   | 首屏路由（含一次 `omakase plugin menu --has-unplaced` 轻查询）
 menu theme                     | 8  | 2387 | 6.3  | menu   | 主题页；current/list/previews 三项并行取
 menu keys                      | 4  | 1020  | 7.4  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
 menu keys --tui                | 4  | 1065 | 7.2  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）

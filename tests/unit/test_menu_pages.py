@@ -33,30 +33,6 @@ def test_page_groups_are_derived_from_table(sh):
     assert system.splitlines() == ["backends\t后端", "keys\t快捷键", "doctor\t体检"], system
 
 
-def test_plugin_placements_are_declared_in_pages(sh):
-    r = sh(
-        f"{PRELUDE}menu_plugin_ids_for devices; echo ---; menu_plugin_ids_for system; echo ---; menu_plugin_placed default-apps && echo yes"
-    ).assert_rc(0)
-    devices, rest = r.out.split("---\n", 1)
-    system, placed = rest.split("---\n", 1)
-    assert devices.splitlines() == ["wifi", "bluetooth", "audio-output"], devices
-    assert system.splitlines() == ["default-apps"], system
-    assert placed.strip() == "yes", placed
-
-
 def test_backend_page_is_declared_under_system(sh):
     assert sh(f"{PRELUDE}menu_page_name 后端").assert_rc(0).out == "backends"
     assert sh(f"{PRELUDE}menu_page_name backends").assert_rc(0).out == "backends"
-
-
-def test_every_bundled_menu_plugin_is_placed(sh, repo):
-    ids = sorted(
-        conf.parent.name
-        for conf in (repo / "plugins").glob("*/plugin.conf")
-        if any(line.startswith("menu_label=") for line in conf.read_text().splitlines())
-    )
-    assert ids
-    r = sh(
-        f'{PRELUDE}for id in {" ".join(ids)}; do menu_plugin_placed "$id" || printf "%s\\n" "$id"; done'
-    ).assert_rc(0)
-    assert r.out == "", r.out

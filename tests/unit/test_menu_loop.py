@@ -206,3 +206,17 @@ def test_select_ui_reset_tui_uses_expect(sh, script, box):
     assert r.rc == 11, r
     call = next(c for c in box.called() if c.startswith("fzf"))
     assert "--expect=alt-r" in call, call
+
+
+def test_ui_log_redirect_honors_log_dir_and_trims(sh, box):
+    log_dir = box.home / "custom-logs"
+    log_dir.mkdir()
+    log = log_dir / "bash.log"
+    log.write_text("x" * 300000)
+    code = f"{PRELUDE}_ui_log_redirect\necho ui-log-ok"
+    r = sh(code, env={"OMAKASE_LOG_DIR": str(log_dir)}).assert_rc(0)
+    assert r.out == ""
+    text = log.read_text()
+    assert "ui-log-ok" in text
+    assert len(text) < 262144 and not log.with_name("bash.log.trim").exists()
+    assert not (box.state / "omakase" / "logs" / "bash.log").exists()

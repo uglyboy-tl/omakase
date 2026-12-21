@@ -181,6 +181,7 @@ def test_month_grid_layout(py_lib):
 
     path = Path(__file__).resolve().parents[2] / "plugins" / "calendar" / "calendar_view.py"
     spec = importlib.util.spec_from_file_location("calendar_view", path)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
@@ -190,3 +191,20 @@ def test_month_grid_layout(py_lib):
     assert entries[0] == module.TOOLBAR[0], "第一格是工具条"
     assert module.OUT_MARK in entries, "月首尾的空位用占位符"
     assert selected is not None and selected > 0
+
+
+def test_ansi_width_uses_display_columns_and_cursor_moves(py_lib):
+    import ansi_width
+
+    assert ansi_width.max_line_width("中文\n12345\n") == 5
+    # 光标回退会覆盖旧内容，最大宽度按最终单元格列数算
+    assert ansi_width.max_line_width("abc\x1b[2DZ\n") == 3
+    assert ansi_width.max_line_width("") == 0
+
+
+def test_ansi_width_handles_multi_param_cursor_safely(py_lib):
+    import ansi_parse
+
+    cells = ansi_parse.parse_ansi_stream("a\x1b[1;2Cb", ansi_parse.DEFAULT_PALETTE)[0]
+    text = "".join(c for c, _, _ in cells if c != "\x00")
+    assert text.startswith("a") and "b" in text

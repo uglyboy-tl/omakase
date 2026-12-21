@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from support import product_cov  # noqa: E402
-from support.omakase import CLI, PY_LIB, REPO_ROOT, Result, Sandbox, run_cli, run_py, run_unit  # noqa: E402
+from support.omakase import CLI, PY_DIRS, REPO_ROOT, Result, Sandbox, run_cli, run_py, run_unit  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -99,7 +99,7 @@ def sh(box: Sandbox):
 
 @pytest.fixture
 def py(box: Sandbox):
-    """跑 lib/python/ 下当命令用的脚本：`py("keys.py", "--align", stdin="a\tb")`。"""
+    """跑 lib/python 或 menu/python 下当命令用的脚本：`py("keys.py", "--align", stdin="a\tb")`。"""
 
     def _py(script: str, *argv: str, stdin: str = "", env: dict[str, str] | None = None):
         return run_py(box, script, *argv, stdin=stdin, extra_env=env)
@@ -109,11 +109,12 @@ def py(box: Sandbox):
 
 @pytest.fixture(scope="session")
 def py_lib():
-    """把 lib/python 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
-    path = str(PY_LIB)
-    if path not in sys.path:
-        sys.path.insert(0, path)
-    return PY_LIB
+    """把 lib/python 与 menu/python 加进 sys.path，让纯函数能直接 import 而不是起子进程。"""
+    for path in PY_DIRS:
+        text = str(path)
+        if text not in sys.path:
+            sys.path.insert(0, text)
+    return PY_DIRS
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

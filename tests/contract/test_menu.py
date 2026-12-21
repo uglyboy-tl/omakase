@@ -203,25 +203,40 @@ def test_keys_page_tui_passes_aligned_rows_to_fzf(run, box: Sandbox, script):
     assert "\t" not in got, repr(got)
 
 
-def test_about_command_reuses_menu_page(run, box: Sandbox, cancel):
-    run("about", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
-    assert cancel.exists(), "omakase about 没走查看器"
+def test_about_command_prints_terminal_info(run, box: Sandbox):
+    r = run("about").assert_rc(0).assert_no_crash()
+    assert "omakase" in r.out and "系统" in r.out and "内核" in r.out, r.out
+    assert not [c for c in box.called() if c.startswith(("rofi", "fzf"))], box.called()
 
 
-@pytest.mark.parametrize("route", [("about",), ("menu", "about")])
-def test_about_uses_alias_plugin_output(run, box: Sandbox, pick, script, route: tuple[str, ...]):
+def test_about_uses_alias_plugin_output(run, box: Sandbox, script):
+    script("fastfetch", "printf 'FASTFETCH-PLUGIN-OUT\\n'\n")
+    r = run("about").assert_rc(0).assert_no_crash()
+    assert "FASTFETCH-PLUGIN-OUT" in r.out, r.out
+    assert not [c for c in box.called() if c.startswith(("rofi", "fzf"))], box.called()
+
+
+def test_menu_about_shows_alias_output_in_viewer(run, box: Sandbox, pick, script):
     script("fastfetch", "printf 'FASTFETCH-PLUGIN-OUT\\n'\n")
     items = pick()
-    run(*route, "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    run("menu", "about", "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     assert "FASTFETCH-PLUGIN-OUT" in items.read_text()
     calls = [c for c in box.called() if c.startswith("rofi")]
-    assert calls and "Maple Mono Normal CN 8" in calls[-1], calls
+    assert calls and "Maple Mono Normal CN 12" in calls[-1], calls
 
 
-def test_about_falls_back_when_fastfetch_missing(run, box: Sandbox, pick):
+def test_menu_about_auto_fits_wide_fastfetch_to_font_8(run, box: Sandbox, pick, script):
+    script("fastfetch", "printf 'X%.0s' {1..112}\nprintf '\\n'\n")
     items = pick()
-    run("about", "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
-    assert "omakase" in items.read_text()
+    run("menu", "about", "--gui", env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    calls = [c for c in box.called() if c.startswith("rofi")]
+    assert calls and "Maple Mono Normal CN 8" in calls[-1], calls
+    assert "X" * 112 in items.read_text()
+
+
+def test_about_falls_back_when_fastfetch_missing(run, box: Sandbox):
+    r = run("about").assert_rc(0).assert_no_crash()
+    assert "omakase" in r.out and "系统" in r.out, r.out
 
 
 def test_menu_viewer_renders_command(run, box: Sandbox, pick):
@@ -476,14 +491,11 @@ exec {CLI} "$@"
     assert r.rc == 0, r
 
 
-@pytest.mark.parametrize("route", [("menu", "about"), ("about",)])
 @pytest.mark.parametrize("flag,backend", [("--gui", "rofi"), ("--tui", "fzf")])
-def test_about_page_passes_prompt_to_backend(
-    run, box: Sandbox, pick, flag: str, backend: str, route: tuple[str, ...]
-):
+def test_about_page_passes_prompt_to_backend(run, box: Sandbox, pick, flag: str, backend: str):
     """关于页的预览参数（show_content 的 --prompt 解析）要真的传到后端。"""
     pick()
-    run(*route, flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
+    run("menu", "about", flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     calls = [call for call in box.called() if call.startswith(backend)]
     assert calls, box.called()
     assert "关于" in calls[0], calls
@@ -570,3 +582,26 @@ esac
     assert "screenshot_backend=" not in text, text
     assert "osd_backend=notify-send" in text, text
     assert run("config", "screenshot_backend").out.strip() == "auto"
+
+
+def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sandbox):
+    repo = box.root / "empty-repo"
+    repo.mkdir()
+    user = box.root / "bad-about"
+    plugin = user / "bad"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=bad\nname=Bad\nalias=about\nbin=impl\n")
+    impl = plugin / "impl"
+    impl.write_text("#!/usr/bin/env bash\nexit 7\n")
+    impl.chmod(0o755)
+    conf = box.config / "omakase" / "plugins.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("enabled=bad\n")
+    env = {
+        "DISPLAY": ":0",
+        "SELECTOR_UI": "gui",
+        "PLUGINS_REPO_DIR": str(repo),
+        "PLUGINS_USER_DIR": str(user),
+    }
+    run("about", env=env).assert_rc(7)
+    assert not [c for c in box.called() if c.startswith("rofi")], box.called()

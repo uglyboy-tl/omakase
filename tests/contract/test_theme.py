@@ -124,3 +124,20 @@ def test_user_theme_is_listed_once(run, box: Sandbox):
     names = run("ui-theme", "--list", env={"THEMES_USER_DIR": str(user)}).out_lines
     assert names.count("nord") == 1, names
     assert "mine" in names and "gruvbox" in names, names
+
+
+def test_colors_query_current_first_and_user_override(run, box: Sandbox):
+    first = run("ui-theme", "--colors").assert_rc(0).out.strip()
+    assert Path(first).is_file() and first.endswith("/colors.toml"), first
+    run("ui-theme", "nord").assert_rc(0)
+    expected = str(REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml")
+    assert run("ui-theme", "--colors").out.strip() == expected
+    assert run("ui-theme", "--colors", "nord").out.strip() == expected
+    run("ui-theme", "--colors", "no-such-theme").assert_rc(1)
+
+    user = box.home / "user-themes"
+    target = user / "colors" / "nord" / "colors.toml"
+    target.parent.mkdir(parents=True)
+    target.write_text((REPO_ROOT / "themes" / "colors" / "nord" / "colors.toml").read_text())
+    env = {"THEMES_USER_DIR": str(user)}
+    assert run("ui-theme", "--colors", "nord", env=env).out.strip() == str(target)

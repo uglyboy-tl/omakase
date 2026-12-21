@@ -17,10 +17,11 @@ from xml.etree import ElementTree
 import hypothesis
 from hypothesis import strategies as st
 
-from support.omakase import PY_LIB, Sandbox, run_cli
+from support.omakase import PY_DIRS, PY_LIB, Sandbox, run_cli
 
-if str(PY_LIB) not in sys.path:
-    sys.path.insert(0, str(PY_LIB))
+for _python_dir in PY_DIRS:
+    if str(_python_dir) not in sys.path:
+        sys.path.insert(0, str(_python_dir))
 
 ansi_parse = importlib.import_module("ansi_parse")
 ansi_to_pango = importlib.import_module("ansi_to_pango")

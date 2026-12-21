@@ -197,6 +197,30 @@ def test_menu_adds_enabled_third_party(run, plugins):
     assert menu["delta"] == "第三方项", menu
 
 
+def test_menu_page_query_uses_placement_order(run, plugins):
+    repo = pathlib.Path(plugins["PLUGINS_REPO_DIR"])
+    (repo / "menu.conf").write_text("menup|devices\nfieldy|system\n")
+    r = run("plugin", "menu", "--page", "devices", env=plugins).assert_rc(0)
+    assert r.out_lines == ["menup\t插件菜单"], r.out
+    r = run("plugin", "menu", "--page", "system", env=plugins).assert_rc(0)
+    assert r.out_lines == ["fieldy\t字段菜单"], r.out
+
+
+def test_menu_unplaced_and_visibility_query(run, plugins):
+    repo = pathlib.Path(plugins["PLUGINS_REPO_DIR"])
+    (repo / "menu.conf").write_text("menup|devices\nfieldy|system\n")
+    run("plugin", "menu", "--has-unplaced", env=plugins).assert_rc(1)
+    assert run("plugin", "menu", "--unplaced", env=plugins).assert_rc(0).out == ""
+    run("plugin", "enable", "delta", env=plugins).assert_rc(0)
+    assert run("plugin", "menu", "--unplaced", env=plugins).out_lines == ["delta\t第三方项"]
+    run("plugin", "menu", "--has-unplaced", env=plugins).assert_rc(0)
+
+
+def test_bundled_menu_plugins_are_all_placed(run):
+    r = run("plugin", "menu", "--unplaced").assert_rc(0)
+    assert r.out == "", r.out
+
+
 def test_paths_lists_first_party_only(run, plugins):
     """安装器只链第一方键位；已启用的第三方（delta）走 plugin render，不在这里。"""
     repo_alpha = pathlib.Path(plugins["PLUGINS_REPO_DIR"]) / "alpha"
