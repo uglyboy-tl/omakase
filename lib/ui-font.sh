@@ -35,9 +35,11 @@ _font_is_installed() {
   fc-list -f '%{family[0]}\n' 2> /dev/null | grep -Fxq -- "$1"
 }
 
-# 一次 fc-list 取家族并按等宽/非等宽筛选：spacing=100 或名称带等宽特征算等宽
-_font_families() { # <mono|interface>
-  local mode="$1"
+# 列出可选字体：<interface|terminal>
+font_list() { # <scope>
+  local scope="${1:-interface}" mode=interface
+  [ "$scope" = terminal ] && mode=mono
+  _font_require_deps || return 1
   fc-list -f "%{family[0]}\t%{spacing}\n" 2> /dev/null |
     awk -F'\t' -v mode="$mode" '
       $1 == "" { next }
@@ -52,18 +54,17 @@ _font_families() { # <mono|interface>
     ' | sort -u
 }
 
-_font_list_terminal() { _font_families mono; }
-_font_list_interface() { _font_families interface; }
-
-_font_current_terminal() {
-  local out
-  out="$(fc-match monospace -f '%{family}' 2> /dev/null || true)"
-  out="${out%%$'\n'*}"
-  out="${out%%,*}"
-  printf '%s\n' "$out"
-}
-
-_font_current_interface() {
+font_current() { # <scope>
+  local scope="${1:-interface}"
+  if [ "$scope" = terminal ]; then
+    _font_require_deps || return 1
+    local out
+    out="$(fc-match monospace -f '%{family}' 2> /dev/null || true)"
+    out="${out%%$'\n'*}"
+    out="${out%%,*}"
+    printf '%s\n' "$out"
+    return 0
+  fi
   local value=""
   omakase_conf_var value ui_font_family
   printf '%s\n' "$value"
@@ -121,22 +122,20 @@ _font_write_dropin() { # <字体>：原子写，mode=prepend
   mv -f "$tmp" "$FONTCONF_DROPIN"
 }
 
-# 写 drop-in 后后台刷字体缓存、只给 ghostty 发重载信号
-_font_apply_terminal() {
-  local font="$1"
+# 按 scope 应用字体：terminal 写 fontconfig drop-in，interface 写配置并重渲染主题
+font_apply() { # <scope> <字体>
+  local scope="${1:-interface}" font="${2:-}" theme=""
+  _font_require_deps || return 1
   _font_validate "$font" || return 1
-  _font_write_dropin "$font" || return 1
-  notify "已切换到字体: $font"
-  (
-    fc-cache -f > /dev/null 2>&1
-    pkill -USR2 -x ghostty > /dev/null 2>&1
-  ) &
-}
-
-# 写 interface 配置并重渲染当前主题
-_font_apply_interface() {
-  local font="$1" theme=""
-  _font_validate "$font" || return 1
+  if [ "$scope" = terminal ]; then
+    _font_write_dropin "$font" || return 1
+    notify "已切换到字体: $font"
+    (
+      fc-cache -f > /dev/null 2>&1
+      pkill -USR2 -x ghostty > /dev/null 2>&1
+    ) &
+    return 0
+  fi
   config_set ui_font_family "$font" || {
     notify_error "保存界面字体失败"
     return 1
@@ -162,8 +161,10 @@ _font_preview_path() { # <字体>
 }
 
 # 批量查询「字体<TAB>样张路径」；缺的并行补，每个字体只补一次。
-_font_previews_all_for() { # <lister> <scope>
-  local lister="$1" scope="$2" idx="$FONT_INDEX"
+font_previews() { # <scope>
+  local scope="${1:-interface}" idx="$FONT_INDEX"
+  _font_require_deps || return 1
+  _font_require_magick || return 1
   local -A have=()
   local f p family
   if [ -r "$idx" ]; then
@@ -180,7 +181,7 @@ _font_previews_all_for() { # <lister> <scope>
     else
       missing+=("$family")
     fi
-  done < <("$lister")
+  done < <(font_list "$scope")
 
   [ "${#missing[@]}" -gt 0 ] || return 0
   printf '%s\n' "${missing[@]}" |
@@ -196,7 +197,9 @@ _font_previews_all_for() { # <lister> <scope>
 }
 
 # 单个样张：命中索引直接返回，否则渲染并记入索引。
-_font_preview() {
+font_preview() {
+  _font_require_deps || return 1
+  _font_require_magick || return 1
   local family="${1:-}"
   [ -n "$family" ] || return 0
 
@@ -248,59 +251,48 @@ hijklmnopqrstuvwxyz
 }
 
 font_cli() {
-  args.init "换字体：--scope interface|terminal（默认 interface）"
-  args.add_options "scope" "" "字体范围：interface（界面字体，默认）| terminal（终端等宽字体）" "VALUE"
+  args.init "换字体：--list 列字体、--current 看当前、--preview 查样张；按 --scope 切换字体"
   args.add_options "list" "l" "列出可选字体（interface 为非等宽家族，terminal 为等宽字体）"
   args.add_options "current" "c" "打印当前字体"
   args.add_options "preview" "p" "打印某个字体样张的图片路径；all 为保留值（批量输出「字体<TAB>路径」）" "VALUE"
+  args.add_options "scope" "" "字体范围：interface（界面字体，默认）| terminal（终端等宽字体）" "VALUE"
   args.add_options "ARG" "字体名" "要切换到的字体"
   args.process "$@"
-  local _args_name scope="interface"
+  local _args_name preview_arg="" scope="interface"
   args.args _args_name
   declare -n pos="$_args_name"
   args.get.into scope "--scope" || true
 
-  local lister=_font_list_interface current=_font_current_interface apply=_font_apply_interface
+  # 字体域特有：scope 决定查询与切换的字体范围
   case "$scope" in
-    interface) ;;
-    terminal)
-      lister=_font_list_terminal
-      current=_font_current_terminal
-      apply=_font_apply_terminal
-      ;;
+    interface | terminal) ;;
     *)
       printf '未知字体范围：%s（interface | terminal）\n' "$scope" >&2
       return 1
       ;;
   esac
 
-  if args.has "-l" "--list"; then
-    _font_require_deps || return 1
-    "$lister"
-    return 0
-  fi
   if args.has "-c" "--current"; then
-    # interface 只读配置；terminal 还要问 fontconfig
-    if [ "$scope" = terminal ]; then
-      _font_require_deps || return 1
-    fi
-    "$current"
-    return 0
+    font_current "$scope"
+    return
   fi
-  _font_require_deps || return 1
+  if args.has "-l" "--list"; then
+    font_list "$scope"
+    return
+  fi
   if args.has "-p" "--preview"; then
-    _font_require_magick || return 1
-    local preview=""
-    args.get.into preview "-p" "--preview"
-    if [ "$preview" = all ]; then
-      _font_previews_all_for "$lister" "$scope"
+    args.get.into preview_arg "-p" "--preview"
+    if [ "$preview_arg" = all ]; then
+      font_previews "$scope"
     else
-      _font_preview "$preview"
+      font_preview "$preview_arg"
     fi
-    return 0
+    return
   fi
+
+  # 字体域特有：切换字体
   if [ "${#pos[@]}" -gt 0 ]; then
-    "$apply" "${pos[0]}"
+    font_apply "$scope" "${pos[0]}"
     return
   fi
   args.show_help >&2
