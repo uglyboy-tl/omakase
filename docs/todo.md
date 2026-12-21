@@ -78,6 +78,19 @@
 
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
+- [ ] `plugin toggle --list` 是否应迁移到 `plugin menu` 下：先核对查询类子命令的归属，并重新评估
+      `toggle` / `menu` 的子命令与参数命名，避免同一类列表查询分散在两个入口。
+- [ ] 复核 `ui-theme --colors`：确认它当前的含义、调用方和是否仍需要作为公开参数；它与其他 `ui-*`
+      的参数风格不一致，后续决定是收进统一查询接口、改名还是仅保留内部使用。
+- [ ] 插件弹窗菜单与 rofi 解耦：插件中直接弹 rofi 的菜单（如 calendar / launcher / powermenu /
+      wifi / bluetooth / audio-output / default-apps 等）后续评估改为经 `omakase menu --gui` 或统一
+      界面接口调用，让功能与具体展示后端解耦。
+- [ ] `lib/ui-polybar-popup.sh` 与 rofi 解耦：它目前直接启动 rofi 处理弹窗定位，后续与插件弹窗一起
+      评估统一的界面调用入口与后端适配方式。
+- [ ] menu 页面结构复用：toggles / backends / plugins 的「列表 → 按 index 回查 → 执行动作」结构相似，
+      后续评估统一页面模型或公共 helper。
+- [ ] 主题页与壁纸页抽象：theme / wallpaper 页面结构很相似，后续评估公共选择页；同时复核 keys 页面
+      与它们不一致的结构，确定是否需要统一选择页协议。
 
 ## 小工具安装（binup）
 
