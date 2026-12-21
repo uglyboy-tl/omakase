@@ -2,7 +2,7 @@
 # sys/wallpaper.sh - 壁纸后端：按 wallpaper_backend 投递一张图片，不记状态
 # 无公开 API 入口，命令 `sys-wallpaper` 的 CLI 也在这里。
 
-import core/args core/path config/engine requires sys/protocol
+import core/args core/path config/engine sys/protocol
 
 WALLPAPER_DEFAULT_BACKEND="auto"
 
@@ -93,6 +93,16 @@ _wallpaper_detect_preset() {
   _WALLPAPER_DETECTED_PRESET="$result"
 }
 
+_wallpaper_command_available() { # <命令|备选...>
+  local commands="${1:-}" candidate
+  local -a candidates=()
+  IFS='|' read -r -a candidates <<< "$commands"
+  for candidate in "${candidates[@]}"; do
+    command -v "$candidate" > /dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
 _wallpaper_preset_available() { # <预设名>
   local name="${1:-}" spec
   [ -n "${WALLPAPER_PRESETS[$name]:-}" ] || return 1
@@ -104,7 +114,7 @@ _wallpaper_preset_available() { # <预设名>
   esac
   spec="${WALLPAPER_PRESET_SPECS[$name]:-}"
   [ -n "$spec" ] || return 1
-  requires_spec_present "$spec"
+  _wallpaper_command_available "${spec#cmd:}"
 }
 
 # 结果写 _WALLPAPER_BACKEND / _WALLPAPER_CMD_RESOLVED；指定预设不可用时回退 auto

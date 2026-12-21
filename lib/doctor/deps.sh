@@ -4,7 +4,7 @@
 # 依赖声明是纯数据：组件只放 requires 描述文件（格式见 lib/requires.conf），
 # 插件 / 开关 / 渲染目标沿用各自既有接口，由本文件归一化成同一组行后统一探测。
 
-import core/args doctor/report doctor/plugin requires sys/protocol
+import core/args doctor/report doctor/plugin requires plugin/deps sys/protocol
 
 _DEPS_PREPARED=0
 declare -ga _DEPS_FILES=() _DEPS_ROWS=() _DEPS_FILE_OWNERS=() _DEPS_OWNERS=() _DEPS_PROTO_SOURCES=()

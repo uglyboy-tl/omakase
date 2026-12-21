@@ -9,7 +9,7 @@ _root="$(readlink -f "${_self%/*}/../..")"
 source "${_root}/lib/core/import.sh"
 
 import core/args config/engine doctor/report doctor/config doctor/deps doctor/plugin doctor/env doctor/render doctor/wiring doctor/media \
-  plugin/alias plugin/query ui-keys sys/sxhkd version
+  plugin/alias plugin/theme ui-keys sys/sxhkd version
 # themes/ 是独立层：诊断要读它的内部（细粒度查询），只能 source。
 source "${_root}/themes/palette.sh"
 unset _self _root

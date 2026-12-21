@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# plugin/alias.sh - 插件 alias 的执行入口（设计见 plugins/DESIGN.md「三」）：
+# plugin/alias.sh - 插件 alias 的执行入口（设计见 lib/plugin/DESIGN.md「三」）：
 # api 接管（notify / screenshot / volume / brightness / power）与
 # 独立命令（`omakase <词>` 找不到内置子命令）都走这里。用户目录优先，再找仓库。
 
@@ -34,7 +34,7 @@ plugin_alias_exec() {
 # <命令名>：声明了该 alias 的插件 id（沿用 plugin_scan_dirs 的清单与顺序；缺依赖的不算声明，让系统默认实现生效）
 plugin_alias_owner() {
   local want="$1" id dir file line aliases a requires
-  import plugin/common
+  import plugin/registry plugin/deps
   while IFS=$'\t' read -r id dir _; do
     file="$dir/plugin.conf"
     [ -r "$file" ] || continue

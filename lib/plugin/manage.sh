@@ -3,7 +3,7 @@
 #
 # 用 common 的扫描与启用缓存；校验交给 validate。
 
-import plugin/common plugin/validate
+import plugin/registry plugin/deps plugin/validate
 
 # 写启用列表并刷新 common 的缓存
 _manage_write_enabled() {

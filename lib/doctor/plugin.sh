@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # doctor/plugin.sh - doctor 专用的插件检查：坏目录 / alias 冲突 / 装配接线 / 开关 / 状态残留
 #
-# 这些只有 doctor 用，所以不放在 lib/plugin/ 里；公共能力从 common 与 alias 取。
+# 这些只有 doctor 用，所以不放在 lib/plugin/ 里；公共能力从 registry/deps 与 alias 取。
 
-import plugin/common plugin/alias doctor/report doctor/config
+import plugin/registry plugin/deps plugin/alias doctor/report doctor/config
 
 # 遍历插件，一次读 plugin.conf；每行 id<TAB>dir<TAB>fp<TAB>name<TAB>bin<TAB>requires
 doctor_plugin_scan() {

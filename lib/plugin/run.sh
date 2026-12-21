@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # plugin/run.sh - `omakase plugin run`：按 id 找插件 → 校验启用/依赖/bin → exec
 #
-# 定位与依赖检查在 plugin/common.sh；不加载 config/path 那一套。
+# 定位与依赖检查在 registry/deps；不加载 config/path 那一套。
 
-import plugin/common
+import plugin/registry plugin/deps
 
 plugin_run_cli() {
   local id="${1:-}" requires bin

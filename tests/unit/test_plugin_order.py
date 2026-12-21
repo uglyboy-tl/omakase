@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-PRELUDE = "import plugin/common\n"
+PRELUDE = "import plugin/registry\n"
 
 
 def make_plugin(root, pid: str) -> None:

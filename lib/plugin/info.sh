@@ -4,7 +4,7 @@
 # 单 id 查询：plugin_find 定位后一次解析 plugin.conf，不加载 config/scan。
 # 校验项与 plugin_enable 用的 plugin_validate 保持一致。
 
-import plugin/common plugin/validate
+import plugin/registry plugin/deps plugin/validate
 
 declare -g _INFO_NAME="" _INFO_DESC="" _INFO_BIN="" _INFO_REQUIRES="" _INFO_ALIAS=""
 declare -g _INFO_MENU_LABEL="" _INFO_KINDS=""

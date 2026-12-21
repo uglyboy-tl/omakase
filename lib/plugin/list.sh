@@ -3,7 +3,7 @@
 #
 # 用 plugin_scan_dirs 取清单（用户目录 + 内置插件目录），字段一次解析。
 
-import plugin/common
+import plugin/registry
 
 plugin_list_cli() {
   args.init "列出发现的插件与状态"

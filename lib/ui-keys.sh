@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui-keys.sh - 快捷键数据：把 sxhkd 实际加载的键位与说明导出成行
 
-import core/args sys/sxhkd plugin/common
+import core/args sys/sxhkd plugin/registry
 
 KEYS_CMD="$OMAKASE_HOME/lib/ui_keys.py"
 

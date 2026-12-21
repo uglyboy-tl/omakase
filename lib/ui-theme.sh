@@ -75,7 +75,7 @@ ui_theme_cli() {
   fi
   if [ "${#pos[@]}" -gt 0 ]; then
     local theme="${pos[0]}" family size icon manifest same=0 emit_reload=1
-    import config/engine plugin/query
+    import config/engine plugin/theme
     omakase_conf_var family ui_font_family
     omakase_conf_var size ui_font_size
     omakase_conf_var icon nerd_font

@@ -29,7 +29,7 @@ def test_first_party_plugins_validate(sh, box):
     env = {"PLUGINS_REPO_DIR": str(PLUGINS), "PLUGINS_USER_DIR": str(user_dir)}
     prelude = (
         'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
-        "import plugin/query.sh plugin/validate doctor/plugin\n"
+        "import plugin/query plugin/validate doctor/plugin\n"
     )
     ids = " ".join(shlex.quote(p.name) for p in plugin_dirs)
     code = (
@@ -196,3 +196,13 @@ def test_services_units_only_exec_omakase():
             assert cmd.startswith("%h/.local/bin/omakase "), (
                 f"{unit}:{lineno} 不是 omakase 命令：{cmd}"
             )
+
+
+def test_plugin_and_wallpaper_do_not_import_requires():
+    files = sorted((LIB / "plugin").glob("*.sh")) + [LIB / "sys" / "wallpaper.sh"]
+    bad = [
+        str(path.relative_to(REPO_ROOT))
+        for path in files
+        if "import requires" in path.read_text() or "requires_spec_present" in path.read_text()
+    ]
+    assert not bad, bad

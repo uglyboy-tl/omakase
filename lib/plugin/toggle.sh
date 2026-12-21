@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # plugin/toggle.sh - `omakase plugin toggle` 的独立实现
 #
-# 单 id（翻转/设置）、--list、--apply-all 都在这里；定位与依赖检查在 plugin/common.sh。
+# 单 id（翻转/设置）、--list、--apply-all 都在这里；定位与依赖检查在 registry/deps。
 # 不加载 config/path/run；--list 的 requires 并行执行并带 0.1s 超时。
 
-import plugin/common
+import plugin/registry plugin/deps
 
 _TOGGLE_OK_MARK="__OMAKASE_TOGGLE_OK__"
 # 真实状态后台同步的最小间隔（秒）：--list 频繁打开时不要每次都查硬件

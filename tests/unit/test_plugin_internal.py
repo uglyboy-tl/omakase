@@ -9,8 +9,8 @@ from support.omakase import Sandbox
 
 PRELUDE = (
     'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
-    "import plugin/query.sh plugin/validate doctor/plugin plugin/run.sh "
-    "plugin/manage.sh plugin/toggle.sh plugin/alias\n"
+    "import plugin/query plugin/validate doctor/plugin plugin/run "
+    "plugin/manage plugin/toggle plugin/alias\n"
 )
 
 

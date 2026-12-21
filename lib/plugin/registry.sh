@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# plugin/common.sh - 插件定位 / 字段 / 状态 / 依赖：各子命令共用的底层
-#
-# 调用方：run / toggle / query / info / list / manage / alias / doctor/plugin
+# plugin/registry.sh - 插件目录 / 字段 / 启停状态：插件发现与身份的唯一来源
 
 # 路径走 core/path，同进程求值（不 fork，输出变量回传）
-import core/path requires
+import core/path plugin/deps
 
 path.config_dir _PLUGIN_CONFIG_DIR
 path.state_dir _PLUGIN_STATE_ROOT
@@ -14,14 +12,8 @@ _PLUGIN_ENABLED_CONF="${PLUGINS_CONF:-$_PLUGIN_CONFIG_DIR/plugins.conf}"
 _PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$_PLUGIN_STATE_ROOT/plugins}"
 _PLUGIN_OUT_POLYBAR="${PLUGINS_POLYBAR_OUT:-$_PLUGIN_CONFIG_DIR/polybar/plugins.ini}"
 _PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}"
-# requires 只应快速返回依赖清单，不做探测/网络/设备查询；超时的当作实现不合规
-_PLUGIN_TOGGLE_TIMEOUT="${TOGGLE_REQUIRES_TIMEOUT:-0.1}"
-# status 可能查硬件（bluetoothctl/nmcli/xinput），卡住不能拖死 doctor/后台刷新
-_PLUGIN_TOGGLE_STATUS_TIMEOUT="${TOGGLE_STATUS_TIMEOUT:-2}"
-
-declare -g _PLUGIN_DIR="" _PLUGIN_CONF="" _PLUGIN_FIRST_PARTY=0 _PLUGIN_ID="" _PLUGIN_MISSING=""
-declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_TOGGLE_REQUIRES_OUT="" _PLUGIN_BAD=""
-declare -g _PLUGIN_TOGGLE_HAS_STATUS=0
+declare -g _PLUGIN_DIR="" _PLUGIN_CONF="" _PLUGIN_FIRST_PARTY=0 _PLUGIN_ID=""
+declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_BAD=""
 declare -ga _PLUGIN_ENABLED_CACHE=()
 declare -g _PLUGIN_ENABLED_CACHE_LOADED=0
 declare -ga _PLUGIN_LINES=()
@@ -38,9 +30,9 @@ plugin_field() {
   done
 }
 
-# 从 _PLUGIN_LINES 取 id（设置 _PLUGIN_ID）；没有返回 1
+# 从 _PLUGIN_LINES 解析 id（设置 _PLUGIN_ID）；没有返回 1
 # 与 plugin_field 的区别：id 首次出现就定（后面再写也不改身份）
-_plugin_lines_id() {
+_plugin_parse_id() {
   local line
   _PLUGIN_ID=""
   for line in "${_PLUGIN_LINES[@]}"; do
@@ -67,21 +59,21 @@ plugin_find() {
   _PLUGIN_LINES=()
 
   if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_USER_DIR/$id/plugin.conf" &&
-    _plugin_lines_id && [ "$_PLUGIN_ID" = "$id" ]; then
+    _plugin_parse_id && [ "$_PLUGIN_ID" = "$id" ]; then
     _PLUGIN_DIR="$_PLUGIN_USER_DIR/$id"
     _PLUGIN_CONF="$_PLUGIN_USER_DIR/$id/plugin.conf"
     return 0
   fi
   for dir in "$_PLUGIN_USER_DIR"/*/; do
     mapfile -t _PLUGIN_LINES 2> /dev/null < "${dir}plugin.conf" || continue
-    _plugin_lines_id || continue
+    _plugin_parse_id || continue
     [ "$_PLUGIN_ID" = "$id" ] || continue
     _PLUGIN_DIR="${dir%/}"
     _PLUGIN_CONF="${dir}plugin.conf"
     return 0
   done
   if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_REPO_DIR/$id/plugin.conf" &&
-    _plugin_lines_id && [ "$_PLUGIN_ID" = "$id" ]; then
+    _plugin_parse_id && [ "$_PLUGIN_ID" = "$id" ]; then
     _PLUGIN_DIR="$_PLUGIN_REPO_DIR/$id"
     _PLUGIN_CONF="$_PLUGIN_REPO_DIR/$id/plugin.conf"
     _PLUGIN_FIRST_PARTY=1
@@ -96,7 +88,7 @@ plugin_read_dir() { # <dir>
   _PLUGIN_BAD="plugin.conf 里没有有效 id"
   _PLUGIN_LINES=()
   mapfile -t _PLUGIN_LINES 2> /dev/null < "$1/plugin.conf" || return 1
-  _plugin_lines_id || return 1
+  _plugin_parse_id || return 1
   case "$_PLUGIN_ID" in
     '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
       _PLUGIN_BAD="id 只能用字母数字与 . _ -，且不以符号开头：$_PLUGIN_ID"
@@ -229,56 +221,5 @@ plugin_require_enabled() {
   plugin_is_first_party "$1" "$_PLUGIN_FIRST_PARTY" && return 0
   plugin_enabled "$1" && return 0
   printf '%s 插件未启用（omakase plugin enable %s）\n' "$1" "$1" >&2
-  return 1
-}
-
-# <requires字符串>（空格分隔的依赖组）：缺失的组写进 _PLUGIN_MISSING，返回 0=齐全
-plugin_deps_missing() {
-  local group
-  local -a groups=()
-  _PLUGIN_MISSING=""
-  read -r -a groups <<< "$1"
-  for group in "${groups[@]}"; do
-    requires_spec_present "cmd:$group" || _PLUGIN_MISSING="${_PLUGIN_MISSING:+$_PLUGIN_MISSING }$group"
-  done
-  [ -z "$_PLUGIN_MISSING" ]
-}
-
-# <依赖组...>：组内 `a|b` 任一存在即通过；与 requires 描述文件共用同一套探测
-plugin_deps_ok() {
-  local dep
-  for dep in "$@"; do
-    requires_spec_present "cmd:$dep" || return 1
-  done
-  return 0
-}
-
-# <插件目录>：跑 toggle requires，依赖写 _PLUGIN_TOGGLE_REQUIRES_OUT，返回它的退出码（124 = 超时）
-# requires 输出里的 @status 是能力标记：剥离后置 _PLUGIN_TOGGLE_HAS_STATUS=1（表示支持 toggle status）
-# 需要在进程替换里并行的调用方（toggle --list、plugin_validate）仍自己内联写
-plugin_toggle_requires() {
-  local rc=0 raw out="" tok
-  _PLUGIN_TOGGLE_HAS_STATUS=0
-  raw="$(timeout "$_PLUGIN_TOGGLE_TIMEOUT" "$1/toggle" requires < /dev/null 2> /dev/null)" || rc=$?
-  for tok in $raw; do
-    case "$tok" in
-      @status) _PLUGIN_TOGGLE_HAS_STATUS=1 ;;
-      *) out="${out:+$out }$tok" ;;
-    esac
-  done
-  _PLUGIN_TOGGLE_REQUIRES_OUT="$out"
-  return "$rc"
-}
-
-# <插件目录>：跑 toggle status 真实状态；输出 0|1 并返回 0，否则返回 1（调用方先确认 requires 声明了 @status）
-plugin_toggle_status() {
-  local out
-  [ -x "$1/toggle" ] || return 1
-  out="$(timeout "$_PLUGIN_TOGGLE_STATUS_TIMEOUT" "$1/toggle" status < /dev/null 2> /dev/null)" || return 1
-  case "$out" in
-    0 | 1)
-      printf '%s\n' "$out"; return 0
-      ;;
-  esac
   return 1
 }
