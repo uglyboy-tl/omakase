@@ -1,4 +1,4 @@
-"""menu/selector.sh 的图标行拼装：映射批量与逐行命令两条路径。"""
+"""菜单界面后端适配器：图标行拼装、参数解析与 rofi/fzf 调用形状。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,11 @@ import pytest
 
 from support.omakase import Sandbox
 
-PRELUDE = 'source "$OMAKASE_HOME/menu/selector.sh"\n'
+PRELUDE = (
+    'source "$OMAKASE_HOME/menu/ui.sh"\n'
+    'source "$OMAKASE_HOME/menu/backends/rofi.sh"\n'
+    'source "$OMAKASE_HOME/menu/backends/fzf.sh"\n'
+)
 
 
 def test_rows_from_map_adds_icon_only_when_file_exists(sh, box: Sandbox):
@@ -47,14 +51,14 @@ def test_rows_from_cmd_runs_workers_and_keeps_row_order(sh, box: Sandbox, script
 
 def test_parse_args_defaults_and_all_options(sh):
     r = sh(
-        f"""{PRELUDE}_selector_parse_args -p 提示 -h 头 -d 数据 -s 选中 -H 50% -i 命令 -I 映射 -W left:40% --unknown x
-printf '%s|%s|%s|%s|%s|%s|%s|%s' "$SELECTOR_PROMPT" "$SELECTOR_HEADER" "$SELECTOR_DATA" "$SELECTOR_SELECTED" "$SELECTOR_HEIGHT" "$SELECTOR_IMAGE_CMD" "$SELECTOR_ICON_MAP" "$SELECTOR_PREVIEW_WINDOW"
+        f"""{PRELUDE}_ui_parse_select -p 提示 -h 头 -d 数据 -s 选中 -H 50% -i 命令 -I 映射 -W left:40% --unknown x
+printf '%s|%s|%s|%s|%s|%s|%s|%s' "$UI_SELECT_PROMPT" "$UI_SELECT_HEADER" "$UI_SELECT_DATA" "$UI_SELECT_SELECTED" "$UI_SELECT_HEIGHT" "$UI_SELECT_IMAGE_CMD" "$UI_SELECT_ICON_MAP" "$UI_SELECT_PREVIEW_WINDOW"
 """
     ).assert_rc(0)
     assert r.out == "提示|头|数据|选中|50%|命令|映射|left:40%", r.out
 
 
-def test_kitty_graphics_supported_env_checks(sh, box: Sandbox, script):
+def test_fzf_kitty_graphics_supported_env_checks(sh, box: Sandbox, script):
     cases = [
         ({"GHOSTTY_RESOURCES_DIR": "/x"}, 0),
         ({"KITTY_WINDOW_ID": "1"}, 0),
@@ -64,18 +68,18 @@ def test_kitty_graphics_supported_env_checks(sh, box: Sandbox, script):
         ({"TERM": "xterm-256color"}, 1),
     ]
     for env, expected in cases:
-        r = sh(f"{PRELUDE}kitty_graphics_supported", env=env)
+        r = sh(f"{PRELUDE}fzf_kitty_graphics_supported", env=env)
         assert r.rc == expected, (env, r)
     script("tmux", "printf 'xterm-ghostty\n'\n")
-    r = sh(f"{PRELUDE}kitty_graphics_supported", env={"TMUX": "x", "TERM": "screen"})
+    r = sh(f"{PRELUDE}fzf_kitty_graphics_supported", env={"TMUX": "x", "TERM": "screen"})
     assert r.rc == 0, r
 
 
-def test_fzf_selector_preview_branch_and_selected_row(sh, box: Sandbox, script):
+def test_fzf_select_preview_branch_and_selected_row(sh, box: Sandbox, script):
     script("fzf", f"printf 'fzf %s\n' \"$*\" >> {box.calls}\nhead -n1\n")
     r = sh(
         f"""{PRELUDE}SELECTOR_UI=tui
-printf '%s' "$(fzf_selector -p 提示 -h 头 -d $'a\nb\nc' -s b -i 'printf %s' 2>/dev/null)"
+printf '%s' "$(fzf_select -p 提示 -h 头 -d $'a\nb\nc' -s b -i 'printf %s' 2>/dev/null)"
 """,
         env={"KITTY_WINDOW_ID": "1"},
     ).assert_rc(0)
@@ -88,7 +92,7 @@ printf '%s' "$(fzf_selector -p 提示 -h 头 -d $'a\nb\nc' -s b -i 'printf %s' 2
     box.calls.unlink(missing_ok=True)
     r = sh(
         f"""{PRELUDE}SELECTOR_UI=tui
-printf '%s' "$(fzf_selector -p 提示 -d $'a\nb' -i 'printf %s' 2>/dev/null)"
+printf '%s' "$(fzf_select -p 提示 -d $'a\nb' -i 'printf %s' 2>/dev/null)"
 """,
         env={"TERM": "xterm-256color"},
     ).assert_rc(0)
@@ -99,16 +103,6 @@ printf '%s' "$(fzf_selector -p 提示 -d $'a\nb' -i 'printf %s' 2>/dev/null)"
 def test_default_selector_ui_is_tui(sh):
     r = sh(f'{PRELUDE}printf "%s" "$SELECTOR_UI"', env={}).assert_rc(0)
     assert r.out == "tui", r.out
-
-
-def test_selector_gui_supported(sh, box: Sandbox):
-    r = sh(f"{PRELUDE}selector_gui_supported", env={"DISPLAY": ":0"})
-    assert r.rc == 0, r
-    r = sh(
-        f"{PRELUDE}selector_gui_supported",
-        env={"DISPLAY": "", **box.bare_env("rofi")},
-    )
-    assert r.rc == 1, r
 
 
 def test_rofi_busy_guard_ignores_missing_stale_and_other_processes(sh, box: Sandbox):
@@ -157,7 +151,7 @@ def test_rows_from_cmd_reports_missing_workers(sh):
     assert "图标解析失败" in r.err, r
 
 
-def test_rofi_selector_chooses_menu_or_preview_theme(sh, box: Sandbox, script):
+def test_rofi_select_chooses_menu_or_preview_theme(sh, box: Sandbox, script):
     theme_dir = box.config / "rofi"
     theme_dir.mkdir()
     menu_theme = theme_dir / "omakase-menu.rasi"
@@ -173,7 +167,7 @@ printf 'a\n'
 """,
     )
     r = sh(
-        f"{PRELUDE}rofi_selector -p 提示 -d \"$(printf 'a\\nb')\"",
+        f"{PRELUDE}rofi_select -p 提示 -d \"$(printf 'a\\nb')\"",
         env={"DISPLAY": ":0", "XDG_RUNTIME_DIR": str(box.run)},
     ).assert_rc(0)
     assert r.out == "a\n", r.out
@@ -188,7 +182,7 @@ printf 'a\n'
     mapping = box.home / "map.tsv"
     mapping.write_text(f"a\t{icons / 'a.png'}\n")
     sh(
-        f'{PRELUDE}rofi_selector -p 提示 -d "$(printf \'a\\nb\')" -s b -I "{mapping}"',
+        f'{PRELUDE}rofi_select -p 提示 -d "$(printf \'a\\nb\')" -s b -I "{mapping}"',
         env={"DISPLAY": ":0", "XDG_RUNTIME_DIR": str(box.run)},
     ).assert_rc(0)
     calls = [c for c in box.called() if c.startswith("rofi")]

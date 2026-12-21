@@ -45,7 +45,7 @@ omakase doctor                    # 逐项体检
 bin/         可执行入口：omakase、omakase-setup
 lib/         实现：core/（导入/路径/输出/args）、sys/（系统能力后端，无后缀前缀）、
              api/（公开命令 CLI 薄封装与原语）、ui-*.sh（界面功能）、引擎（config/plugin/doctor/log/python）
-menu/        界面层：ui.sh（页面框架）+ selector.sh（选择器）+ viewer.sh（只读查看器）+ pages.sh（页面表）+ menu 入口 + 各页面 + python/（菜单专用引擎）
+menu/        界面层：page.sh（页面流程与查看包装）+ ui.sh（界面后端接口）+ backends/（rofi、fzf 适配器）+ layout.sh（页面表）+ menu 入口 + 各页面 + python/（菜单专用引擎）
 services/    systemd unit 与它们拉的常驻脚本
 plugins/     可拔插单元：声明 + 静态文件 + 可选实现
 defaults/    配置默认值与默认键位片段

@@ -53,7 +53,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 1. 在 `defaults/default.conf` 或插件 `defaults.conf` 声明默认值（`omakase config set` 只接受已声明键；值等于默认值时删掉对应的 local.conf 行，也可用 `omakase config reset <键>`）。
 2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase backend` 列出域/当前值，`omakase backend <域>` 列当前可用候选，`omakase backend <域> <值>` 经 `resolve` 轻检查后写配置，`--reset <域>` 恢复默认；详细诊断只在 `doctor` 动作。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
-3. 在 `lib/sys/capabilities.conf` 声明能力/后端域/标签/配置键，由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase backend`，不再向 `menu/pages.sh` 手写每个后端项。
+3. 在 `lib/sys/capabilities.conf` 声明能力/后端域/标签/配置键，由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase backend`，不再向 `menu/layout.sh` 手写每个后端项。
 
 已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`screenshot_backend` / `osd_backend` / `locker_backend` / `wallpaper_backend` / `volume_backend` / `brightness_backend`（统一在 `omakase backend`）。
 

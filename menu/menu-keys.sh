@@ -4,13 +4,15 @@
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 page_boot "$@"
 
-if [ "${SELECTOR_UI:-}" = gui ]; then
+columns=0
+ui_supports columns && columns=1
+if [ "$columns" = 1 ]; then
   rows="$(omakase ui-keys)"
 else
-  # fzf 在终端里不认 tab-stops：一次调用拿对齐后的显示行（附隐藏的原始命令列）
+  # 不做分列的后端：一次调用拿对齐后的显示行（附隐藏的原始命令列）
   rows="$(omakase ui-keys --align)"
 fi
 [ -n "$rows" ] || {
@@ -18,12 +20,12 @@ fi
   exit 1
 }
 
-if [ "${SELECTOR_UI:-}" = gui ]; then
+if [ "$columns" = 1 ]; then
   # rofi 的 element-text tab-stops 直接按 TSV 的 TAB 对齐三列，原始行就是候选行；
   # 必须校验选中行确实来自候选（rofi 允许输入自定义行），不能把任意文本当命令执行
   rc=0
-  cmd="$(select_ui -p "快捷键（回车执行）" -d "$rows")" || rc=$?
-  [ "$rc" -eq "$MENU_EXIT_ALL" ] && exit "$MENU_EXIT_ALL"
+  cmd="$(ui_select -p "快捷键（回车执行）" -d "$rows")" || rc=$?
+  [ "$rc" -eq "$UI_EXIT_ALL" ] && exit "$UI_EXIT_ALL"
   [ "$rc" -eq 0 ] || exit 0
   [[ $'\n'"$rows"$'\n' == *$'\n'"$cmd"$'\n'* ]] || exit 0
   # 原始行是「键位<TAB>描述<TAB>命令」，剥掉前两列
@@ -37,14 +39,14 @@ else
     commands+=("$item_cmd")
   done <<< "$rows"
   rc=0
-  choice="$(select_ui -p "快捷键（回车执行）" -d "$display")" || rc=$?
-  [ "$rc" -eq "$MENU_EXIT_ALL" ] && exit "$MENU_EXIT_ALL"
+  choice="$(ui_select -p "快捷键（回车执行）" -d "$display")" || rc=$?
+  [ "$rc" -eq "$UI_EXIT_ALL" ] && exit "$UI_EXIT_ALL"
   [ "$rc" -eq 0 ] || exit 0
   index=-1
-  _list_index_of index "$display" "$choice"
+  ui_index_of index "$display" "$choice"
   [ "$index" -ge 0 ] || exit 0
   cmd="${commands[index]}"
 fi
 [ -n "$cmd" ] || exit 0
 setsid bash -c "$cmd" > /dev/null 2>&1 < /dev/null &
-exit "$MENU_EXIT_ALL"
+exit "$UI_EXIT_ALL"

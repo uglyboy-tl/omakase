@@ -81,7 +81,7 @@ def test_font_page_fills_rofi_rows(run, box: Sandbox, script):
 
 
 def test_page_gets_gui_option(run, box: Sandbox):
-    """`menu keys --gui` 要把 --gui 透传给页脚本：选界面的判断在页的 ui_boot 里。"""
+    """`menu keys --gui` 要把 --gui 透传给页脚本：选界面的判断在页的 page_ui_init 里。"""
     run("menu", "keys", "--gui", env={"DISPLAY": ":0"}).assert_rc(0)
     assert [c for c in box.called() if c.startswith("rofi")], box.called()
 
@@ -487,13 +487,13 @@ exec {CLI} "$@"
             break
         time.sleep(0.05)
     assert marker.is_file(), box.called()
-    # 直接进页时 MENU_EXIT_ALL 不该泄到命令行
+    # 直接进页时 UI_EXIT_ALL 不该泄到命令行
     assert r.rc == 0, r
 
 
 @pytest.mark.parametrize("flag,backend", [("--gui", "rofi"), ("--tui", "fzf")])
 def test_about_page_passes_prompt_to_backend(run, box: Sandbox, pick, flag: str, backend: str):
-    """关于页的预览参数（show_content 的 --prompt 解析）要真的传到后端。"""
+    """关于页的预览参数（menu viewer 的 --prompt 解析）要真的传到后端。"""
     pick()
     run("menu", "about", flag, env={"DISPLAY": ":0"}).assert_rc(0).assert_no_crash()
     calls = [call for call in box.called() if call.startswith(backend)]
@@ -501,11 +501,11 @@ def test_about_page_passes_prompt_to_backend(run, box: Sandbox, pick, flag: str,
     assert "关于" in calls[0], calls
 
 
-def test_no_selector_available_reports_clearly(run, box: Sandbox):
-    """既没有图形会话也没有 fzf：给一句话说明，不要静默退出。"""
+def test_no_selector_available_reports_at_runtime(run, box: Sandbox):
+    """运行时缺少选择器：直接报运行时错误，不预先做可用性检查。"""
     env = box.bare_env("rofi", "fzf")
     r = run("menu", "--tui", env=env)
-    assert "没有可用的界面" in r.err, r
+    assert "fzf" in r.err, r
 
 
 def test_keys_page_tui_runs_selected_command(run, box: Sandbox, script):
@@ -604,4 +604,21 @@ def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sand
         "PLUGINS_USER_DIR": str(user),
     }
     run("ui-about", env=env).assert_rc(7)
+    assert not [c for c in box.called() if c.startswith("rofi")], box.called()
+
+
+def test_explicit_rofi_flag_overrides_mode_and_env(run, box: Sandbox, script):
+    fake_rofi(box)
+    marker = box.home / "fzf-touched"
+    script("fzf", f"touch {marker}\nexit 1\n")
+    run("menu", "theme", "--rofi", env={"DISPLAY": ":0", "SELECTOR_UI": "tui"}).assert_rc(0)
+    assert [c for c in box.called() if c.startswith("rofi")], box.called()
+    assert not marker.exists(), box.called()
+
+
+def test_explicit_fzf_flag_overrides_mode_and_env(run, box: Sandbox, script):
+    rows = box.home / "fzf-rows"
+    script("fzf", f"cat > {rows}\nexit 1\n")
+    run("menu", "theme", "--fzf", env={"DISPLAY": ":0"}).assert_rc(0)
+    assert "nord" in rows.read_text(), rows.read_text()
     assert not [c for c in box.called() if c.startswith("rofi")], box.called()

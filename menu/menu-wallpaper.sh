@@ -3,6 +3,6 @@
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 page_boot "$@"
 page_pick 壁纸 omakase ui-wallpaper

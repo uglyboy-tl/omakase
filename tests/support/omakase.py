@@ -253,7 +253,7 @@ class Sandbox:
     def log_files(self) -> dict[str, str]:
         """`$XDG_STATE_HOME/omakase/logs/` 下的日志，键是文件名。
 
-        GUI 后端的菜单会把输出整体重定向进日志（menu/ui.sh:ui_boot），
+        GUI 后端的菜单会把输出整体重定向进日志（menu/page.sh:page_ui_init），
         所以「用户看到的话」有时在日志里而不在 stderr。
         """
         logs = self.state / "omakase" / "logs"

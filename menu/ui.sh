@@ -1,178 +1,295 @@
 #!/usr/bin/env bash
-# ui.sh - 菜单页面框架：会话入口、单选项页、菜单循环（选择器在 selector.sh；页面表/菜单项在 pages.sh）
+# ui.sh - 菜单界面后端接口：解析模式/具体后端、加载适配器、统一返回码
+# 业务层只调 ui_*；具体软件（rofi/fzf/未来后端）的调用方式留在 backends/。
+# shellcheck disable=SC2034  # 统一返回码与 UI_SELECT_* 结果变量由适配器/调用方读取
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/../lib/core/import.sh"
-import core/args core/path core/console
+UI_EXIT_ALL=10
+UI_RESET=11
 
-source "${BASH_SOURCE[0]%/*}/selector.sh"
+# 当前后端与模式映射：换前端实现在这里改映射并加/改 backends/<name>.sh。
+UI_BACKENDS=(rofi fzf)
+declare -gA UI_BACKEND_BY_MODE=(
+  [gui]=rofi
+  [tui]=fzf
+)
 
-# 菜单只依赖 core，不能 import lib/log；这里保留与 log.trim 相同的截断上限
-_ui_log_trim() { # <路径>
-  local file="$1" size keep_file
-  [ -f "$file" ] || return 0
-  size="$(stat -c %s "$file" 2> /dev/null)" || return 0
-  [ "$size" -gt 262144 ] || return 0
-  keep_file="$file.trim"
-  tail -c 131072 "$file" | tail -n +2 > "$keep_file" 2> /dev/null || {
-    rm -f "$keep_file"
+# 未显式传入时默认 TUI；保留 SELECTOR_UI 环境变量兼容。
+: "${SELECTOR_UI:=tui}"
+export SELECTOR_UI
+
+UI_BACKEND="${UI_BACKEND:-}"
+UI_BACKEND_LOADED=""
+
+_ui_known_backend() {
+  local want="$1" name
+  for name in "${UI_BACKENDS[@]}"; do
+    [ "$name" = "$want" ] && return 0
+  done
+  return 1
+}
+
+_ui_resolve_backend() { # <模式或后端名>，输出具体后端名
+  local value="${1:-tui}" mapped
+  mapped="${UI_BACKEND_BY_MODE[$value]:-}"
+  if [ -n "$mapped" ]; then
+    if _ui_known_backend "$mapped"; then
+      printf '%s' "$mapped"
+      return 0
+    fi
+    printf 'omakase menu: 模式 %s 映射到未知后端 %s\n' "$value" "$mapped" >&2
+    return 1
+  fi
+  if _ui_known_backend "$value"; then
+    printf '%s' "$value"
     return 0
+  fi
+  printf 'omakase menu: 未知界面后端：%s\n' "$value" >&2
+  return 1
+}
+
+_ui_load_backend() {
+  [ -n "${UI_BACKEND:-}" ] || return 1
+  [ "${UI_BACKEND_LOADED:-}" = "$UI_BACKEND" ] && return 0
+  _ui_known_backend "$UI_BACKEND" || {
+    printf 'omakase menu: 未知界面后端：%s\n' "$UI_BACKEND" >&2
+    return 1
   }
-  [ -s "$keep_file" ] || tail -c 131072 "$file" > "$keep_file" 2> /dev/null
-  cat "$keep_file" > "$file" || {
-    rm -f "$keep_file"
-    return 0
+  local file="$OMAKASE_HOME/menu/backends/$UI_BACKEND.sh"
+  [ -f "$file" ] || {
+    printf 'omakase menu: 缺少界面适配器：%s\n' "$file" >&2
+    return 1
   }
-  rm -f "$keep_file"
+  # shellcheck source=/dev/null
+  source "$file"
+  UI_BACKEND_LOADED="$UI_BACKEND"
 }
 
-# GUI 菜单的 stdout/stderr 落到日志文件；路径/重定向原语来自 core
-_ui_log_redirect() {
-  local dir="${OMAKASE_LOG_DIR:-}" file name="${0##*/}"
-  name="${name%.sh}"
-  [ -n "$dir" ] || path.log_dir dir
-  file="$dir/$name.log"
-  _ui_log_trim "$file"
-  console.epipe.init "$file"
-}
-
-# 选择界面：调用方的 args 解析过 --gui/--tui；默认 tui（selector.sh 已初始化并 export）
-ui_boot() {
-  args.has "--gui" && export SELECTOR_UI=gui
-  args.has "--tui" && export SELECTOR_UI=tui
-  if [ "$SELECTOR_UI" = gui ]; then
-    _ui_log_redirect
+_ui_ensure_backend() {
+  if [ -z "${UI_BACKEND:-}" ]; then
+    UI_BACKEND="$(_ui_resolve_backend "${SELECTOR_UI:-tui}")" || return 1
   fi
+  _ui_load_backend
 }
 
-# 页面开头：解析本页参数（--gui/--tui 由 ui_boot 读）再开界面。所有 menu-*.sh 的第一句
-page_boot() { # [本页参数...]
-  args.init
-  args.add_options "gui" "" "用 rofi"
-  args.add_options "tui" "" "用 fzf（默认）"
-  args.process "$@"
-  ui_boot
-}
-
-# 取一页要的数据：当前值 / 列表 / 图标选项。三个查询互不依赖，一起并行。
-# 结果放在 _PICK_* 里（bash 函数只能这样回传多个值）。<命令数组变量名> 用 nameref 传。
-_pick_fetch() {
-  local -n pick_cmd="$1" # 不能也叫 cmd：与实参同名会变成循环引用
-  local tmp="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
-  [ -d "$tmp" ] && [ -w "$tmp" ] || tmp="${TMPDIR:-/tmp}"
-  _PICK_CURRENT=""
-  _PICK_ITEMS=""
-  _PICK_ICON_FILE=""
-  _PICK_ICON_OPT=()
-
-  local cur_f="$tmp/omakase-pick-cur.$$" list_f="$tmp/omakase-pick-list.$$" icons_f="$tmp/omakase-pick-icons.$$"
-  local preview=""
-  # 图标只有 rofi 会画：fzf 不取预览，也就不用这次子进程
-  local want_icons=0 batch_pid="" batch_rc=0 cur_pid list_pid
-  "${pick_cmd[@]}" --current > "$cur_f" 2> /dev/null &
-  cur_pid=$!
-  "${pick_cmd[@]}" --list > "$list_f" 2> /dev/null &
-  list_pid=$!
-  if [ "${SELECTOR_UI:-}" = gui ]; then
-    want_icons=1
-    "${pick_cmd[@]}" --preview all > "$icons_f" 2> /dev/null &
-    batch_pid=$!
-  fi
-  wait "$cur_pid" || true
-  wait "$list_pid" || true
-  [ -z "$batch_pid" ] || wait "$batch_pid" || batch_rc=$?
-  _PICK_CURRENT="$(< "$cur_f")"
-  _PICK_ITEMS="$(< "$list_f")"
-  rm -f "$cur_f" "$list_f"
-  [ "$want_icons" = 1 ] || return 0
-
-  # 批量取数本身失败（例如缺 ImageMagick）：不能当「不支持批量」退回逐行，
-  # 那会为每一行重复一次同样的错（通知刷屏）
-  if [ "$batch_rc" -ne 0 ]; then
-    rm -f "$icons_f"
-    return 0
-  fi
-
-  if [ -s "$icons_f" ]; then
-    _PICK_ICON_FILE="$icons_f"
-    _PICK_ICON_OPT=(-I "$icons_f")
-  else
-    # 命令不支持 `--preview all`（如字体样张要真渲染）：退回逐行 -i，由选择器并行跑
-    rm -f "$icons_f"
-    printf -v preview '%q ' "${pick_cmd[@]}"
-    _PICK_ICON_OPT=(-i "${preview}--preview {}")
-  fi
-}
-
-# 单选项页：显示当前值，选中就执行 <命令> <选中项>；rofi 下 Esc 退出整个菜单栈，←/TUI Esc 退出本页。
-# <命令> 要能响应 --current / --list / --preview <项|all>，切换命令是 <命令> <选中项>。
-page_pick() { # <名词> <命令...>
-  local what="$1"
+_ui_call_backend() {
+  local action="$1" fn
+  fn="${UI_BACKEND}_${action}"
   shift
-  local -a cmd=("$@")
-  # 显式置空：`local x` 只声明不赋值，配 `set -u` 时 `"$x"` 会报未绑定
-  local current="" choice=""
+  if ! declare -F "$fn" > /dev/null 2>&1; then
+    printf 'omakase menu: 后端 %s 不支持 %s\n' "$UI_BACKEND" "$action" >&2
+    return 1
+  fi
+  "$fn" "$@"
+}
 
-  _pick_fetch cmd
-  current="$_PICK_CURRENT"
-
-  while true; do
-    local rc=0
-    choice="$(select_ui \
-      -p "当前$what：${current:-无}" \
-      -d "$_PICK_ITEMS" \
-      -s "$current" \
-      "${_PICK_ICON_OPT[@]}")" || rc=$?
-    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
-      rm -f "$_PICK_ICON_FILE"
-      exit "$MENU_EXIT_ALL"
-    fi
-    if [ "$rc" -ne 0 ] || [ -z "$choice" ]; then
-      rm -f "$_PICK_ICON_FILE"
-      exit 0
-    fi
-    "${cmd[@]}" "$choice" || continue
-    current="$choice"
+ui_add_args() {
+  args.add_options "gui" "" "用 GUI 界面（按模式映射，默认 rofi）"
+  args.add_options "tui" "" "用终端界面（按模式映射，默认 fzf）"
+  local name
+  for name in "${UI_BACKENDS[@]}"; do
+    args.add_options "$name" "" "直接使用 $name 界面后端"
   done
 }
 
-# 子菜单返回此码表示要退出整个菜单栈；中间层原样传播，入口菜单(--root) 捕获后以 0 退出。
-MENU_EXIT_ALL=10
-
-menu_loop() {
-  local root=0 prompt="$1" items_cmd="$2" handler="$3"
-  shift 3
-  [ "${1:-}" = "--root" ] && root=1
-
-  # 记住上次选中项的“位”而非内容：内容会随状态变（如开关的开/关标签）。
-  local last_idx=-1
-
-  while true; do
-    local items choice sel="" rc=0
-    items="$("$items_cmd")"
-    # 空列表不弹窗：插件页可能一个 menu_label 都没有，主题/壁纸页也可能没装图集
-    [ -n "$items" ] || {
-      printf 'omakase menu: %s页没有任何可选项\n' "$prompt" >&2
-      return 2
-    }
-
-    [ "$last_idx" -ge 0 ] && _list_line_at sel "$items" "$last_idx"
-
-    choice=$(select_ui -p "$prompt" -d "$items" -s "$sel") || rc=$?
-    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
-      [ "$root" -eq 1 ] && exit 0 || exit "$MENU_EXIT_ALL"
-    fi
-    [ "$rc" -eq 0 ] || return 0
-    [ -n "$choice" ] || return 0
-
-    _list_index_of last_idx "$items" "$choice"
-
-    "$handler" "$choice" "$last_idx" || rc=$?
-    if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
-      [ "$root" -eq 1 ] && exit 0 || exit "$MENU_EXIT_ALL"
-    elif [ "$rc" -ne 0 ]; then
-      return "$rc"
+ui_init() {
+  local selected="" name mode=""
+  for name in "${UI_BACKENDS[@]}"; do
+    if args.has "--$name"; then
+      selected="$name"
+      break
     fi
   done
+  if [ -z "$selected" ]; then
+    if args.has "--gui"; then
+      mode=gui
+    elif args.has "--tui"; then
+      mode=tui
+    elif [ -n "${UI_BACKEND:-}" ]; then
+      mode="$UI_BACKEND"
+    else
+      mode="${SELECTOR_UI:-tui}"
+    fi
+    selected="$(_ui_resolve_backend "$mode")" || return 1
+  fi
+  UI_BACKEND="$selected"
+  export UI_BACKEND
+  _ui_load_backend
+}
+
+ui_select() {
+  _ui_ensure_backend || return 1
+  _ui_call_backend select "$@"
+}
+
+ui_show() { # [--prompt <提示>] [--font-size <字号>] [--file <文件> | -- <命令...>]
+  local prompt="预览" font_size=12 file="" tmp="" rc=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --prompt)
+        [ "$#" -ge 2 ] || {
+          printf 'ui_show: --prompt 缺少值\n' >&2
+          return 1
+        }
+        prompt="$2"
+        shift 2
+        ;;
+      --font-size)
+        [ "$#" -ge 2 ] || {
+          printf 'ui_show: --font-size 缺少值\n' >&2
+          return 1
+        }
+        font_size="$2"
+        shift 2
+        ;;
+      --file)
+        [ "$#" -ge 2 ] || {
+          printf 'ui_show: --file 缺少值\n' >&2
+          return 1
+        }
+        file="$2"
+        shift 2
+        ;;
+      --)
+        shift
+        break
+        ;;
+      *) shift ;;
+    esac
+  done
+  if [ -z "$file" ]; then
+    [ "$#" -gt 0 ] || {
+      printf 'ui_show: 缺少文件或命令\n' >&2
+      return 1
+    }
+    tmp="$(mktemp)"
+    "$@" > "$tmp" 2> /dev/null || true
+    file="$tmp"
+  fi
+  if [ -s "$file" ]; then
+    if _ui_ensure_backend; then
+      _ui_call_backend show "$file" "$prompt" "$font_size" || rc=$?
+    else
+      rc=1
+    fi
+  fi
+  if [ -n "$tmp" ]; then
+    rm -f "$tmp"
+  fi
+  case "$rc" in
+    0) return 0 ;;
+    "$UI_EXIT_ALL") return "$UI_EXIT_ALL" ;;
+    *)
+      printf 'omakase menu: 查看窗启动失败（rc=%s）\n' "$rc" >&2
+      return "$rc"
+      ;;
+  esac
+}
+
+ui_run_with_loading() { # <提示> <输出文件> <命令...>
+  local prompt="$1" out="$2" pid rc=0 fd tick_dir
+  shift 2
+  _ui_ensure_backend || return 1
+  tick_dir="$(mktemp -d)"
+  mkfifo "$tick_dir/tick"
+  exec {fd}<> "$tick_dir/tick"
+  rm -rf "$tick_dir"
+  "$@" > "$out" 2>&1 &
+  pid=$!
+  _ui_call_backend loading "$prompt" "$pid" "$fd"
+  wait "$pid" || rc=$?
+  exec {fd}<&-
+  return "$rc"
+}
+
+ui_supports() {
+  _ui_ensure_backend || return 1
+  _ui_call_backend supports "$1"
+}
+
+ui_format_row() {
+  _ui_ensure_backend || return 1
+  _ui_call_backend format_row "$@"
+}
+
+_ui_parse_select() {
+  UI_SELECT_PROMPT="选择" UI_SELECT_HEADER="" UI_SELECT_DATA="" UI_SELECT_SELECTED="" UI_SELECT_RESET=0
+  UI_SELECT_HEIGHT="40%" UI_SELECT_IMAGE_CMD="" UI_SELECT_ICON_MAP="" UI_SELECT_PREVIEW_WINDOW="right:60%"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -p | --prompt)
+        UI_SELECT_PROMPT="${2:-}"
+        shift 2
+        ;;
+      -h | --header)
+        UI_SELECT_HEADER="${2:-}"
+        shift 2
+        ;;
+      -d | --data)
+        UI_SELECT_DATA="${2:-}"
+        shift 2
+        ;;
+      -s | --selected)
+        UI_SELECT_SELECTED="${2:-}"
+        shift 2
+        ;;
+      -H | --height)
+        UI_SELECT_HEIGHT="${2:-}"
+        shift 2
+        ;;
+      -i | --image-cmd)
+        UI_SELECT_IMAGE_CMD="${2:-}"
+        shift 2
+        ;;
+      -I | --icon-map)
+        UI_SELECT_ICON_MAP="${2:-}"
+        shift 2
+        ;;
+      -W | --preview-window)
+        UI_SELECT_PREVIEW_WINDOW="${2:-}"
+        shift 2
+        ;;
+      -r | --reset)
+        UI_SELECT_RESET=1
+        shift
+        ;;
+      *) shift ;;
+    esac
+  done
+}
+
+# 通用显示文本列表操作：选择器和页面共用的按下标/内容查行
+ui_index_of() { # <输出变量> <列表> <内容>
+  local -n __idx_out="$1"
+  local __list="$2" __want="$3" __line __n=0
+  __idx_out=-1
+  while IFS= read -r __line; do
+    if [ "$__line" = "$__want" ]; then
+      __idx_out="$__n"
+      return 0
+    fi
+    __n=$((__n + 1))
+  done <<< "$__list"
+}
+
+ui_line_at() { # <输出变量> <列表> <索引>
+  local -n __line_out="$1"
+  local __list="$2" __want="$3" __line __n=0
+  __line_out=""
+  while IFS= read -r __line; do
+    if [ "$__n" -eq "$__want" ]; then
+      __line_out="$__line"
+      return 0
+    fi
+    __n=$((__n + 1))
+  done <<< "$__list"
+}
+
+_ui_colors_file() {
+  omakase ui-theme --colors 2> /dev/null || true
+}
+
+_ui_tick() { # <fd> <秒>：等一个 tick（沙盒里没有真 sleep 也不空转）
+  IFS= read -r -t "$2" -u "$1" _ || true
 }

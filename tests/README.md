@@ -91,5 +91,5 @@ bash 走 `BASH_ENV` + xtrace。`lib/core/` 是 bashlet 上游逐字拷贝、由�
 ## 两条别改的行为
 
 1. **`sys-session` 无事可做也退 0**（理由见 [architecture.md](../docs/architecture.md)「会话初始化」）。
-2. **`menu` 的未知页由 `args` 的子命令校验报错**（与 `power` / `plugin` 一致）：报错必须在 `ui_boot` 之前，
+2. **`menu` 的未知页由 `args` 的子命令校验报错**（与 `power` / `plugin` 一致）：报错必须在 `page_ui_init` 之前，
    否则会被 gui 后端的 `log.redirect` 吞掉。

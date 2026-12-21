@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pages.sh - 菜单结构：页面表 / 分组 / 配置项 + 菜单项组装与分发（插件归属表在 plugins/menu.conf）
+# layout.sh - 菜单结构：页面表 / 分组 / 配置项 + 菜单项组装与分发（插件归属表在 plugins/menu.conf）
 
 # 同一 shell 里重复 source 直接忽略（与 core/import.sh 的去重语义一致）
 declare -p MENU_PAGE_KEYS &> /dev/null && return 0
@@ -46,7 +46,7 @@ done
 unset _MENU_LOAD_ROW _MENU_LOAD_KEY _MENU_LOAD_LABEL _MENU_LOAD_GROUP _MENU_LOAD_DESC
 
 # <页名或标签> → 打印页名；未知返回 1
-menu_page_name() {
+layout_page_name() {
   local i
   for i in "${!MENU_PAGE_KEYS[@]}"; do
     if [ "${MENU_PAGE_KEYS[$i]}" = "${1:-}" ] || [ "${MENU_PAGE_LABELS[$i]}" = "${1:-}" ]; then
@@ -58,7 +58,7 @@ menu_page_name() {
 }
 
 # <组名> → 依次打印该组的「页名<TAB>标签」（按页面表顺序）
-menu_group_children() {
+layout_group_children() {
   local i
   for i in "${!MENU_PAGE_KEYS[@]}"; do
     [ "${MENU_PAGE_GROUPS[$i]}" = "${1:-}" ] || continue
@@ -67,46 +67,46 @@ menu_group_children() {
 }
 
 # <页名>：该页可用插件菜单行「id<TAB>label」（按 plugins/menu.conf 顺序，缺依赖的不出）
-menu_plugin_rows_for() {
+layout_plugin_rows_for() {
   omakase plugin menu --page "${1:-}"
 }
 
 # 未归属的可用插件菜单行（给「插件」页）
-menu_plugin_menu_remaining() {
+layout_plugin_menu_remaining() {
   omakase plugin menu --unplaced
 }
 
 # 首页是否显示「插件」页：有未归属的可用插件菜单项才显示
-menu_plugins_visible() {
+layout_plugins_visible() {
   omakase plugin menu --has-unplaced
 }
 
 # 菜单项表：顺序固定为 页组子项 → 插件归属项 → 配置项 / 调用方追加项
-menu_items_begin() {
+layout_items_begin() {
   MENU_ITEM_KEYS=()
   MENU_ITEM_LABELS=()
 }
 
-menu_items_add_group() { # <页面名>
+layout_items_add_group() { # <页面名>
   local key label
   while IFS=$'\t' read -r key label; do
     [ -n "$key" ] && MENU_ITEM_KEYS+=("menu:$key") && MENU_ITEM_LABELS+=("$label")
-  done < <(menu_group_children "$1")
+  done < <(layout_group_children "$1")
 }
 
-menu_items_add_plugins() { # <页面名>
+layout_items_add_plugins() { # <页面名>
   local id label
   while IFS=$'\t' read -r id label; do
     [ -n "$id" ] && MENU_ITEM_KEYS+=("plugin:$id") && MENU_ITEM_LABELS+=("$label")
-  done < <(menu_plugin_rows_for "$1")
+  done < <(layout_plugin_rows_for "$1")
 }
 
-menu_items_print() {
+layout_items_print() {
   [ "${#MENU_ITEM_LABELS[@]}" -gt 0 ] || return 0
   printf '%s\n' "${MENU_ITEM_LABELS[@]}"
 }
 
-_menu_item_run() { # <键>
+_layout_item_run() { # <键>
   local key="$1"
   case "$key" in
     menu:*) "$OMAKASE_HOME/menu/menu-${key#menu:}.sh" ;;
@@ -118,11 +118,11 @@ _menu_item_run() { # <键>
   esac
 }
 
-# menu_loop 的 handler：根据最后选中的索引取对应的键执行
-menu_item_run_index() { # <选中行> <索引>
+# page_loop 的 handler：根据最后选中的索引取对应的键执行
+layout_item_run_index() { # <选中行> <索引>
   local index="${2:--1}" key
   [ "$index" -ge 0 ] || return 0
   key="${MENU_ITEM_KEYS[$index]:-}"
   [ -n "$key" ] || return 0
-  _menu_item_run "$key"
+  _layout_item_run "$key"
 }

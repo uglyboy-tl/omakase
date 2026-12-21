@@ -3,10 +3,10 @@
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
-source "${BASH_SOURCE[0]%/*}/pages.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
+source "${BASH_SOURCE[0]%/*}/layout.sh"
 page_boot "$@"
 
-menu_items_begin
-menu_items_add_plugins devices
-menu_loop "设备" menu_items_print menu_item_run_index
+layout_items_begin
+layout_items_add_plugins devices
+page_loop "设备" layout_items_print layout_item_run_index

@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""ANSI → Pango 转换器（rofi 用）"""
+"""ANSI → Pango 转换器（rofi 用）；--with-width 时先输出最大显示宽度行，供一次解析同时算字号。"""
 
-from ansi_parse import cell_width, iter_runs, run_cli, strip_trailing_blank
+import argparse
+import sys
+
+from ansi_parse import (
+    cell_width,
+    iter_runs,
+    load_palette,
+    max_cells_width,
+    parse_ansi_stream,
+    strip_trailing_blank,
+)
 
 LETTER_SPACING = 900  # Pango 单位，1024=1pt
 
@@ -31,5 +41,20 @@ def render_line_pango(cells, spacing=LETTER_SPACING):
     return "".join(out)
 
 
+def main():
+    ap = argparse.ArgumentParser(description="ANSI → Pango 转换器（rofi 用）")
+    ap.add_argument("--colors", help="colors.toml 路径（主题调色板）")
+    ap.add_argument("--with-width", action="store_true", help="先输出一行最大显示宽度")
+    args = ap.parse_args()
+
+    data = sys.stdin.buffer.read().decode("utf-8", "replace")
+    lines = parse_ansi_stream(data, load_palette(args.colors))
+    out = sys.stdout
+    if args.with_width:
+        out.write(f"{max_cells_width(lines)}\n")
+    for cells in lines:
+        out.write(render_line_pango(cells) + "\n")
+
+
 if __name__ == "__main__":
-    run_cli(render_line_pango, "ANSI → Pango 转换器")
+    main()

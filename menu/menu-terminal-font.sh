@@ -3,6 +3,6 @@
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 page_boot "$@"
 page_pick 终端字体 omakase ui-font --scope terminal

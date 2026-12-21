@@ -73,6 +73,15 @@ def load_palette(path):
     return palette
 
 
+def max_cells_width(lines):
+    return max((len(cells) for cells in lines), default=0)
+
+
+def max_line_width(data, palette=None):
+    """ANSI 文本的最大显示宽度；palette 省略时用默认调色板。"""
+    return max_cells_width(parse_ansi_stream(data, palette or DEFAULT_PALETTE))
+
+
 def color_256(n):
     """256 色索引 → #hex（仅处理 cube + grayscale）"""
     if n < 16:

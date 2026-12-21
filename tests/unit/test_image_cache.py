@@ -107,6 +107,16 @@ def test_non_png_without_magick_raises(cache, box, monkeypatch):
         cache.get_png_bytes(str(src))
 
 
+def test_prune_is_throttled_between_new_images(cache, box, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cache, "prune", lambda *a, **k: calls.append(1))
+    for i in range(2):
+        src = box.home / f"{i}.png"
+        src.write_bytes(make_png(10, 10))
+        cache.get_png_bytes(str(src))
+    assert len(calls) == 1, calls
+
+
 def test_prune_ignores_missing_cache_dir(cache, box, monkeypatch):
     monkeypatch.setattr(cache, "CACHE_DIR", box.cache / "does-not-exist")
     cache.prune(max_age_days=0)

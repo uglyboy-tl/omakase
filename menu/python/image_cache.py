@@ -18,6 +18,7 @@ CACHE_DIR = (
     / "image-cache"
 )
 DEFAULT_MAX_AGE_DAYS = 14
+PRUNE_INTERVAL_SECONDS = 6 * 60 * 60
 
 
 def cache_path(src, max_w=None, max_h=None):
@@ -97,13 +98,29 @@ def _to_png(src, max_w, max_h):
     raise RuntimeError("cannot decode image")
 
 
+def _prune_if_due():
+    """裁剪目录不必每写一张图都扫：用标记文件把频率压到每 6 小时一次。"""
+    stamp = CACHE_DIR / ".prune"
+    try:
+        if time.time() - stamp.stat().st_mtime < PRUNE_INTERVAL_SECONDS:
+            return
+    except OSError:
+        pass
+    prune()
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        stamp.touch()
+    except OSError:
+        pass
+
+
 def get_png_bytes(src, max_w=None, max_h=None):
     cache = cache_path(src, max_w, max_h)
     data = _read_cached(cache)
     if data is None:
         data = _to_png(src, max_w, max_h)
         _write_atomic(cache, data)
-        prune()
+        _prune_if_due()
     return data
 
 

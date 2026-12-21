@@ -47,13 +47,13 @@ ui-theme <名>                  | 7  | 1756 | 8.5  | theme  | 全量渲染：目
 ui-theme <同名>                | 2  | 1581 | 4.8  | same   | 同主题短路：只算签名 + 检查产物（缺了要重建）
 
 # ---- 菜单 ----
-# 菜单行都含选择器启动：沙盒里 rofi 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
-menu                           | 3  | 1144 | 5.5  | both   | 首屏路由（含一次 `omakase plugin menu --has-unplaced` 轻查询）
-menu theme                     | 8  | 2387 | 6.3  | menu   | 主题页；current/list/previews 三项并行取
-menu keys                      | 4  | 1020  | 7.4  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
-menu keys --tui                | 4  | 1065 | 7.2  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
-menu terminal-font             | 11 | 2783 | 6.4  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
-menu wallpaper                 | 8  | 2814 | 6.8  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
+# 菜单行都含选择器启动：沙盒里 rofi/fzf 是 stub，真机多约 30ms —— 这对每行一致，不影响相对比较
+menu                           | 3  | 1239 | 4.3  | both   | 首屏路由（含一次 `omakase plugin menu --has-unplaced` 轻查询）
+menu theme                     | 7  | 2092 | 5.4  | menu   | 主题页；current/list/previews 三项并行取
+menu keys                      | 4  | 1163 | 6.9  | both   | 快捷键页：ui-keys + 菜单外壳；GUI 的 TSV 直接交给 rofi tab-stops
+menu keys --tui                | 4  | 1210 | 6.8  | both   | 快捷键页 TUI：单次 ui-keys --align + fzf（不再二次起 Python 对齐）
+menu terminal-font             | 9  | 2122 | 5.3  | fonts  | 字体页：样张批量索引，warm 只读路径；退回逐行 worker 进程数与耗时都会线性涨
+menu wallpaper                 | 7  | 1728 | 5.0  | both   | 壁纸页：风格 + 批量样张路径（约 25 套）
 
 # ---- 插件 ----
 plugin list                    | 1  | 1221 | 2.6  | both   | 插件清单不读渲染/菜单（含 10 个第一方插件的校验）

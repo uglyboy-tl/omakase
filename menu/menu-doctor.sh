@@ -2,18 +2,17 @@
 # menu-doctor.sh - 体检页：运行 `omakase doctor`，把最终诊断结果交给只读查看器
 
 set -euo pipefail
-source "${BASH_SOURCE[0]%/*}/ui.sh"
-source "${BASH_SOURCE[0]%/*}/viewer.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 page_boot "$@"
 
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT
 rc=0
-run_with_loading "正在体检，请稍候…" "$out" omakase doctor || rc=$?
+ui_run_with_loading "正在体检，请稍候…" "$out" omakase doctor || rc=$?
 if [ ! -s "$out" ]; then
   printf '体检没有输出（rc=%s）\n' "$rc" >&2
   exit 1
 fi
 prompt="体检（有问题，看修复建议）"
 [ "$rc" = 0 ] && prompt="体检（通过）"
-show_file "$out" "$prompt"
+ui_show --file "$out" --prompt "$prompt" --font-size 12

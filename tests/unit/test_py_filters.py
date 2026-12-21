@@ -194,12 +194,12 @@ def test_month_grid_layout(py_lib):
 
 
 def test_ansi_width_uses_display_columns_and_cursor_moves(py_lib):
-    import ansi_width
+    import ansi_parse
 
-    assert ansi_width.max_line_width("中文\n12345\n") == 5
+    assert ansi_parse.max_line_width("中文\n12345\n") == 5
     # 光标回退会覆盖旧内容，最大宽度按最终单元格列数算
-    assert ansi_width.max_line_width("abc\x1b[2DZ\n") == 3
-    assert ansi_width.max_line_width("") == 0
+    assert ansi_parse.max_line_width("abc\x1b[2DZ\n") == 3
+    assert ansi_parse.max_line_width("") == 0
 
 
 def test_ansi_width_handles_multi_param_cursor_safely(py_lib):

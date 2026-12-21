@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # menu-backend-config.sh - 单个后端域选择页：读当前值 → 选可用值 → omakase backend <域> <值> / --reset
-# 用法：menu-backend-config.sh <域名> <标签> [--gui|--tui]
+# 用法：menu-backend-config.sh <域名> <标签> [界面选项]
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 
 _has_choice() { # <值> [可选值...]
   local want="$1" value
@@ -29,7 +29,7 @@ _current() {
 domain="${1:-}"
 label="${2:-}"
 if [ -z "$domain" ] || [ -z "$label" ]; then
-  printf '用法: menu-backend-config.sh <域名> <标签> [--gui|--tui]\n' >&2
+  printf '用法: menu-backend-config.sh <域名> <标签> [界面选项]\n' >&2
   exit 1
 fi
 shift 2 || true
@@ -44,12 +44,12 @@ while true; do
   fi
   mapfile -t choices <<< "$choices_text"
   rc=0
-  choice="$(select_ui --reset -p "当前$label：${current:-无}" -d "$choices_text" -s "$current")" ||
+  choice="$(ui_select --reset -p "当前$label：${current:-无}" -d "$choices_text" -s "$current")" ||
     rc=$?
-  if [ "$rc" -eq "$MENU_EXIT_ALL" ]; then
-    exit "$MENU_EXIT_ALL"
+  if [ "$rc" -eq "$UI_EXIT_ALL" ]; then
+    exit "$UI_EXIT_ALL"
   fi
-  if [ "$rc" -eq "$MENU_RESET" ]; then
+  if [ "$rc" -eq "$UI_RESET" ]; then
     if omakase backend --reset "$domain"; then
       current="$(_current)"
       omakase notify "已恢复默认$label: ${current:-无}" > /dev/null 2>&1 || true

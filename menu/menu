@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # menu - 设置菜单的入口：纯路由，把页名翻成 menu/menu-<页>.sh 再执行
-# 页面清单在 pages.sh；页面内容与空页提示不在这里（menu_loop 统一处理）。
+# 页面清单在 layout.sh；页面内容与空页提示不在这里（page_loop 统一处理）。
 
 set -euo pipefail
 
-source "${BASH_SOURCE[0]%/*}/ui.sh"
+source "${BASH_SOURCE[0]%/*}/page.sh"
 
 menu_items() {
   local i key
   for i in "${!MENU_ROOT_KEYS[@]}"; do
     key="${MENU_ROOT_KEYS[$i]}"
-    if [ "$key" = plugins ] && ! menu_plugins_visible; then
+    if [ "$key" = plugins ] && ! layout_plugins_visible; then
       continue
     fi
     printf '%s\n' "${MENU_ROOT_LABELS[$i]}"
@@ -18,15 +18,15 @@ menu_items() {
 }
 
 # <页名或标签> [选项...] → 执行 menu/menu-<页>.sh
-# 选项要透传：页脚本自己 args.process + ui_boot，--gui / --tui 在那里生效
+# 选项要透传：页脚本自己 args.process + page_boot，界面选项在那里生效
 run_page() {
   local name
-  name="$(menu_page_name "${1:-}")" || return 1
+  name="$(layout_page_name "${1:-}")" || return 1
   shift || true
   "$OMAKASE_HOME/menu/menu-$name.sh" "$@"
 }
 
-# 菜单项回调：menu_loop 会多传一个「上次选中位置」，页脚本不认这个参数
+# 菜单项回调：page_loop 会多传一个「上次选中位置」，页脚本不认这个参数
 handle_item() {
   run_page "$1"
 }
@@ -36,16 +36,15 @@ handle_item() {
 page_dispatch() {
   local rc=0
   run_page "${_ARGS_CURRENT_SUBCOMMAND:-}" "$@" || rc=$?
-  # 页脚本以 MENU_EXIT_ALL 表示「退出整个菜单栈」：从命令行直接进页时没有栈要退
-  [ "$rc" -eq "$MENU_EXIT_ALL" ] && return 0
+  # 页脚本以 UI_EXIT_ALL 表示「退出整个菜单栈」：从命令行直接进页时没有栈要退
+  [ "$rc" -eq "$UI_EXIT_ALL" ] && return 0
   return "$rc"
 }
 
 viewer_dispatch() {
   args.name "omakase menu viewer"
   args.init "只读查看器：把命令输出显示在 rofi/fzf"
-  args.add_options "gui" "" "用 rofi"
-  args.add_options "tui" "" "用 fzf（默认）"
+  ui_add_args
   args.add_options "prompt" "" "提示文字" "TEXT"
   args.add_options "font-size" "" "字体大小" "PX"
   args.add_options "ARG" "命令" "要显示的命令与参数（放在 -- 后）"
@@ -54,23 +53,20 @@ viewer_dispatch() {
   local _args_name prompt="预览" font_size=12
   args.get.into prompt "--prompt" || true
   args.get.into font_size "--font-size" || true
-  args.has "--gui" && export SELECTOR_UI=gui
-  args.has "--tui" && export SELECTOR_UI=tui
   args.args _args_name
+  ui_init
   declare -n cmd="$_args_name"
   [ "${#cmd[@]}" -gt 0 ] || {
     printf 'menu viewer: 缺少要显示的命令\n' >&2
     return 1
   }
-  source "${BASH_SOURCE[0]%/*}/viewer.sh"
-  show_content --prompt "$prompt" --font-size "$font_size" -- "${cmd[@]}"
+  ui_show --prompt "$prompt" --font-size "$font_size" -- "${cmd[@]}"
 }
 
 _register() {
   args.name "omakase menu"
   args.init "设置菜单：页名可直达"
-  args.add_options "gui" "" "用 rofi"
-  args.add_options "tui" "" "用 fzf（默认）"
+  ui_add_args
   args.add_subcommand "viewer" "只读查看器：把命令输出显示在 rofi/fzf" viewer_dispatch
   local i
   for i in "${!MENU_PAGE_KEYS[@]}"; do
@@ -79,12 +75,12 @@ _register() {
 }
 
 main() {
-  source "${BASH_SOURCE[0]%/*}/pages.sh"
+  source "${BASH_SOURCE[0]%/*}/layout.sh"
   _register
-  # args 要在 ui_boot 之前跑：GUI 模式下日志重定向会把帮助收进日志
+  # args 要在 page_ui_init 之前跑：GUI 模式下日志重定向会把帮助收进日志
   args.process "$@"
-  ui_boot
-  menu_loop "设置" menu_items handle_item --root
+  page_ui_init
+  page_loop "设置" menu_items handle_item --root
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
