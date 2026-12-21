@@ -7,7 +7,8 @@
 #     `budgets.py` 的 TOLERANCE（比例）+ NOISE_MS（绝对毫秒）；定值只写在那两个常量，这里不拄数字
 #   - 用法：weight（结构指标）/ ratio（参数化比值）/ menu（菜单首屏）/ theme（全量渲染，交替测）/
 #     same（同主题短路：签名未变就跳过渲染）/ fonts（字体页，用例自己播种字体与样张索引）/
-#     plugin（`plugin run` 基线，用例播种 no-op 插件）/ idle（常驻进程空闲窗口）。后几种的 argv
+#     plugin（`plugin run` 基线，用例播种 no-op 插件）/ process（`process start` 启动路径，用例
+#     播种 pgrep/sleep stub）/ idle（常驻进程空闲窗口）。后几种的 argv
 #     含占位或用例自建环境，不进参数化的 weight/ratio 用例，由各自的专用用例同时断结构与耗时。
 #   - 分组只是给人看的：按「同类命令相邻」排，加一行不必纠结位置。
 #
@@ -25,8 +26,15 @@
 config ui_font_size            | 1  | 443  | 1.1  | both   | 读配置不加载渲染器
 config ui_font_family ui_font_size nerd_font | 1 | 471 | 1.3 | both | 读配置（渲染与脚本都要）
 
+# ---- 后端配置 ----
+backend                        | 8  | 901  | 2.5  | both   | 列所有后端域：各域并行解析，配置只读一次；locker 解析已 shell 化
+backend wallpaper              | 2  | 545  | 2.0  | both   | 单域候选：走 sys/wallpaper resolve --choices
+
 # ---- UI：列表与查询 ----
 ui-theme --list                | 3  | 855  | 1.8  | both   | 主题列表不逐主题 fork
+ui-theme --current             | 1  | 526  | 1.2  | both   | 读当前主题状态：不启动 themes
+ui-theme --colors              | 1  | 925  | 2.1  | both   | 调色板路径：查看器取色用（仍走 themes/cli）
+ui-about                       | 1  | 340  | 2.6  | both   | 关于本机：插件 alias 未命中时输出终端系统信息
 ui-font --scope terminal --list | 4 | 691  | 1.8  | weight | 字体页（fc-list）
 ui-wallpaper --list            | 3  | 606  | 2.0  | both   | 内置+用户目录合并排序；不逐风格起子进程
 ui-wallpaper --preview all     | 1  | 1084 | 2.1  | both   | 全部风格样张（用户目录覆盖优先）；循环内不许用 $( )
@@ -52,11 +60,16 @@ plugin list                    | 1  | 1221 | 2.6  | both   | 插件清单不读�
 plugin menu                    | 1  | 851  | 2.3  | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
 plugin toggle --list           | 10 | 1016 | 3.0  | both   | 每插件一次 requires 探活；蓝牙/Wi-Fi/触控板等可能被外部改的开关后台异步同步真实状态（默认 300s 间隔），不阻塞列表
 plugin paths bindings.sxhkd    | 1  | 546  | 2.0  | both   | 安装器取第一方键位文件路径
+plugin theme                   | 1  | 643  | 2.6  | both   | 主题渲染输入：active 插件 render.conf + 模板校验和
 plugin run <noop>              | 1  | 480  | 2.1  | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
 plugin run launcher            | 1  | 886  | 3.1  | both   | polybar 点击
 plugin run powermenu           | 6  | 1046 | 4.3  | both   | polybar 点击
 plugin run bluetooth --status  | 1  | 508  | 2.3  | both   | polybar 每 10s；固定 2 次 bluetoothctl（show + devices Connected）
 plugin run bluetooth           | 3  | 985  | 4.4  | both   | 点击/键位；一次 show 供四个状态，Paired/Connected 直接带名字（共 3 次）
+
+# ---- 后台进程 ----
+process stop -- perf-noop      | 2  | 495  | 2.1  | both    | 停止未运行进程：入口 + 解析 + 一次 pgrep，不 spawn 进程
+process start -- <noop>        | 2  | 516  | 2.4  | process | 启动路径：解析 + setsid 拉起 + 轮询探测（pgrep/sleep stub 固定外部调用）
 
 # ---- 会话与 systemd ----
 sys-session                    | 1  | 453  | 2.8  | both   | 登录时 oneshot（无事可做也退 0）
@@ -66,8 +79,8 @@ sys-session --x-ready          | 1  | 426  | 1.8  | both   | 三个 unit 的 Exe
 sys-session --watch            | 4  | 12   | -    | idle   | 每 5s 一次 _x_inode 探活；多一层循环或子 shell 都会超
 
 # ---- 键位触发的后端命令 ----
-volume get                     | 1  | 460  | 1.8  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
+volume get                     | 1  | 461  | 1.8  | both   | 音量后端只探一次（每个后端一次外部调用就是回归）
 volume up                      | 7  | 560  | 3.6  | both   | sxhkd 键位（后端降级链）
 brightness up                  | 3  | 605  | 2.9  | both   | sxhkd 键位（DDC/CI 回退）
-screenshot                     | 2  | 493  | 2.8  | both   | sxhkd 键位
+screenshot                     | 2  | 494  | 2.8  | both   | sxhkd 键位
 notify                         | 1  | 425  | 1.9  | both   | 插件与脚本常调

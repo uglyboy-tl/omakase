@@ -177,6 +177,62 @@ def test_plugin_run_baseline(benchmark, box: Sandbox, baseline_ms: float):
     )
 
 
+def test_process_start_baseline(benchmark, box: Sandbox, baseline_ms: float):
+    """`process start` 的裸启动路径（`budgets.PROCESS`）：pgrep/sleep 用固定 stub，避免真实进程与等待。"""
+    proc = _budget(budgets.PROCESS, "process")
+    pids = _need(proc.pids, "process pids")
+    commands = _need(proc.commands, "process commands")
+    ratio_budget = _need(proc.ratio, "process ratio")
+    assert "<noop>" in proc.argv, "process 行的 argv 里要有 <noop> 占位（用例替换成 /bin/true）"
+    argv = tuple("/bin/true" if part == "<noop>" else part for part in proc.argv)
+
+    state = box.root / "process-pgrep.state"
+    pgrep = box.bin / "pgrep"
+    pgrep.write_text(
+        "#!/bin/sh\n"
+        'if [ -e "$OMAKASE_PERF_STATE" ]; then\n'
+        '  printf "12345\\n"\n'
+        "  exit 0\n"
+        "fi\n"
+        ': > "$OMAKASE_PERF_STATE"\n'
+        "exit 1\n"
+    )
+    pgrep.chmod(0o755)
+    sleep_stub = box.bin / "sleep"
+    sleep_stub.write_text("#!/bin/sh\nexit 0\n")
+    sleep_stub.chmod(0o755)
+    env = {"DISPLAY": ":0", "OMAKASE_PERF_STATE": str(state)}
+
+    state.unlink(missing_ok=True)
+    trace = trace_run(box, list(argv), extra_env=env)
+    assert trace.result.rc == 0, trace.result
+    assert state.exists(), "process start 没有进入启动后的探测路径"
+    assert trace.bash_processes <= pids, (
+        f"process start 起了 {trace.bash_processes} 个 bash 进程（上限 {pids}）"
+    )
+    assert trace.commands <= commands, (
+        f"process start 执行了 {trace.commands} 条命令（上限 {commands}）"
+    )
+
+    def start_once():
+        state.unlink(missing_ok=True)
+        return run_cli(box, list(argv), extra_env=env)
+
+    benchmark.pedantic(
+        start_once,
+        rounds=budgets.ROUNDS,
+        iterations=1,
+        warmup_rounds=budgets.WARMUP,
+    )
+    fastest = benchmark.stats.stats.min * 1000
+    ratio = fastest / baseline_ms
+    limit = _ratio_limit(ratio_budget, baseline_ms)
+    assert ratio <= limit, (
+        f"process start min {fastest:.0f}ms = {ratio:.1f}x `-v`"
+        f"（{_limit_note(ratio_budget, baseline_ms)}）"
+    )
+
+
 def test_menu_page_weight(box: Sandbox):
     """菜单页的进程数 / 命令数（`budgets.MENU`）：图标 worker 每个候选行一条，掉进串行就会翻倍。"""
     menu = _budget(budgets.MENU, "menu")
