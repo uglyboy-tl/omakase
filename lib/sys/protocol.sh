@@ -2,7 +2,8 @@
 # sys/protocol.sh - 调用 sys 组件的统一后端/依赖协议
 # 组件协议：<component> resolve [--choices] [value] | doctor
 # resolve 是轻量运行时逻辑；doctor 是重量检查输出（check 行与依赖 dep 行）
-# Bash 组件实现 sys_<component>_backend；Python screensaver 用 --sys-backend 子入口。
+# 组件可额外实现内部动作（如 screensaver locker-command），不对外公开。
+# 组件实现 sys_<component>_backend。
 
 _SYS_CAPABILITIES_FILE="$OMAKASE_HOME/lib/sys/capabilities.conf"
 if [ ! -r "$_SYS_CAPABILITIES_FILE" ]; then
@@ -31,15 +32,8 @@ sys_backend_domains() {
 sys_protocol_call() { # <component> <action> [args...]
   local component="$1" action="$2"
   shift 2
-  case "$component" in
-    screensaver)
-      python3 "$OMAKASE_HOME/lib/sys/screensaver.py" --sys-backend "$action" "$@"
-      ;;
-    *)
-      import "sys/$component" || return 1
-      "sys_${component}_backend" "$action" "$@"
-      ;;
-  esac
+  import "sys/$component" || return 1
+  "sys_${component}_backend" "$action" "$@"
 }
 
 # 后端组件共用的小工具：候选校验、枚举可用项、按优先级解析（结果写 _SYS_BACKEND_RESOLVED）

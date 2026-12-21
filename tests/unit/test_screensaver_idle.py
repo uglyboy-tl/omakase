@@ -10,7 +10,7 @@ from support.omakase import REPO_ROOT
 
 
 def _load_service() -> Any:
-    path = REPO_ROOT / "lib" / "sys" / "screensaver.py"
+    path = REPO_ROOT / "lib" / "sys" / "screensaver_service.py"
     spec = importlib.util.spec_from_file_location("omakase_screensaver_idle", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

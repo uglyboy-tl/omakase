@@ -1,11 +1,13 @@
-"""lib/sys/screensaver.py：活动窗口全屏检测与 Saver.tick 的全屏门控。"""
+"""lib/sys/screensaver_service.py：活动窗口全屏检测与 Saver.tick 的全屏门控。"""
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import types
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -14,13 +16,14 @@ from support.omakase import REPO_ROOT
 
 @pytest.fixture
 def svc(tmp_path):
-    path = REPO_ROOT / "lib" / "sys" / "screensaver.py"
+    path = REPO_ROOT / "lib" / "sys" / "screensaver_service.py"
     spec = importlib.util.spec_from_file_location("omakase_screensaver_service", path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    cast(Any, spec.loader).exec_module(mod)
     # 单测不往真实 screensaver.log 写（默认值指向用户 state 目录）
-    mod.LOG = tmp_path / "screensaver.log"
-    return mod
+    cast(Any, mod).LOG = tmp_path / "screensaver.log"
+    return cast(Any, mod)
 
 
 def _proc(stdout: str, rc: int = 0):
@@ -158,35 +161,6 @@ def test_check_flags_missing_and_empty_image_dir(svc, monkeypatch, tmp_path):
     empty.mkdir()
     lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"screensaver_dir": str(empty)})
     assert any(status == "bad" and "没有图片" in msg for status, msg in lines), lines
-
-
-def test_check_flags_bad_locker_preset_and_lockless_cover(svc, monkeypatch):
-    lines = _check(
-        svc,
-        monkeypatch,
-        feh=True,
-        idle=True,
-        cfg={"locker_backend": "nope", "lock_idle_seconds": "60"},
-    )
-    assert any(status == "bad" and "locker_backend 只能是" in msg for status, msg in lines), lines
-
-    lines = _check(
-        svc,
-        monkeypatch,
-        feh=True,
-        idle=True,
-        cfg={"locker_backend": "none", "lock_idle_seconds": "60"},
-    )
-    assert not any(status == "bad" for status, _ in lines), lines
-
-    lines = _check(
-        svc,
-        monkeypatch,
-        feh=True,
-        idle=True,
-        cfg={"locker_backend": "auto", "lock_idle_seconds": "60"},
-    )
-    assert any(status == "note" and "无认证遮罩" in msg for status, msg in lines), lines
 
 
 def _feh_saver(svc, monkeypatch, tmp_path):
@@ -331,11 +305,6 @@ def test_idle_seconds_reopens_when_x_socket_changes(svc, monkeypatch):
     assert len(calls) == 2
 
 
-def test_check_only_notes_empty_locker_when_auto_lock_on(svc, monkeypatch):
-    lines = _check(svc, monkeypatch, feh=True, idle=True, cfg={"locker_backend": "auto"})
-    assert not any("无认证遮罩" in msg for _s, msg in lines), lines
-
-
 def test_tick_polls_locker_even_when_idle_unavailable(svc, monkeypatch):
     saver = _saver(svc, monkeypatch)
     saver.idle_capable = False
@@ -376,11 +345,13 @@ def test_count_images_and_shrink_path(svc, monkeypatch, tmp_path):
 
 def test_resolve_locker_presets_direct_and_unknown(svc, monkeypatch, tmp_path):
     monkeypatch.setattr(svc, "LOG", tmp_path / "s.log")
-    monkeypatch.setattr(
-        svc.shutil,
-        "which",
-        lambda name: f"/usr/bin/{name}" if name in ("slock", "i3lock") else None,
-    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("slock", "i3lock"):
+        cmd = bin_dir / name
+        cmd.write_text("#!/bin/sh\nexit 0\n")
+        cmd.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
     assert svc.resolve_locker("none") == ""
     assert svc.resolve_locker("slock") == "slock"
     assert svc.resolve_locker("i3lock") == "i3lock -n"
@@ -485,12 +456,12 @@ def _fake_dbus_env(monkeypatch, *, name_exists=False):
         def quit(self):
             events["quit"] = True
 
-    service = types.ModuleType("dbus.service")
+    service = cast(Any, types.ModuleType("dbus.service"))
     service.Object = FakeObject
     service.method = method
     service.BusName = FakeName
 
-    dbus = types.ModuleType("dbus")
+    dbus = cast(Any, types.ModuleType("dbus"))
     dbus.__path__ = []
     dbus.service = service
     dbus.SessionBus = FakeBus
@@ -501,16 +472,16 @@ def _fake_dbus_env(monkeypatch, *, name_exists=False):
         DBusException=DBusException, NameExistsException=NameExistsException
     )
 
-    mainloop = types.ModuleType("dbus.mainloop")
+    mainloop = cast(Any, types.ModuleType("dbus.mainloop"))
     mainloop.__path__ = []
-    glib_main = types.ModuleType("dbus.mainloop.glib")
+    glib_main = cast(Any, types.ModuleType("dbus.mainloop.glib"))
     glib_main.DBusGMainLoop = lambda **kwargs: None
     mainloop.glib = glib_main
     dbus.mainloop = mainloop
 
-    gi = types.ModuleType("gi")
+    gi = cast(Any, types.ModuleType("gi"))
     gi.__path__ = []
-    repository = types.ModuleType("gi.repository")
+    repository = cast(Any, types.ModuleType("gi.repository"))
 
     class GLib:
         PRIORITY_DEFAULT = 0

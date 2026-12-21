@@ -140,5 +140,5 @@ doctor_screensaver() {
         ;;
       *) _note "$msg" ;;
     esac
-  done < <(python3 "$OMAKASE_HOME/lib/sys/screensaver.py" --check 2> /dev/null)
+  done < <(python3 "$OMAKASE_HOME/lib/sys/screensaver_service.py" --check 2> /dev/null)
 }

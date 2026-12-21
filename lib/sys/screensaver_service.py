@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sys/screensaver.py - 屏保兜底服务：实现 org.freedesktop.ScreenSaver（与管理层的其他提供方平级）。
+# sys/screensaver_service.py - 屏保兜底服务：实现 org.freedesktop.ScreenSaver（与管理层的其他提供方平级）。
 # 系统里已有屏保（xscreensaver 或名单里的 D-Bus 名被占）就自己退出；画面优先 feh 轮播，否则黑屏。
 
 import ctypes
@@ -28,12 +28,6 @@ CONFIG_KEYS = (
     "screensaver_dir",
     "locker_backend",
 )
-LOCKER_PRESETS = {
-    "i3lock": "i3lock -n",
-    "slock": "slock",
-    "xsecurelock": "xsecurelock",
-    "betterlockscreen": "betterlockscreen -l",
-}
 FEH = (
     "feh",
     "--fullscreen",
@@ -279,7 +273,7 @@ def check():
 
     has_feh = bool(shutil.which("feh"))
     has_idle = idle_available()
-    cfg = conf("screensaver_dir", "locker_backend", "lock_idle_seconds")
+    cfg = conf("screensaver_dir")
     if not has_idle:
         emit("bad", "缺 libXss 或打不开 X display：不做空闲判定，自动屏保不会触发")
     if has_feh and has_idle:
@@ -298,33 +292,27 @@ def check():
     elif has_idle:
         emit("note", "缺 feh：只用 X 自带的黑屏")
 
-    locker = cfg.get("locker_backend") or "auto"
-    ok, msg = backend_check(locker)
-    if not ok:
-        emit("bad", msg)
-    elif to_int(cfg.get("lock_idle_seconds"), 0) > 0:
-        if locker == "none":
-            emit("note", "lock_idle_seconds 已开但 locker_backend=none：到点只会出无认证遮罩")
-        else:
-            ok, _resolved, _msg = backend_resolve(locker)
-            if not ok:
-                emit("note", "lock_idle_seconds 已开但无可用锁屏器：到点只会出无认证遮罩")
     return lines
 
 
 def resolve_locker(value):
-    """locker_backend：与协议 resolve 同一套解析，返回可执行的锁屏命令。"""
+    """locker_backend：调用 shell 协议解析出可执行锁屏命令。"""
     value = value or "auto"
-    ok, resolved, _msg = backend_resolve(value)
-    if not ok:
-        if value not in ("auto", "none") and value not in LOCKER_PRESETS:
-            log(f"未知的锁屏后端：{value}（可选：auto none {' '.join(LOCKER_PRESETS)}）")
+    result = run(
+        [str(HERE / "screensaver.sh"), "locker-command", value],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if result is None:
+        log(f"锁屏后端解析失败：{value}")
         return ""
-    if resolved == "none":
+    if result.returncode != 0:
+        msg = (result.stderr or "").strip()
+        if msg:
+            log(msg)
         return ""
-    if resolved == "custom":
-        return os.environ.get("OMAKASE_LOCKER_CMD", "")
-    return LOCKER_PRESETS.get(resolved, "")
+    return result.stdout
 
 
 class BlankDisplay:
@@ -571,10 +559,10 @@ class Saver:
 
 def main():
     try:
-        import dbus
-        import dbus.mainloop.glib
-        import dbus.service
-        from gi.repository import GLib
+        import dbus  # pyright: ignore[reportMissingImports]
+        import dbus.mainloop.glib  # pyright: ignore[reportMissingImports]
+        import dbus.service  # pyright: ignore[reportMissingImports]
+        from gi.repository import GLib  # pyright: ignore[reportMissingImports]
     except ImportError as e:
         log(f"缺少依赖（{e}）：需要 python3-dbus 与 python3-gi")
         print(f"sys-screensaver: 缺少依赖（{e}）", file=sys.stderr)
@@ -683,113 +671,7 @@ def main():
     return 0
 
 
-def _locker_cmd_available(name):
-    cmd = LOCKER_PRESETS.get(name or "")
-    return bool(cmd and shutil.which(cmd.split()[0]))
-
-
-def _locker_auto():
-    if os.environ.get("OMAKASE_LOCKER_CMD"):
-        return "custom"
-    for name in LOCKER_PRESETS:
-        if _locker_cmd_available(name):
-            return name
-    return ""
-
-
-def backend_choices():
-    print("none")
-    for name in LOCKER_PRESETS:
-        if _locker_cmd_available(name):
-            print(name)
-
-
-def backend_check(value):
-    if value in ("auto", "none") or value in LOCKER_PRESETS:
-        return True, ""
-    return (
-        False,
-        f"locker_backend 只能是 auto none {' '.join(LOCKER_PRESETS)}：{value or '空'}",
-    )
-
-
-def backend_resolve(value):
-    ok, msg = backend_check(value)
-    if not ok:
-        return False, "", msg
-    if value == "none":
-        return True, "none", ""
-    if value == "auto":
-        found = _locker_auto()
-        if found:
-            return True, found, ""
-        return False, "", f"locker_backend 无可用后端：{'/'.join(LOCKER_PRESETS)}"
-    if _locker_cmd_available(value):
-        return True, value, ""
-    found = _locker_auto()
-    if found:
-        return True, found, ""
-    return False, "", f"locker_backend {value} 不可用，且无可回退后端"
-
-
-def backend_requires():
-    return [
-        "sys/screensaver\tbad\tlib:Xss\t空闲检测（libXss）",
-        "sys/screensaver\tbad\tpy:dbus\t屏保 D-Bus 服务（python3-dbus）",
-        "sys/screensaver\tbad\tpy:gi\tGLib 主循环（python3-gi）",
-        "sys/screensaver\tnote\tcmd:feh\t屏保图片轮播",
-        "sys/screensaver\tnote\tcmd:xset\t黑屏 / DPMS 控制",
-    ]
-
-
-def backend_doctor_check():
-    configured = conf("locker_backend").get("locker_backend") or "auto"
-    ok, msg = backend_check(configured)
-    if not ok:
-        return f"check\tbad\t{msg}\t改成可用值（omakase backend locker 查看）"
-    if configured == "none":
-        return ""
-    ok, resolved, msg = backend_resolve(configured)
-    if not ok:
-        return (
-            f"check\tbad\t{msg}\t安装缺失命令或调整 locker_backend（omakase backend locker 查看）"
-        )
-    if configured != "auto" and resolved != configured:
-        return (
-            f"check\tnote\tlocker_backend={configured} 当前不可用，运行时回退 {resolved}"
-            "\t安装缺失命令或恢复默认 auto（omakase backend locker 查看）"
-        )
-    return ""
-
-
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and sys.argv[1] == "--sys-backend":
-        action = sys.argv[2]
-        args = sys.argv[3:]
-        if action == "resolve":
-            if args and args[0] == "--choices":
-                backend_choices()
-                sys.exit(0)
-            value = args[0] if args else "auto"
-            ok, msg = backend_check(value)
-            if not ok:
-                print(msg, file=sys.stderr)
-                sys.exit(1)
-            ok, resolved, msg = backend_resolve(value)
-            if not ok:
-                print(msg, file=sys.stderr)
-                sys.exit(1)
-            print(resolved)
-            sys.exit(0)
-        if action == "doctor":
-            for line in backend_requires():
-                print("dep\t" + line)
-            check_line = backend_doctor_check()
-            if check_line:
-                print(check_line)
-            sys.exit(0)
-        print("sys/screensaver: 无效后端协议调用", file=sys.stderr)
-        sys.exit(1)
     argv = set(sys.argv[1:])
     if {"-h", "--help"} & argv:
         print(
