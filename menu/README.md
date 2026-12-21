@@ -24,9 +24,9 @@
 | `omakase ui-keys` | `ui-keys`、`ui-keys --align` | 快捷键页数据；TUI 使用对齐后的显示行 |
 | `omakase ui-about` | `ui-about` | 「关于」页内容，经查看器展示 |
 | `omakase backend` | 无参列域、`backend <域>` 列候选、`backend <域> <值>` 设置、`backend --reset <域>` 恢复默认 | 「后端」页与单个后端选择页 |
-| `omakase plugin menu` | `--page <页面>`、`--unplaced`、`--has-unplaced` | 计算插件菜单归属、未归属项和首页「插件」页可见性 |
+| `omakase plugin menu` | `--page <页面>`、`--unplaced`、`--toggles` | 计算插件菜单归属、未归属项与开关清单（首页按未归属项是否为空决定显示「插件」页） |
 | `omakase plugin run` | `plugin run <id>` | 「设备」「系统」「插件」页执行插件菜单项 |
-| `omakase plugin toggle` | `--list`、`toggle <id> <0\|1>` | 「开关」页列出与翻转开关 |
+| `omakase plugin toggle` | `toggle <id> <0\|1>` | 「开关」页翻转开关 |
 | `omakase doctor` | `doctor` | 「体检」页运行诊断并交给查看器 |
 | `omakase notify` | `notify [-e] <文本>` | 选择器占用、快捷键空、后端设置失败等提示 |
 
@@ -46,7 +46,7 @@ menu 依赖这些输出契约，而不是后端实现：
 - `ui-keys`：三列 Tab 分隔文本（`ui-keys --align` 额外保留 TUI 对齐列与原始命令列）
 - `backend`：域/标签/当前值或候选列表的 Tab 分隔文本
 - `plugin menu`：`id<TAB>标签`
-- `plugin toggle --list`：`id<TAB>标签<TAB>0\|1`
+- `plugin menu --toggles`：`id<TAB>标签<TAB>0\|1`
 - `doctor`：人读诊断输出，退出码表示是否有 `bad`
 
 新增页面或功能时，优先复用已有命令；需要新数据时在 `omakase` 命令侧补接口，不在 menu 里直接拼接其他目录的数据。

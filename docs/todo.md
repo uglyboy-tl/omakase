@@ -59,8 +59,7 @@
 
 - [ ] `menu-plugins.sh` / `menu-toggles.sh` 都在做「按 index 反查 id」：等第三个列表页出现时抽个
       `page_rows` 辅助（目前两页显示格式不同，还没抽）
-- [ ] `plugin toggle --list` 是否应迁移到 `plugin menu` 下：先核对查询类子命令的归属，并重新评估
-      `toggle` / `menu` 的子命令与参数命名，避免同一类列表查询分散在两个入口。
+- [x] 插件菜单查询收口：`plugin toggle --list` 移到 `plugin menu --toggles`，`plugin toggle` 只保留开关动作与 `--apply-all`；`plugin menu` 参数收为 `--page <页>` / `--unplaced` / `--toggles`，`--has-unplaced` 合并进 `--unplaced`（首页用输出是否为空判断可见性）。
 - [x] 复核 `ui-theme --colors`：确认它用于查看器取当前主题 `colors.toml` 路径；已改名 `--colors-file`，
       名称明确为文件查询，保留 `-C` 简写。
 - [ ] 查看器颜色依赖：rofi 查看器目前经 `menu/ui.sh::_ui_colors_file` 调用 `omakase ui-theme --colors-file`

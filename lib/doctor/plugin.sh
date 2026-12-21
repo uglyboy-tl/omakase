@@ -3,13 +3,13 @@
 #
 # 这些只有 doctor 用，所以不放在 lib/plugin/ 里；公共能力从 registry/deps 与 alias 取。
 
-import plugin/registry plugin/deps plugin/alias doctor/report doctor/config
+import plugin/registry plugin/deps plugin/alias plugin/toggle doctor/report doctor/config
 
 # 遍历插件，一次读 plugin.conf；每行 id<TAB>dir<TAB>fp<TAB>name<TAB>bin<TAB>requires
 doctor_plugin_scan() {
   local id dir fp name bin requires
   while IFS=$'\t' read -r id dir fp _; do
-    mapfile -t _PLUGIN_LINES 2> /dev/null < "$dir/plugin.conf" || continue
+    plugin_fields_load "$dir" || continue
     plugin_field name
     name="$_PLUGIN_FIELD"
     plugin_field bin
@@ -31,7 +31,7 @@ doctor_plugin_merged_ids() {
 
 # 启用列表里的 id（一行一个）：先触发 common 的缓存，再原样输出
 doctor_plugin_enabled_ids() {
-  plugin_enabled "" || true
+  plugin_enabled_load
   [ "${#_PLUGIN_ENABLED_CACHE[@]}" -gt 0 ] && printf '%s\n' "${_PLUGIN_ENABLED_CACHE[@]}"
   return 0
 }
@@ -60,18 +60,15 @@ doctor_plugin_bad_dirs() {
 # 插件清单：一行一个「id<TAB>名称<TAB>别名列表<TAB>requires」。全部在本进程内拼好：
 # 每个字段一次 $( ) 的话，每次 fork 几百微秒，插件多了就明显。
 doctor_plugin_registry_rows() {
-  local id dir line name alias requires
+  local id dir name alias requires
   while IFS=$'\t' read -r id dir _; do
-    name=""
-    alias=""
-    requires=""
-    while IFS= read -r line; do
-      case "$line" in
-        name=*) name="${line#name=}" ;;
-        alias=*) alias="${line#alias=}" ;;
-        requires=*) requires="${line#requires=}" ;;
-      esac
-    done < "$dir/plugin.conf"
+    plugin_fields_load "$dir" || continue
+    plugin_field name
+    name="$_PLUGIN_FIELD"
+    plugin_field alias
+    alias="$_PLUGIN_FIELD"
+    plugin_field requires
+    requires="$_PLUGIN_FIELD"
     printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$alias" "$requires"
   done < <(plugin_scan_dirs)
 }

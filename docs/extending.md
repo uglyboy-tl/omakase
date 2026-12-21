@@ -35,7 +35,7 @@ toggle status            # requires 声明 @status 时：打印真实状态 0|1�
 toggle <0|1> [settle]    # 置状态，退出 0 = 已生效
 ```
 
-`status` 给硬件开关用：`requires` 声明 `@status` 后，`plugin toggle --list` 会在后台异步执行一次 `toggle status`（超时默认 2 秒，`TOGGLE_STATUS_TIMEOUT` 可调），
+`status` 给硬件开关用：`requires` 声明 `@status` 后，`plugin menu --toggles` 会在后台异步执行一次 `toggle status`（超时默认 2 秒，`TOGGLE_STATUS_TIMEOUT` 可调），
 成功后原子回写 `.toggle`（下一次列表生效）；同一开关默认 300 秒内不重复同步（`TOGGLE_SYNC_SECONDS` 可调）。
 doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确。
 翻转按当前 `.toggle` 取反，不查询硬件；菜单点击按用户看到的状态取反值。

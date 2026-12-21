@@ -52,8 +52,9 @@ omakase plugin info <id>            字段、槽位、缺失依赖
 omakase plugin enable|disable <id>  写入启用列表 → 重建生成物 → 重载
 omakase plugin assemble             按启用列表重建 polybar / sxhkd 装配产物
 omakase plugin run <id> [参数…]     执行插件实现（未启用或缺依赖会明确报错）
-omakase plugin toggle [--list] [<id> [0|1]]  开关：列出 / 翻转 / 设值（缺依赖的开启会被拒）
-                                    --list 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列；声明 @status 时后台同步真实状态到 .toggle
+omakase plugin menu [--page <页>|--unplaced|--toggles]  给菜单用的插件数据
+                                    --toggles 输出 `id<TAB>名称<TAB>0|1`，缺依赖的不列；声明 @status 时后台同步真实状态到 .toggle
+omakase plugin toggle [<id> [0|1]]  开关：翻转 / 设值（缺依赖的开启会被拒）
                                     --apply-all 按 .toggle 状态重放第一方/已启用插件的开关（登录用）
 omakase plugin paths <文件名>       第一方插件里该文件的「id<TAB>路径」（安装器用）
 omakase <alias>                     alias 里声明的命令
@@ -101,4 +102,4 @@ omakase <alias>                     alias 里声明的命令
 目录里没有符号链接。
 
 缺 `requires` 不算非法，只是状态变 `blocked`：菜单/键位不出现，`plugin run` 会说明缺什么。
-开关同理：缺依赖的不出现在 `plugin toggle --list` 与菜单「开关」页，`doctor` 会列出缺哪几个。
+开关同理：缺依赖的不出现在 `plugin menu --toggles` 与菜单「开关」页，`doctor` 会列出缺哪几个。

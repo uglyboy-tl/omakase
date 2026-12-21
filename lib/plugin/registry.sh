@@ -17,17 +17,33 @@ declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_BAD=""
 declare -ga _PLUGIN_ENABLED_CACHE=()
 declare -g _PLUGIN_ENABLED_CACHE_LOADED=0
 declare -ga _PLUGIN_LINES=()
+declare -gA _PLUGIN_FIELDS=()
 
-# <key>：从 _PLUGIN_LINES 取字段值写进 _PLUGIN_FIELD；没有则为空
-# 同名行后者覆盖（配置不该重复写，这里只是容错）
-plugin_field() {
-  local line
-  _PLUGIN_FIELD=""
+# 读 plugin.conf 到行/字段缓存（不校验 id）
+_plugin_lines_load() { # <plugin.conf>
+  local line key
+  _PLUGIN_LINES=()
+  _PLUGIN_FIELDS=()
+  mapfile -t _PLUGIN_LINES 2> /dev/null < "$1" || return 1
   for line in "${_PLUGIN_LINES[@]}"; do
     case "$line" in
-      "$1"=*) _PLUGIN_FIELD="${line#"$1"=}" ;;
+      [!=]*=*) ;;
+      *) continue ;;
     esac
+    key="${line%%=*}"
+    _PLUGIN_FIELDS["$key"]="${line#*=}"
   done
+}
+
+# <dir>：读取 plugin.conf 到字段缓存（不校验 id）
+plugin_fields_load() {
+  _plugin_lines_load "$1/plugin.conf"
+}
+
+# <key>：从字段缓存取值写进 _PLUGIN_FIELD；没有则为空
+# 同名行后者覆盖（配置不该重复写，这里只是容错）
+plugin_field() {
+  _PLUGIN_FIELD="${_PLUGIN_FIELDS[$1]-}"
 }
 
 # 从 _PLUGIN_LINES 解析 id（设置 _PLUGIN_ID）；没有返回 1
@@ -50,29 +66,31 @@ _plugin_parse_id() {
 # 用户目录先试 <id> 直拼，再回退遍历（用户可能改目录名）；仓库目录约定 id = 目录名，直接读。
 plugin_find() {
   local id="$1" dir
+  _PLUGIN_DIR=""
+  _PLUGIN_CONF=""
+  _PLUGIN_ID=""
+  _PLUGIN_FIRST_PARTY=0
+  _PLUGIN_LINES=()
+  _PLUGIN_FIELDS=()
   case "$id" in
     '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*) return 1 ;;
   esac
-  _PLUGIN_DIR=""
-  _PLUGIN_CONF=""
-  _PLUGIN_FIRST_PARTY=0
-  _PLUGIN_LINES=()
 
-  if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_USER_DIR/$id/plugin.conf" &&
+  if _plugin_lines_load "$_PLUGIN_USER_DIR/$id/plugin.conf" &&
     _plugin_parse_id && [ "$_PLUGIN_ID" = "$id" ]; then
     _PLUGIN_DIR="$_PLUGIN_USER_DIR/$id"
     _PLUGIN_CONF="$_PLUGIN_USER_DIR/$id/plugin.conf"
     return 0
   fi
   for dir in "$_PLUGIN_USER_DIR"/*/; do
-    mapfile -t _PLUGIN_LINES 2> /dev/null < "${dir}plugin.conf" || continue
+    _plugin_lines_load "${dir}plugin.conf" || continue
     _plugin_parse_id || continue
     [ "$_PLUGIN_ID" = "$id" ] || continue
     _PLUGIN_DIR="${dir%/}"
     _PLUGIN_CONF="${dir}plugin.conf"
     return 0
   done
-  if mapfile -t _PLUGIN_LINES 2> /dev/null < "$_PLUGIN_REPO_DIR/$id/plugin.conf" &&
+  if _plugin_lines_load "$_PLUGIN_REPO_DIR/$id/plugin.conf" &&
     _plugin_parse_id && [ "$_PLUGIN_ID" = "$id" ]; then
     _PLUGIN_DIR="$_PLUGIN_REPO_DIR/$id"
     _PLUGIN_CONF="$_PLUGIN_REPO_DIR/$id/plugin.conf"
@@ -86,8 +104,7 @@ plugin_find() {
 plugin_read_dir() { # <dir>
   _PLUGIN_ID=""
   _PLUGIN_BAD="plugin.conf 里没有有效 id"
-  _PLUGIN_LINES=()
-  mapfile -t _PLUGIN_LINES 2> /dev/null < "$1/plugin.conf" || return 1
+  _plugin_lines_load "$1/plugin.conf" || return 1
   _plugin_parse_id || return 1
   case "$_PLUGIN_ID" in
     '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
@@ -129,7 +146,7 @@ plugin_scan_dirs() {
   done
 
   # 用户插件按 plugins.conf 的 enabled 顺序排，其余按目录名
-  plugin_enabled "" || true
+  plugin_enabled_load
   for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
     [ -n "${row_of[$id]:-}" ] && [ -z "${emitted[$id]:-}" ] || continue
     emitted[$id]=1
@@ -140,28 +157,52 @@ plugin_scan_dirs() {
     printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
   done
 }
-# <id>：第三方是否在启用列表里
-# 进程内缓存：render/ui-keys/merged_ids 会按插件循环调用，不能每次重读 plugins.conf
-plugin_enabled() {
-  local want="$1" line id
-  if [ "$_PLUGIN_ENABLED_CACHE_LOADED" = 0 ]; then
-    _PLUGIN_ENABLED_CACHE_LOADED=1
-    _PLUGIN_ENABLED_CACHE=()
-    if [ -f "$_PLUGIN_ENABLED_CONF" ]; then
-      while IFS= read -r line; do
-        case "$line" in
-          enabled=*)
-            read -r -a _PLUGIN_ENABLED_CACHE <<< "${line#enabled=}"
-            break
-            ;;
-        esac
-      done < "$_PLUGIN_ENABLED_CONF"
-    fi
+# 启用列表读入缓存：scan / 查询 / doctor 共用，不能每次重读 plugins.conf
+plugin_enabled_load() {
+  [ "$_PLUGIN_ENABLED_CACHE_LOADED" = 1 ] && return 0
+  _PLUGIN_ENABLED_CACHE_LOADED=1
+  _PLUGIN_ENABLED_CACHE=()
+  local line
+  if [ -f "$_PLUGIN_ENABLED_CONF" ]; then
+    while IFS= read -r line; do
+      case "$line" in
+        enabled=*)
+          read -r -a _PLUGIN_ENABLED_CACHE <<< "${line#enabled=}"
+          break
+          ;;
+      esac
+    done < "$_PLUGIN_ENABLED_CONF"
   fi
+}
+
+# <id>：第三方是否在启用列表里
+plugin_enabled() {
+  local want="$1" id
+  plugin_enabled_load
   for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
     [ "$id" = "$want" ] && return 0
   done
   return 1
+}
+
+# <id...>：写 plugins.conf 启用列表并刷新缓存（id 顺序即用户插件输出顺序）
+plugin_enabled_save() {
+  local enabled_ids="" one tmp
+  for one in "$@"; do
+    [ -n "$one" ] && enabled_ids="${enabled_ids:+${enabled_ids} }$one"
+  done
+  mkdir -p "$(dirname "$_PLUGIN_ENABLED_CONF")" || return 1
+  tmp="$(mktemp "$_PLUGIN_ENABLED_CONF.XXXXXX")" || return 1
+  {
+    printf '# omakase 插件启用列表（omakase plugin enable/disable 维护）\n'
+    printf 'enabled=%s\n' "$enabled_ids"
+  } > "$tmp" || {
+    rm -f "$tmp"
+    return 1
+  }
+  mv -f "$tmp" "$_PLUGIN_ENABLED_CONF" || return 1
+  read -r -a _PLUGIN_ENABLED_CACHE <<< "$enabled_ids"
+  _PLUGIN_ENABLED_CACHE_LOADED=1
 }
 
 # <id>：仓库里有没有这个 id（用户目录的覆盖版也算第一方）
@@ -175,7 +216,7 @@ plugin_is_first_party() {
 }
 
 # <id> <first_party> [requires]：bundled / enabled / disabled / blocked（缺依赖）
-# 不给 requires 时从 _PLUGIN_LINES 取（调用方已 plugin_find 或 mapfile 过）
+# 不给 requires 时从已加载的 plugin.conf 取
 plugin_state() {
   local req="${3:-}"
   if [ $# -lt 3 ]; then

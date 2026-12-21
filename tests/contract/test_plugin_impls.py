@@ -292,10 +292,10 @@ def wait_toggle_state(box: Sandbox, pid: str, expected: str) -> None:
 
 def test_bluetooth_toggle_syncs_real_status_in_background(script, run, box: Sandbox):
     bt_power_stub(script, box, powered=True)
-    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    listed = run("plugin", "menu", "--toggles").assert_rc(0).out_lines
     assert "bluetooth\t蓝牙\t0" in listed, listed
     wait_toggle_state(box, "bluetooth", "1")
-    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    listed = run("plugin", "menu", "--toggles").assert_rc(0).out_lines
     assert "bluetooth\t蓝牙\t1" in listed, listed
 
 
@@ -358,10 +358,10 @@ def test_wifi_toggle_fails_when_radio_stays_disabled(script, run, box: Sandbox):
 
 def test_wifi_toggle_syncs_real_status_in_background(script, run, box: Sandbox):
     wifi_radio_stub(script, box, enabled=True)
-    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    listed = run("plugin", "menu", "--toggles").assert_rc(0).out_lines
     assert "wifi\t无线网络\t0" in listed, listed
     wait_toggle_state(box, "wifi", "1")
-    listed = run("plugin", "toggle", "--list").assert_rc(0).out_lines
+    listed = run("plugin", "menu", "--toggles").assert_rc(0).out_lines
     assert "wifi\t无线网络\t1" in listed, listed
 
 

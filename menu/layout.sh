@@ -78,7 +78,7 @@ layout_plugin_menu_remaining() {
 
 # 首页是否显示「插件」页：有未归属的可用插件菜单项才显示
 layout_plugins_visible() {
-  omakase plugin menu --has-unplaced
+  [ -n "$(omakase plugin menu --unplaced)" ]
 }
 
 # 菜单项表：顺序固定为 页组子项 → 插件归属项 → 配置项 / 调用方追加项

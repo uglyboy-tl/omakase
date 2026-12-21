@@ -198,6 +198,12 @@ def test_apply_removed_from_toggle_cli(run):
     assert "未知选项" in r.err + r.out or "用法" in r.err + r.out, r
 
 
+def test_list_removed_from_toggle_cli(run):
+    r = run("plugin", "toggle", "--list")
+    assert r.rc != 0
+    assert "未知选项" in r.err + r.out, r
+
+
 def test_validate_rejects_non_executable_toggle(sh, toggles, box: Sandbox):
     directory = box.root / "plugins" / "noexec"
     directory.mkdir()

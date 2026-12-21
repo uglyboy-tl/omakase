@@ -7,7 +7,7 @@ import plugin/registry plugin/deps
 _plugin_menu_available_rows() {
   local id dir fp label requires
   while IFS=$'\t' read -r id dir fp _; do
-    mapfile -t _PLUGIN_LINES 2> /dev/null < "$dir/plugin.conf" || continue
+    plugin_fields_load "$dir" || continue
     plugin_field menu_label
     label="$_PLUGIN_FIELD"
     [ -n "$label" ] || continue
@@ -37,59 +37,23 @@ _plugin_menu_placements_load() {
   done < "$file"
 }
 
-# 首页可见性轻检查：只看用户插件目录里未归属且可用的菜单项（第一方归属静态保证）
-_plugin_menu_has_unplaced() {
-  local placed_id dir file line id label eid
-  local -A placed=() enabled=()
-  local -a enabled_ids=()
-  _plugin_menu_placements_load
-  for placed_id in "${_PLUGIN_PLACED_IDS[@]}"; do placed["$placed_id"]=1; done
-  if [ -r "$_PLUGIN_ENABLED_CONF" ]; then
-    while IFS= read -r line; do
-      case "$line" in
-        enabled=*)
-          read -r -a enabled_ids <<< "${line#enabled=}" || true
-          for eid in "${enabled_ids[@]}"; do enabled["$eid"]=1; done
-          break
-          ;;
-      esac
-    done < "$_PLUGIN_ENABLED_CONF"
-  fi
-  for dir in "$_PLUGIN_USER_DIR"/*/; do
-    file="${dir}plugin.conf"
-    [ -r "$file" ] || continue
-    id=""
-    label=""
-    while IFS= read -r line; do
-      case "$line" in
-        id=?*) [ -n "$id" ] || id="${line#id=}" ;;
-        menu_label=?*) label="${line#menu_label=}" ;;
-      esac
-    done < "$file"
-    [ -n "$id" ] && [ -n "$label" ] || continue
-    [ -n "${placed[$id]:-}" ] && continue
-    [ -n "${enabled[$id]:-}" ] || [ -f "$_PLUGIN_REPO_DIR/$id/plugin.conf" ] || continue
-    return 0
-  done
-  return 1
-}
-
 plugin_menu_cli() {
-  args.init "给菜单用的插件清单：一行一个 id<TAB>菜单标签"
+  args.init "给菜单用的插件数据：菜单项或开关清单"
   args.add_options "page" "" "只列该页已归属的插件项（按 plugins/menu.conf 顺序）" "PAGE"
   args.add_options "unplaced" "" "只列未归属的插件项"
-  args.add_options "has-unplaced" "" "存在未归属插件项时返回 0，否则 1"
+  args.add_options "toggles" "" "列出可用开关与状态：id<TAB>名称<TAB>0|1"
   args.process "$@"
   local page="" mode="all" id label
   local -A label_of=() placed=()
   local -a all_ids=()
   args.get.into page "--page" || true
-  args.has "--has-unplaced" && mode="has"
+  args.has "--toggles" && mode="toggles"
   args.has "--unplaced" && mode="unplaced"
   [ -n "$page" ] && mode="page"
-  if [ "$mode" = has ]; then
-    _plugin_menu_has_unplaced
-    return
+  if [ "$mode" = toggles ]; then
+    import plugin/toggle
+    _toggle_list
+    return 0
   fi
   _plugin_menu_placements_load
   while IFS=$'\t' read -r id label; do

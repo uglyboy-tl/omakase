@@ -94,7 +94,7 @@ omakase power <动作>              电源动作
 `plugin.conf` 的 `requires` 是插件级前提，`plugin toggle` 只看 `toggle requires`。有 `toggle`
 时前者必须是后者的子集（纯开关两份相同），否则 `blocked` 的插件仍能开开关。
 
-开关的真实状态查询是可选能力：`toggle requires` 末尾带 `@status` 时，`plugin toggle --list` 后台调用
+开关的真实状态查询是可选能力：`toggle requires` 末尾带 `@status` 时，`plugin menu --toggles` 后台调用
 `toggle status` 并在成功后回写 `.toggle`；契约见 [docs/extending.md](../../docs/extending.md)「加开关」。
 
 ## 六、系统已经保证的事
@@ -121,10 +121,10 @@ omakase power <动作>              电源动作
 
 `lib/plugin/` 是核心组件，内部按稳定性和依赖方向分层，不按命令数量平分：
 
-- **能力接口**：`alias.sh`（命令接管）、`theme.sh`（主题渲染输入）、`registry.sh`（发现/字段/启停状态）、
-  `toggle.sh`（开关状态与登录重放）可被其他运行时依赖。
-- **命令实现**：`validate.sh`、`manage.sh`、`run.sh`、`query.sh`、`list.sh`、`info.sh` 属于命令实现，
-  不向其他运行时暴露；`cli.sh` 只做子命令注册与按需加载。
-- **叶子层**：`deps.sh` 只做依赖组探测和 toggle `requires/status` 探针，不依赖插件内部其他模块；
-  `registry.sh` 可依赖它。
-- 函数跟随数据或契约归属；CLI 参数解析留在 `*_cli`；不建 `common` / `utils` 式杂物模块。
+- **能力接口**：`alias.sh`（命令接管）、`registry.sh`（目录/字段/启停状态与启用列表写入）、
+  `toggle.sh`（开关状态、列表、登录重放与 `toggle requires/status` 协议）可被其他运行时/命令依赖。
+- **命令实现**：`validate.sh`、`assemble.sh`、`manage.sh`、`run.sh`、`query.sh`、`list.sh`、`info.sh`
+  属于命令实现，不向其他运行时暴露；`cli.sh` 只做子命令注册与按需加载。
+- **叶子层**：`deps.sh` 只做依赖组探测，不依赖插件内部其他模块；`registry.sh` / `toggle.sh` / 各命令按需依赖它。
+- 函数跟随数据或契约归属：启用列表读写归 `registry.sh`，装配/重载归 `assemble.sh`，enable/disable 归 `manage.sh`，
+  `toggle requires/status` 协议归 `toggle.sh`；CLI 参数解析留在 `*_cli`；不建 `common` / `utils` 式杂物模块。

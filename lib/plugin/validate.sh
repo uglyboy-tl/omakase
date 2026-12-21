@@ -4,7 +4,7 @@
 # 被 info 和 enable 用；run/toggle/menu/paths/list 不需要校验，不加载这个文件。
 # 内建检查先跑，4 个外部检查并行。
 
-import plugin/registry plugin/deps
+import plugin/registry plugin/toggle
 
 # <id>：完整校验，问题一行一条写到 stdout，返回 0=通过
 # 内建检查先跑，4 个外部检查并行（toggle requires / grep polybar / grep defaults / find 符号链接）

@@ -27,7 +27,7 @@ KEYS_ALIGN=0
 # 键位来源：sxhkd 实际加载的配置（无标签）+ 第一方/已启用插件的静态键位片段（带插件名）
 # 输出 file<TAB>label
 _keys_files() {
-  local f dir line name
+  local f dir name
   local -a plugin_files=()
   sxhkd_conf_files > /dev/null
   plugin_active_dirs > /dev/null
@@ -44,16 +44,9 @@ _keys_files() {
   done
   for f in "${plugin_files[@]}"; do
     dir="${f%/bindings.sxhkd}"
-    name=""
-    while IFS= read -r line; do
-      case "$line" in
-        name=*)
-          name="${line#name=}"
-          name="${name//$'\t'/ }"
-          break
-          ;;
-      esac
-    done < "$dir/plugin.conf"
+    plugin_fields_load "$dir" || continue
+    plugin_field name
+    name="${_PLUGIN_FIELD//$'\t'/ }"
     printf '%s\t%s\n' "$f" "$name"
   done
 }

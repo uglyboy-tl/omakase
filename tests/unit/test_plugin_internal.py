@@ -49,6 +49,15 @@ def test_field_keeps_inner_whitespace(sh, box: Sandbox):
     assert r.out == "字段  测试", repr(r.out)
 
 
+def test_malformed_field_line_is_ignored(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(repo, "fieldy", conf="id=fieldy\nname=字段\n=bad\nbin=impl\n")
+    code = f"{PRELUDE}plugin_find fieldy\nplugin_field name\nprintf '%s' \"$_PLUGIN_FIELD\""
+    r = sh(code, env=scan_env(repo, box.root / "u")).assert_rc(0)
+    assert r.out == "字段", repr(r.out)
+    assert r.err == "", r.err
+
+
 def test_first_party_detection(sh, box: Sandbox):
     repo = box.root / "r"
     user = box.root / "u"

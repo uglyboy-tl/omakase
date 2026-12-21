@@ -12,14 +12,14 @@ toggle_items() {
   while IFS=$'\t' read -r key label state; do
     case "$state" in 1) state=开 ;; *) state=关 ;; esac
     ui_format_row "$label" "$state"
-  done < <(omakase plugin toggle --list)
+  done < <(omakase plugin menu --toggles)
 }
 
 toggle_run() {
   local choice="${1:-}" index="${2:--1}" rows row key target
   [ "$index" -ge 0 ] || return 0
   # 行号与 items 同序：取第 index 行的第一列
-  rows="$(omakase plugin toggle --list)"
+  rows="$(omakase plugin menu --toggles)"
   ui_line_at row "$rows" "$index"
   key="${row%%$'\t'*}"
   [ -n "$key" ] || return 0

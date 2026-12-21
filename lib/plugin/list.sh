@@ -12,7 +12,7 @@ plugin_list_cli() {
 
   local id dir fp name toggle shadow st
   while IFS=$'\t' read -r id dir fp _; do
-    mapfile -t _PLUGIN_LINES 2> /dev/null < "$dir/plugin.conf" || continue
+    plugin_fields_load "$dir" || continue
 
     plugin_state "$id" "$fp"
     plugin_field name

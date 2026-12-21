@@ -6,10 +6,9 @@ source "${_self%/*}/../core/import.sh"
 unset _self
 
 import core/args
-import core/console
 
 # 子命令按需加载（add_subcommand_from），按文件分组；壳只注册名字与说明。
-# 定位 / 字段 / 状态在 registry.sh，依赖在 deps.sh，校验在 validate.sh。
+# 定位 / 字段 / 状态在 registry.sh，依赖在 deps.sh，开关协议在 toggle.sh，校验在 validate.sh，装配在 assemble.sh。
 
 plugin_cli() {
   args.name "omakase plugin"
@@ -19,18 +18,18 @@ plugin_cli() {
   # list.sh
   args.add_subcommand_from plugin/list list "列出发现的插件与状态" plugin_list_cli
   # query.sh
-  args.add_subcommand_from plugin/query menu "给菜单用的清单：一行一个「id<TAB>菜单标签」" plugin_menu_cli
+  args.add_subcommand_from plugin/query menu "给菜单用的插件数据：菜单项 / 开关清单" plugin_menu_cli
   args.add_subcommand_from plugin/query paths "第一方插件里某个文件的 id 与路径 paths <文件名>" plugin_paths_cli
   # info.sh
   args.add_subcommand_from plugin/info info "展开一个插件的字段 info <id>" plugin_info_cli
   # manage.sh
   args.add_subcommand_from plugin/manage enable "启用插件 enable <id>（校验 → 重建生成物 → 重载）" plugin_enable_cli
   args.add_subcommand_from plugin/manage disable "停用插件 disable <id>" plugin_disable_cli
-  args.add_subcommand_from plugin/manage assemble "按启用列表重建装配产物" plugin_assemble_cli
+  args.add_subcommand_from plugin/assemble assemble "按启用列表重建装配产物" plugin_assemble_cli
   # run.sh
   args.add_subcommand_from plugin/run run "执行插件 run <id> [参数…]（参数原样透传）" plugin_run_cli
   # toggle.sh
-  args.add_subcommand_from plugin/toggle toggle "开关：--list 列、--apply-all 重放、<id> [0|1] 翻转或设值" plugin_toggle_cli
+  args.add_subcommand_from plugin/toggle toggle "开关：--apply-all 重放、<id> [0|1] 翻转或设值" plugin_toggle_cli
 
   args.process "$@"
   args.has "-v" "--version" && {
