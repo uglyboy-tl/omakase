@@ -4,11 +4,11 @@
 
 原则见 [architecture.md](architecture.md)「核心边界」。四层：框架基础设施 / 系统能力 `lib/sys/` / 界面层 / 插件；外围目录 `menu/`、`themes/`、`plugins/`、`services/` 只能通过 `omakase` 或 `lib/core/` 连接其他能力。
 
-- [x] **系统能力层收口**：`lib/sys/` 放纯系统能力（无 sys- 前缀、单脚本不建子目录）；`notify` / `screenshot` / `volume` / `brightness` 的 CLI 在 `lib/api/` 且不再暴露重复的 `sys-*` 子命令；`sys-wallpaper` / `sys-session` / `sys-sxhkd` 是无公开 API 的系统命令；`sys-screensaver` 协议在 `lib/sys/screensaver.sh`，服务在 `lib/sys/screensaver_service.py`。
-- [x] **统一后端配置与代码化依赖**：`omakase backend` 统一列域/候选/设置/重置；sys 组件协议收口为 `resolve [--choices] [value]`（轻运行时）与 `doctor`（重诊断，输出 `check`/`dep` 行）；删除 `lib/sys/*.requires.conf`，doctor deps 收集 `dep` 行、config 收集 `check` 行，API 命令移除 `--choices`；`volume_backend` / `brightness_backend` 也接入同一选择与校验流程。
+- [x] **系统能力层收口**：`lib/sys/` 放纯系统能力（无 sys- 前缀、单脚本不建子目录）；`notify` / `screenshot` / `volume` / `brightness` 的 CLI 在 `lib/api/` 且不再暴露重复的 `sys-*` 子命令；`sys-session` / `sys-sxhkd` 是无公开 API 的系统命令；`locker` 在 `lib/sys/locker.sh`，屏保服务后端与动作在 `lib/sys/screensaver.sh`，兜底服务在 `lib/sys/screensaver_service.py`。
+- [x] **统一后端配置与代码化依赖**：`omakase sys-backend` 统一列后端/候选/设置/重置；sys 组件协议收口为 `resolve [--choices] [value]`（轻运行时）与 `doctor`（重诊断，输出 `check`/`dep` 行）；删除 `lib/sys/*.requires.conf`，doctor deps 收集 `dep` 行、config 收集 `check` 行，API 命令移除 `--choices`；`volume_backend` / `brightness_backend` 也接入同一选择与校验流程。
 
-- [x] **壁纸拆层**：`sys-wallpaper` 为壁纸后端（`wallpaper_backend` / 预设 / 单图投递，无状态）；
-      `ui-wallpaper` 管动态风格、状态、预览、小时选图与 timer，只调 `omakase sys-wallpaper <图片>`；
+- [x] **壁纸拆层**：后端在 `lib/sys/wallpaper.sh`（`wallpaper_backend` / 预设 / 单图投递，无状态，无 CLI）；
+      `ui-wallpaper` 管动态风格、状态、预览、小时选图与 timer，单图投递走 `--set-image <图片>`；
       屏保不再调用壁纸接口，只读 `screensaver_dir`，留空黑屏；动态图集 submodule 可跳过。
 - [x] **stay-awake 状态收进核心**：`power screensaver --stay-awake on|off|restore` 维护状态与 cookie；
       `plugins/stay-awake/toggle` 只转调开关动作；`omakase-screensaver.service` 的 `ExecStartPost`
@@ -27,12 +27,19 @@
   - [x] `themes/` 收口：只保留主题数据与 `themes/render.py`；渲染/签名/输出路径逻辑收进 `lib/theme/engine.sh`；模板归 `plugins/theme-templates/` 与 `menu/templates/`
   - [x] `plugins/*`、`services/*` 未发现直接引用 `lib/` 或其他层实现、数据文件
   - [x] 补契约测试扫描外围目录：`tests/unit/test_repo_data.py` 覆盖 `menu/`、`plugins/`、`services/`、`themes/`
-- [x] **requires 描述文件清理**：删除 `lib/requires.sh` 与文件型 `*.requires.conf`；保留 `lib/requires.conf` 作为系统依赖清单（当前暂不接入 doctor/setup 解析）；`ui-font` 的 fontconfig 依赖归入 `lib/requires.conf`，ImageMagick 样张依赖仍在命令内按需检查；系统能力继续由各自 `doctor` dep 行输出，插件/开关/渲染声明不变。
-- [ ] **重新评估 `xprop` 是否列为系统级依赖**：当前用于 WM 探测 / 会话监视 / 屏保全屏检测 / doctor 根窗口背景 / night-light 开关；先保留在 `lib/requires.conf`，后续讨论判定。
-- [ ] **依赖审计（后续）**：doctor / setup 重构时再评估核心依赖检查；待定：`notify-send` 是否从 `bad` 降为 `note`。
+- [x] **requires 描述文件清理**：删除 `lib/requires.sh`、`lib/requires.conf` 与文件型 `*.requires.conf`；必要依赖信息直接写在对应代码里；`ui-font` 的 fontconfig / ImageMagick 依赖分别由 `lib/sys/font.sh`、`lib/sys/imagemagick.sh` 提供；系统能力继续由各自 `doctor` check 行输出，插件/开关/渲染声明不变。
+- [x] **`xprop` 依赖判定**：`sys/session` 为硬依赖（检查并在 doctor 报出），screensaver 全屏检测与 night-light 等 WM 为软降级，依赖信息直接写在各自代码里；不再维护集中依赖清单或单独建系统级条目。
 - [x] **主题适配组件化**：第三方应用渲染声明与模板收进 `plugins/theme-templates/`（`render.conf` + `templates/`）；菜单 rofi 模板归 `menu/templates/` + `menu/render.conf`；`themes/` 只留主题数据与 `render.py`。
 - [x] **`ui-theme` 切换延迟优化**：删除 `themes/cli` 子进程与 `plugin theme` manifest 协议；`lib/theme/engine.sh` 在同进程解析 `menu/render.conf` + active 插件 `render.conf`，解析时缓存目标/模板/输出路径；签名改为单次 `cat + cksum`，并用 `python3 -S`；同名路径通过 `REPLY` 取签名，不再因命令替换重复装载目标，也延迟加载 `api/notify`。当前约 full 5.7x / same 2.7x（见 `tests/perf/budgets.txt`）；旧 FIFO manifest 预取方案随 manifest 删除作废。
 - 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
+
+## 架构边界清理
+
+- [x] **`sys-session` 归属**：session 是内部 `sys-*` 命令而非公开 API，编排与 CLI 保留在 `lib/sys/session.sh`（沿用 sys-session 内部例外）。
+- [x] **收口 plugin 装配重载**：`lib/plugin/assemble.sh` 不再直接调 `polybar-msg` 和 `systemctl restart omakase-sxhkd`；sxhkd 改调 `sys_sxhkd_restart`，polybar 增加很小的 `lib/sys/polybar.sh`（`available` / `reload`）。
+- [ ] **收口 menu 预览工具**：`menu/python/image_cache.py` 的 ImageMagick 改走 `lib/sys/imagemagick` 的公开命令入口（或明确列为 menu 预览例外）；`image_preview.py` 的 `tmux` / `file` 归入 menu 预览适配器并写进架构文档。
+- [ ] **补架构边界测试**：扫描 `lib/sys/*.sh` 的 import 白名单（只允许 `core/`、`config/`、`sys/`），并检查非例外层新增的直接外部命令调用。
+- [ ] **逐步收薄 `lib/sys/` 里的 CLI 壳**：`backend.sh` / `process.sh` / `session.sh` / `sxhkd.sh` 的 CLI 入口后续视情况移到 `lib/api/` 或独立入口，保留纯能力函数。
 
 ## setup 优化
 
@@ -42,6 +49,7 @@
       `动作<TAB>路径`（或加 `--plan`），contract 层就能在沙盒里断言计划而不碰系统；`run()` 本来就
       是 dry-run 与真实执行共用的那一处，改它两边同时受益。
 - [ ] `running_wm` / `detect_wallpaper_backend` 是纯读取（`xprop` + 环境变量），可用 stub 单测。
+- [ ] **依赖审计（后续）**：doctor / setup 后续完整梳理时再评估核心依赖检查（哪些仍需运行时自动检查、哪些只作为系统级前提）。
 
 ## 功能缺口（参考 omarchy 的菜单，按「X11 通用 / 我们的分层能不能落」筛过）
 
@@ -72,6 +80,7 @@
       界面接口调用，让功能与具体展示后端解耦。
 - [ ] `lib/ui-polybar-popup.sh` 与 rofi 解耦：它目前直接启动 rofi 处理弹窗定位，后续与插件弹窗一起
       评估统一的界面调用入口与后端适配方式。
+- [ ] **`ui-polybar-popup` 改造成 `sys/polybar-popup`**：当前直接调用 `bspc`/`xdotool`/`xrandr` 采集几何并 exec `rofi`；弹窗定位语义较特殊，先记录，后续单独讨论统一界面入口后再迁移。
 - [ ] menu 页面结构复用：toggles / backends / plugins 的「列表 → 按 index 回查 → 执行动作」结构相似，
       后续评估统一页面模型或公共 helper。
 - [x] 主题/壁纸页与 keys 结构复核：theme / wallpaper / interface-font / terminal-font 已统一走 `page_pick`；keys 页是执行选中命令而非设置值，保留 `ui_select` 专用分支，不强行统一。

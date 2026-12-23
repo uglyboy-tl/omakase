@@ -30,8 +30,8 @@ def ddc_stub(script, box: Sandbox, *, percent: int = 60, fail: bool = False) -> 
     if fail:
         body = "exit 1\n"
     else:
-        body = f"""case "$1" in
-  getvcp) printf 'VCP 10 C {percent} 100\\n' ;;
+        body = f"""case "$*" in
+  *getvcp*) printf 'VCP 10 C {percent} 100\\n' ;;
 esac
 """
     script("ddcutil", body + f'printf "ddcutil %s\\n" "$*" >> {box.calls}\n')
@@ -106,7 +106,7 @@ def test_ddc_display_option_is_passed(run, box: Sandbox, script):
     assert "ddcutil --display 2 getvcp 10 --terse" in box.called(), box.called()
 
 
-def test_ddcutil_probe_failure_falls_back_to_brightnessctl(run, box: Sandbox, script):
+def test_ddcutil_read_failure_falls_back_to_brightnessctl(run, box: Sandbox, script):
     script("ddcutil", f'printf "ddcutil %s\\n" "$*" >> {box.calls}\nexit 1\n')
     script(
         "brightnessctl",
@@ -123,7 +123,7 @@ printf 'brightnessctl %s\\n' "$*" >> {box.calls}
     assert any(call.startswith("brightnessctl -m") for call in calls), calls
 
 
-def test_explicit_backend_probe_failure_does_not_switch(script, run, box: Sandbox):
+def test_explicit_backend_read_failure_falls_back(script, run, box: Sandbox):
     script("ddcutil", f'printf "ddcutil %s\\n" "$*" >> {box.calls}\nexit 1\n')
     script(
         "brightnessctl",
@@ -134,12 +134,17 @@ printf 'brightnessctl %s\\n' "$*" >> {box.calls}
 """,
     )
     box.write_conf("brightness_backend=ddcutil\n")
-    r = run("brightness", "get")
-    r.assert_rc(1)
-    assert "ddcutil" in r.err, r
+    assert run("brightness", "get").assert_rc(0).out == "75"
     calls = box.called()
     assert any(call.startswith("ddcutil ") for call in calls), calls
-    assert not any(call.startswith("brightnessctl ") for call in calls), calls
+    assert any(call.startswith("brightnessctl -m") for call in calls), calls
+
+
+def test_doctor_reports_ddcutil_read_failure(sh, box: Sandbox, script):
+    script("ddcutil", "exit 1\n")
+    env = box.bare_env("brightnessctl", "xbacklight")
+    r = sh("import sys/brightness\nsys_brightness_backend_doctor", env=env).assert_rc(0)
+    assert "check\tnote\t亮度后端 ddcutil 读不出当前亮度" in r.out, r
 
 
 def test_brightnessctl_fallback(run, box: Sandbox, script):
@@ -165,10 +170,9 @@ def test_xbacklight_fallback(run, box: Sandbox, script):
     assert "xbacklight +5" in box.called(), box.called()
 
 
-def test_no_backend_is_not_an_error_for_keys(run, box: Sandbox, script):
-    """键位触发的场景不该让上层报错：退 0，但要说明白。"""
+def test_no_backend_exits_1(run, box: Sandbox, script):
     env = {**SESSION, **box.bare_env("ddcutil", "brightnessctl", "xbacklight")}
-    r = run("brightness", "up", env=env).assert_rc(0)
+    r = run("brightness", "up", env=env).assert_rc(1)
     assert "后端都没法用" in r.err, r
 
 

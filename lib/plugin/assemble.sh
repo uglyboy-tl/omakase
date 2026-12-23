@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # plugin/assemble.sh - 按启用列表重建 polybar / sxhkd 装配产物并重载
 
-import plugin/registry
+import plugin/registry sys/polybar sys/sxhkd
 
 # 重建装配产物：已启用的第三方 → polybar 模块片段 + sxhkd 键位片段
 plugin_assemble() {
@@ -55,12 +55,11 @@ plugin_assemble() {
 # 沙盒 / 测试：只写生成物，不重启用户的 polybar 与 sxhkd
 _plugin_reload() {
   [ "${OMAKASE_DRY_RUN:-0}" = 1 ] && return 0
-  if command -v polybar-msg > /dev/null 2>&1 && pgrep -x polybar > /dev/null 2>&1; then
-    polybar-msg cmd restart > /dev/null 2>&1 || printf '! polybar 重载失败\n' >&2
+  if sys_polybar_available; then
+    sys_polybar_reload || printf '! %s\n' "${POLYBAR_ERROR:-polybar 重载失败}" >&2
   fi
-  if command -v systemctl > /dev/null 2>&1 &&
-    systemctl --user is-active omakase-sxhkd.service > /dev/null 2>&1; then
-    systemctl --user restart omakase-sxhkd.service > /dev/null 2>&1 || printf '! sxhkd 重载失败\n' >&2
+  if systemctl --user is-active --quiet omakase-sxhkd.service 2> /dev/null; then
+    sys_sxhkd_restart > /dev/null 2>&1 || printf '! sxhkd 重载失败\n' >&2
   fi
   return 0
 }

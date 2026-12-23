@@ -262,3 +262,44 @@ theme_outputs_current() { # <主题> [已算好的签名]
   done
   return "$failed"
 }
+
+# 并行执行 reload 协议行（内部：行格式 kind<TAB>ignore<TAB>app<TAB>cmd）
+_theme_run_reloads() {
+  local kind ignore app cmd st i failed=0
+  local -a pids=() ignores=() apps=() cmds=()
+  while IFS=$'\t' read -r kind ignore app cmd; do
+    [ "$kind" = reload ] || continue
+    sh -c "$cmd" > /dev/null 2>&1 < /dev/null &
+    pids+=("$!")
+    ignores+=("$ignore")
+    apps+=("$app")
+    cmds+=("$cmd")
+  done
+  for i in "${!pids[@]}"; do
+    st=0
+    wait "${pids[$i]}" || st=$?
+    if [ "$st" -ne 0 ] && [ "${ignores[$i]}" != 1 ]; then
+      printf '重载失败: %s（%s）\n' "${apps[$i]}" "${cmds[$i]}" >&2
+      failed=1
+    fi
+  done
+  return "$failed"
+}
+
+# 按 render.conf 对所有已启用目标重跑 reload 命令；失败不影响调用方
+theme_reload_targets() {
+  theme_render_targets > /dev/null || return 0
+  local line app reload ignore reload_lines=""
+  for line in "${_THEME_RENDER_TARGETS[@]}"; do
+    IFS='|' read -r app _ _ reload _ <<< "$line"
+    [ -n "$reload" ] || continue
+    command -v "${reload%% *}" > /dev/null 2>&1 || continue
+    case "$reload" in
+      pkill* | fcitx5-remote*) ignore=1 ;;
+      *) ignore=0 ;;
+    esac
+    reload_lines+=$'reload\t'"$ignore"$'\t'"$app"$'\t'"$reload"$'\n'
+  done
+  [ -z "$reload_lines" ] || _theme_run_reloads <<< "$reload_lines" || true
+  return 0
+}

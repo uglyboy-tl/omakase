@@ -19,29 +19,6 @@ _ui_theme_state_read() {
   return 0
 }
 
-# 并行执行重载协议行
-_ui_theme_run_reloads() {
-  local kind ignore app cmd st i failed=0
-  local -a pids=() ignores=() apps=() cmds=()
-  while IFS=$'\t' read -r kind ignore app cmd; do
-    [ "$kind" = reload ] || continue
-    sh -c "$cmd" > /dev/null 2>&1 < /dev/null &
-    pids+=("$!")
-    ignores+=("$ignore")
-    apps+=("$app")
-    cmds+=("$cmd")
-  done
-  for i in "${!pids[@]}"; do
-    st=0
-    wait "${pids[$i]}" || st=$?
-    if [ "$st" -ne 0 ] && [ "${ignores[$i]}" != 1 ]; then
-      printf '重载失败: %s（%s）\n' "${apps[$i]}" "${cmds[$i]}" >&2
-      failed=1
-    fi
-  done
-  return "$failed"
-}
-
 theme_current() {
   _ui_theme_state_read
   if [ -n "$REPLY" ]; then
@@ -63,6 +40,7 @@ theme_previews() {
 ui_theme_cli() {
   args.name "omakase ui-theme"
   args.init "换主题：--list 列主题、--current 看当前、--colors-file 查 colors.toml、给主题名直接换"
+  args.add_options "available" "" "检查主题渲染能力是否可用"
   args.add_options "list" "l" "列出主题，一行一个"
   args.add_options "current" "c" "打印当前主题"
   args.add_options "preview" "p" "打印某个主题预览图的路径；给 all 列出全部（名字<TAB>路径）" "VALUE"
@@ -72,6 +50,10 @@ ui_theme_cli() {
   local _args_name preview_arg=""
   args.args _args_name
   declare -n pos="$_args_name"
+
+  if args.has "--available"; then
+    return 0
+  fi
 
   if args.has "-c" "--current"; then
     theme_current
@@ -135,20 +117,7 @@ ui_theme_cli() {
       */*) mkdir -p "${_UI_THEME_STATE_FILE%/*}" ;;
     esac
     printf '%s\n' "$theme" > "$_UI_THEME_STATE_FILE"
-    if [ "$emit_reload" = 1 ] && theme_render_targets > /dev/null; then
-      local line app reload ignore reload_lines=""
-      for line in "${_THEME_RENDER_TARGETS[@]}"; do
-        IFS='|' read -r app _ _ reload _ <<< "$line"
-        [ -n "$reload" ] || continue
-        command -v "${reload%% *}" > /dev/null 2>&1 || continue
-        case "$reload" in
-          pkill* | fcitx5-remote*) ignore=1 ;;
-          *) ignore=0 ;;
-        esac
-        reload_lines+=$'reload\t'"$ignore"$'\t'"$app"$'\t'"$reload"$'\n'
-      done
-      [ -z "$reload_lines" ] || _ui_theme_run_reloads <<< "$reload_lines" || true
-    fi
+    [ "$emit_reload" != 1 ] || theme_reload_targets
     import api/notify
     notify "已切换到主题: $theme"
     return 0

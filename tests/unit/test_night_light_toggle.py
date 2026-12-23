@@ -6,7 +6,7 @@ PRELUDE = 'source "$OMAKASE_HOME/plugins/night-light/toggle"\n'
 
 
 def install_stubs(box, *, start_rc: int = 0, stop_rc: int = 0) -> None:
-    """造一个 redshift 后端与记录调用的 omakase process 壳（进程控制由 process 的 contract 测）。"""
+    """造一个 redshift 后端与记录调用的 omakase sys-process 壳（进程控制由 sys-process 的 contract 测）。"""
     calls = box.calls
     scripts = {
         "redshift": f"""case "$1" in
@@ -41,14 +41,14 @@ def test_requires_lists_both_backends(sh, box):
 def test_start_delegates_to_process_start(sh, box):
     install_stubs(box)
     sh(PRELUDE + "_start").assert_rc(0)
-    calls = [c for c in box.called() if c.startswith("omakase process start")]
+    calls = [c for c in box.called() if c.startswith("omakase sys-process start")]
     assert len(calls) == 1 and calls[0].endswith("/redshift"), box.called()
 
 
 def test_start_with_settle_waits_wm_and_passes_settle(sh, box):
     install_stubs(box)
     sh(PRELUDE + "_start settle").assert_rc(0)
-    calls = [c for c in box.called() if c.startswith("omakase process start --settle")]
+    calls = [c for c in box.called() if c.startswith("omakase sys-process start --settle")]
     assert len(calls) == 1, box.called()
 
 
@@ -64,15 +64,15 @@ def test_start_is_idempotent_when_already_running(sh, box):
     (box.bin / "pgrep").write_text("#!/usr/bin/env bash\nexit 0\n")
     (box.bin / "pgrep").chmod(0o755)
     sh(PRELUDE + "_start").assert_rc(0)
-    assert not any(c.startswith("omakase process start") for c in box.called())
+    assert not any(c.startswith("omakase sys-process start") for c in box.called())
 
 
 def test_stop_stops_both_backends_and_resets_gamma(sh, box):
     install_stubs(box)
     sh(PRELUDE + "_stop").assert_rc(0)
     calls = box.called()
-    assert "omakase process stop -- redshift" in calls, calls
-    assert "omakase process stop -- gammastep" in calls, calls
+    assert "omakase sys-process stop -- redshift" in calls, calls
+    assert "omakase sys-process stop -- gammastep" in calls, calls
     assert "redshift -x" in calls, calls
 
 
@@ -80,8 +80,8 @@ def test_stop_with_settle_passes_flag(sh, box):
     install_stubs(box)
     sh(PRELUDE + "_stop settle").assert_rc(0)
     calls = box.called()
-    assert "omakase process stop --settle -- redshift" in calls, calls
-    assert "omakase process stop --settle -- gammastep" in calls, calls
+    assert "omakase sys-process stop --settle -- redshift" in calls, calls
+    assert "omakase sys-process stop --settle -- gammastep" in calls, calls
 
 
 def test_stop_propagates_failure(sh, box):

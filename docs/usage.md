@@ -10,23 +10,22 @@ omakase doctor
 ```
 
 安装器只链 `bin/`、装 unit 并启动、首次渲染主题；不装依赖，不覆盖文件（覆盖前备份）。
-依赖声明：系统能力由各自代码的 `doctor` dep 行输出，插件级依赖写 `plugin.conf`，开关写 `toggle requires`，渲染目标写 `render.conf`；`omakase doctor deps --missing` 列组件 / 插件 / 开关 / 渲染目标缺口。
+依赖声明：系统能力的依赖信息直接写在对应 `lib/sys/` 代码里，插件级依赖写 `plugin.conf`，开关写 `toggle requires`，渲染目标写 `render.conf`；`omakase doctor deps --missing` 列插件 / 开关 / 渲染目标缺口。
 
 ## 命令
 
 ```
 omakase menu           设置菜单
 omakase ui-theme       换主题      --list / --current / --preview <名|all> / --colors-file [主题]（all 为保留值）
-omakase sys-wallpaper        壁纸后端  <图片路径> 只投递不记状态；后端选择见 `omakase backend wallpaper`
-omakase ui-wallpaper         动态壁纸  --list / --current / --preview <名|all> / --refresh；给风格名切换
+omakase ui-wallpaper         动态壁纸  --list / --current / --preview <名|all> / --refresh / --set-image <路径>；给风格名切换；后端选择见 `omakase sys-backend --list wallpaper`
 omakase ui-font       换字体（--scope interface|terminal，默认 interface）
 omakase ui-keys        快捷键一览
 omakase config set     写配置到 local.conf（<键> <值>；值等于默认值时删掉该行，只允许 defaults 已声明的键）
 omakase config reset   删除 local.conf 里的配置行，恢复默认值
-omakase backend        后端配置：无参列域/当前值；<域> 列可用候选；<域> <值> 设置；--reset <域> 恢复默认
-omakase screenshot     截图 [full|region]（后端由 `omakase backend screenshot` 选择）
-omakase notify         发通知（OSD 后端由 `omakase backend osd` 选择）
-omakase process        start | stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停
+omakase sys-backend    后端配置：--list [后端] 列可用后端/当前值或该后端选项（含 auto（当前：<解析值>））；--set <后端> <值|auto> 设置/恢复默认
+omakase screenshot     截图 [full|region]（后端由 `omakase sys-backend --list screenshot` 选择）
+omakase notify         发通知（后端由 `omakase sys-backend --list notify` 选择；auto 按 notify-send → dunstify 探测）
+omakase sys-process    start | stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停
 omakase power          shutdown | reboot | bios | suspend | hibernate | logout | lock | screensaver
 omakase doctor         体检诊断（--verbose 展开全部；--json 机器可读；deps / artifacts 子命令）
 ```
@@ -40,6 +39,7 @@ omakase doctor         体检诊断（--verbose 展开全部；--json 机器可�
 ```ini
 ui_font_family="Sarasa UI SC"
 screensaver_idle_seconds=600
+screensaver_backend=dbus
 locker_backend=i3lock
 ```
 

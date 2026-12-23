@@ -44,7 +44,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 一个插件可以只有 `toggle`（`touchpad` 就是），也可以同时有 `bin` 干活、`toggle` 管开关。
 
-后台进程型的开关直接复用 `omakase process start|stop [--settle] [--match <regex>] -- <命令> [参数...]`：
+后台进程型的开关直接复用 `omakase sys-process start|stop [--settle] [--match <regex>] -- <命令> [参数...]`：
 `toggle` 只需要保留 `requires` 与 `0/1` 分支，不必再写 `setsid` / `pgrep` / `pkill` 的等待重试；
 默认按命令名精确匹配，`--match` 按完整命令行正则匹配（如解释器跑的脚本）；已在运行/没在运行算成功。
 
@@ -53,10 +53,10 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 只在用户真正会换的后端/外观选项上做，不把每个数值键都塞进菜单：
 
 1. 在 `defaults/default.conf` 或插件 `defaults.conf` 声明默认值（`omakase config set` 只接受已声明键；值等于默认值时删掉对应的 local.conf 行，也可用 `omakase config reset <键>`）。
-2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase backend` 列出域/当前值，`omakase backend <域>` 列当前可用候选，`omakase backend <域> <值>` 经 `resolve` 轻检查后写配置，`--reset <域>` 恢复默认；详细诊断只在 `doctor` 动作。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
-3. 在 `lib/sys/capabilities.conf` 声明能力/后端域/标签/配置键，由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase backend`，不再向 `menu/layout.sh` 手写每个后端项。
+2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase sys-backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase sys-backend --list [后端]` 列出可用后端/当前值或某后端选项（含 `auto（当前：<解析值>）`），`omakase sys-backend --set <后端> <值|auto>` 经 `resolve` 轻检查后写配置或恢复默认；详细诊断只在 `doctor` 动作。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
+3. 在 `lib/sys/capabilities.conf` 声明能力组件/标签/配置键，`component` 同时作为 `omakase sys-backend` 的子命令名与 `sys_<component>_backend_*` 函数前缀；由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase sys-backend`，不再向 `menu/layout.sh` 手写每个后端项。
 
-已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`screenshot_backend` / `osd_backend` / `locker_backend` / `wallpaper_backend` / `volume_backend` / `brightness_backend`（统一在 `omakase backend`）。
+已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`notify_backend` / `screenshot_backend` / `locker_backend` / `screensaver_backend` / `wallpaper_backend` / `volume_backend` / `brightness_backend`（统一在 `omakase sys-backend`）。
 
 ## 加命令
 
@@ -72,13 +72,13 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 ## 声明依赖
 
-系统能力（`lib/sys/`）的依赖由组件代码的 `doctor` 动作输出 `dep` 行（`dep<TAB><owner><TAB><bad|note><TAB><检查项><TAB><说明>`）。
+系统能力（`lib/sys/`）的依赖由组件代码自己检查或经 `doctor` 动作输出 `check` 行。
+`lib/requires.sh` 与 `lib/requires.conf` 已删除，不再维护集中依赖清单；必要信息直接写在相应代码里。
 插件级依赖写 `plugin.conf` 的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
-渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 通过 `doctor` 的 `dep` 行输出。
-`lib/requires.sh` 已删除；`lib/requires.conf` 作为系统依赖清单保留（当前暂不接入 doctor/setup 解析）；`ui-font` 的 ImageMagick 样张依赖仍在命令内按需检查。
+渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 声明。
+`ui-font` 的 fontconfig / ImageMagick 样张依赖分别由 `lib/sys/font.sh`、`lib/sys/imagemagick.sh` 提供。
 
-只声明「组件专有、可能缺、缺了会坏或需要 doctor 报出来」的依赖：`deps_audit.py` 的 `BASE_COMMANDS`
-已把 coreutils / util-linux / procps 等系统工具与 `BASE_LIBS` 的 libX11 当基线，不要重复写；
+只声明「组件专有、可能缺、缺了会坏或需要 doctor 报出来」的依赖；coreutils / util-linux / procps 等系统工具与 libX11 是基线，不要重复写；
 运行时已有降级且不需要 doctor 报告的（如 sys/screenshot 的外部工具）也不要再声明。
 
 ## 加常驻服务

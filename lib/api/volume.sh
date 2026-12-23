@@ -12,6 +12,10 @@ VOLUME_ICON_MUTE="󰝟"
 
 volume_run() { # <up|down|mute>
   local action="$1" step
+  if ! sys_volume_backend_available; then
+    printf '%s\n' "${VOLUME_ERROR:-音量后端不可用}" >&2
+    return 1
+  fi
   omakase_conf_var step volume_step 5
   case "$step" in '' | *[!0-9]*) step=5 ;; esac
 
@@ -23,33 +27,22 @@ volume_run() { # <up|down|mute>
       exit 1
     }
 
-    local backend percent
-    volume_probe || {
-      if [ -n "${REQUIRES_MISSING:-}" ]; then
-        printf '音量后端都没法用：缺 %s\n' "$REQUIRES_MISSING" >&2
-      else
-        printf '音量后端都没法用（%s 已装但读不出当前音量）\n' "${REQUIRES_COMMANDS[*]:-没有声明}" >&2
-      fi
+    local percent
+    if ! case "$action" in
+      up | down) sys_volume_backend_step "$action" "$step" ;;
+      mute) sys_volume_backend_toggle_mute ;;
+    esac; then
+      printf '%s\n' "${VOLUME_ERROR:-音量后端不可用}" >&2
       exit 1
-    }
-    backend="$VOLUME_BACKEND"
+    fi
 
-    case "$action" in
-      up | down)
-        volume_unmute "$backend"
-        volume_step "$backend" "$action" "$step"
-        ;;
-      mute) volume_toggle_mute "$backend" ;;
-    esac
-
-    volume_state "$backend"
     percent="${VOLUME_STATE%% *}"
     [ -n "$percent" ] || exit 0
     # 指示条的数值是 0-100；后端允许音量超过 100% 时按 100 显示
     [ "$percent" -gt 100 ] && percent=100
     local text="$VOLUME_ICON  ${percent}%"
     [ "${VOLUME_STATE##* }" = 1 ] && text="$VOLUME_ICON_MUTE  已静音"
-    sys_notify_osd "$percent" "$text"
+    sys_notify_backend_osd "$percent" "$text" || true
   )
 }
 

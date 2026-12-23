@@ -1,4 +1,4 @@
-"""壁纸：后端 sys-wallpaper 只投递单图；动态层 ui-wallpaper 只管风格、状态、选图与刷新。"""
+"""壁纸：后端只投递单图；ui-wallpaper 管风格、状态、选图、刷新与 --set-image。"""
 
 from __future__ import annotations
 
@@ -35,32 +35,48 @@ def walls(box: Sandbox) -> dict[str, str]:
     }
 
 
-# --- 后端层 sys-wallpaper ---------------------------------------------------
+# --- 后端投递（经 ui-wallpaper --set-image） ---------------------------------
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [("sys-wallpaper", "--list"), ("sys-wallpaper", "--refresh"), ("sys-wallpaper", "--current")],
-)
-def test_backend_does_not_expose_dynamic_options(run, walls, argv: tuple[str, ...]):
-    run(*argv, env={"WALLPAPER_DIR": walls["dir"]}).assert_rc(1)
+def test_sys_wallpaper_command_is_removed(run):
+    run("ui-wallpaper", "--set-image", "--help").assert_rc(1)
+
+
+def test_unavailable_backend_fails_fast(run, box: Sandbox, walls):
+    env = box.bare_env(
+        "feh",
+        "hsetroot",
+        "nitrogen",
+        "xwallpaper",
+        "gsettings",
+        "xfconf-query",
+        "qdbus",
+        "qdbus6",
+        "pcmanfm",
+        "pcmanfm-qt",
+    )
+    run("ui-wallpaper", "--available", env=env).assert_rc(1)
+    run("ui-wallpaper", "--available").assert_rc(0)
+    env = {**env, "WALLPAPER_DIR": walls["dir"]}
+    run("ui-wallpaper", "--list", env=env).assert_rc(0)
+    run("ui-wallpaper", "--set-image", walls["image"], env=env).assert_rc(1)
 
 
 def test_command_choices_lists_available_presets(run, box: Sandbox):
     env = {**box.bare_env(), "DISPLAY": ":0"}
-    r = run("backend", "wallpaper", env=env).assert_rc(0)
-    assert r.out_lines == ["feh"], r
+    r = run("sys-backend", "--list", "wallpaper", env=env).assert_rc(0)
+    assert r.out_lines == ["auto（当前：feh）", "feh"], r
 
 
 def test_command_choices_keeps_current_desktop_preset(run, box: Sandbox):
     env = {**box.bare_env(), "DISPLAY": ":0", "XDG_CURRENT_DESKTOP": "gnome"}
-    r = run("backend", "wallpaper", env=env).assert_rc(0)
-    assert r.out_lines == ["feh", "gnome"], r
+    r = run("sys-backend", "--list", "wallpaper", env=env).assert_rc(0)
+    assert r.out_lines == ["auto（当前：gnome）", "feh", "gnome"], r
 
 
 def test_backend_applies_image_without_writing_state(run, box: Sandbox, walls):
     box.write_conf("wallpaper_backend=feh\n")
-    run("sys-wallpaper", walls["image"]).assert_rc(0)
+    run("ui-wallpaper", "--set-image", walls["image"]).assert_rc(0)
     assert f"--bg-fill {walls['image']}" in " ".join(box.called()), box.called()
     assert not (box.state / "omakase" / "wallpaper").exists()
 
@@ -75,7 +91,7 @@ def test_backend_applies_image_without_writing_state(run, box: Sandbox, walls):
 )
 def test_backend_command_forms(run, box: Sandbox, walls, command: str, expected: str):
     env = {"OMAKASE_WALLPAPER_CMD": command}
-    r = run("sys-wallpaper", walls["image"], env=env)
+    r = run("ui-wallpaper", "--set-image", walls["image"], env=env)
     r.assert_rc(0)
     assert r.out.startswith(expected.format(file=walls["image"])), r
 
@@ -83,14 +99,21 @@ def test_backend_command_forms(run, box: Sandbox, walls, command: str, expected:
 def test_backend_command_chains_with_and(run, box: Sandbox, walls):
     marker = box.home / "chain.log"
     command = f'feh --bg-fill {{img}} && printf done >> "{marker}"'
-    run("sys-wallpaper", walls["image"], env={"OMAKASE_WALLPAPER_CMD": command}).assert_rc(0)
+    run(
+        "ui-wallpaper", "--set-image", walls["image"], env={"OMAKASE_WALLPAPER_CMD": command}
+    ).assert_rc(0)
     assert marker.read_text().strip() == "done"
 
 
 def test_backend_image_path_with_ampersand(run, box: Sandbox):
     image = box.home / "a&b.jpg"
     image.write_text("x")
-    r = run("sys-wallpaper", str(image), env={"OMAKASE_WALLPAPER_CMD": 'printf "X%sY" "{img}"'})
+    r = run(
+        "ui-wallpaper",
+        "--set-image",
+        str(image),
+        env={"OMAKASE_WALLPAPER_CMD": 'printf "X%sY" "{img}"'},
+    )
     r.assert_rc(0)
     assert r.out.startswith(f"X{image}Y"), r
 
@@ -98,48 +121,46 @@ def test_backend_image_path_with_ampersand(run, box: Sandbox):
 def test_gnome_preset_sets_lock_screen_too(run, box: Sandbox, walls):
     box.write_conf("wallpaper_backend=gnome\n")
     env = {"XDG_CURRENT_DESKTOP": "gnome"}
-    run("sys-wallpaper", walls["image"], env=env).assert_rc(0)
+    run("ui-wallpaper", "--set-image", walls["image"], env=env).assert_rc(0)
     calls = " ".join(box.called())
     assert f"file://{walls['image']}" in calls, calls
     assert "org.gnome.desktop.screensaver" in calls, calls
 
 
-def test_unknown_preset_exits_1(run, box: Sandbox, walls):
+def test_unknown_preset_falls_back_to_auto(run, box: Sandbox, walls):
     box.write_conf("wallpaper_backend=nosuch\n")
-    r = run("sys-wallpaper", walls["image"])
-    r.assert_rc(1)
-    assert "wallpaper_backend 只能是" in r.err, r
+    run("ui-wallpaper", "--set-image", walls["image"]).assert_rc(0)
+    assert any("--bg-fill" in call for call in box.called()), box.called()
 
 
 def test_backend_failure_exits_1(run, walls):
     env = {"OMAKASE_WALLPAPER_CMD": "false"}
-    run("sys-wallpaper", walls["image"], env=env).assert_rc(1)
+    run("ui-wallpaper", "--set-image", walls["image"], env=env).assert_rc(1)
 
 
 def test_backend_missing_image_exits_1(run, box: Sandbox):
     box.write_conf("wallpaper_backend=feh\n")
-    r = run("sys-wallpaper", str(box.home / "missing.jpg")).assert_rc(1)
+    r = run("ui-wallpaper", "--set-image", str(box.home / "missing.jpg")).assert_rc(1)
     assert "不存在" in r.err, r
 
 
-def test_backend_none_is_invalid_and_does_not_deliver(run, box: Sandbox, walls):
+def test_backend_none_config_falls_back_to_auto(run, box: Sandbox, walls):
     box.write_conf("wallpaper_backend=none\n")
-    r = run("sys-wallpaper", walls["image"]).assert_rc(1)
-    assert "wallpaper_backend 只能是" in r.err, r
-    assert box.called() == [], box.called()
+    run("ui-wallpaper", "--set-image", walls["image"]).assert_rc(0)
+    assert any("--bg-fill" in call for call in box.called()), box.called()
     assert not (box.state / "omakase" / "wallpaper").exists()
 
 
 def test_auto_backend_uses_env_and_ignores_mixed_desktop(run, box: Sandbox, walls):
     gnome = {"XDG_CURRENT_DESKTOP": "gnome"}
-    run("sys-wallpaper", walls["image"], env=gnome).assert_rc(0)
+    run("ui-wallpaper", "--set-image", walls["image"], env=gnome).assert_rc(0)
     assert any("gsettings set org.gnome.desktop.background" in c for c in box.called()), (
         box.called()
     )
 
     box.calls.unlink(missing_ok=True)
     mixed = {"XDG_CURRENT_DESKTOP": "GNOME:bspwm"}
-    run("sys-wallpaper", walls["image"], env=mixed).assert_rc(0)
+    run("ui-wallpaper", "--set-image", walls["image"], env=mixed).assert_rc(0)
     assert any("--bg-fill" in c for c in box.called()), box.called()
 
 
@@ -225,12 +246,11 @@ def test_preview_falls_back_when_noon_missing(run, walls):
     assert run("ui-wallpaper", "--preview", "partial", env=env).out.strip() == str(style / "9.png")
 
 
-def test_dynamic_none_backend_is_invalid(run, box: Sandbox, walls):
+def test_dynamic_unknown_backend_falls_back_to_auto(run, box: Sandbox, walls):
     box.write_conf("wallpaper_backend=none\n")
     env = {"WALLPAPER_DIR": walls["dir"]}
-    run("ui-wallpaper", "evening", env=env).assert_rc(1)
-    assert box.called() == [], box.called()
-    assert not (box.state / "omakase" / "wallpaper" / "current").exists()
+    run("ui-wallpaper", "evening", env=env).assert_rc(0)
+    assert any("--bg-fill" in call for call in box.called()), box.called()
 
 
 def test_dynamic_auto_backend_uses_env_and_ignores_mixed_desktop(run, box: Sandbox, walls):

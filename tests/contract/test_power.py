@@ -40,6 +40,19 @@ def test_logout_prefers_logind_session(run, box: Sandbox):
     assert "loginctl terminate-session 7" in " | ".join(box.called()), box.called()
 
 
+def test_logout_protocol(sh, box: Sandbox):
+    r = sh("import sys/logout\nsys_logout_available", env={"XDG_SESSION_ID": "7"}).assert_rc(0)
+    sh("import sys/logout\nsys_logout_available").assert_rc(1)
+    r = sh("import sys/logout\nsys_logout_doctor", env={"XDG_SESSION_ID": "7"}).assert_rc(0)
+    assert "check\tok\t注销可用（会话 7" in r.out, r
+    r = sh("import sys/logout\nsys_logout_doctor").assert_rc(0)
+    assert "check\tnote\t无法确定当前登录会话" in r.out, r
+    env = {**box.bare_env("loginctl"), "XDG_SESSION_ID": "7"}
+    r = sh("import sys/logout\nsys_logout_doctor", env=env).assert_rc(0)
+    assert "check\tbad\t缺少 loginctl" in r.out, r
+    sh("import sys/logout\nsys_logout_available", env=env).assert_rc(1)
+
+
 @pytest.mark.parametrize(
     "argv,rc",
     [
@@ -57,8 +70,8 @@ def test_locker_choices_lists_installed_presets(run, box: Sandbox):
     env = {**box.bare_env(), "DISPLAY": ":0"}
     box.stub("slock")
     box.stub("xsecurelock")
-    r = run("backend", "locker", env=env).assert_rc(0)
-    assert r.out_lines == ["none", "slock", "xsecurelock"], r
+    r = run("sys-backend", "--list", "locker", env=env).assert_rc(0)
+    assert r.out_lines == ["auto（当前：slock）", "slock", "xsecurelock", "none"], r
 
 
 def test_dry_run_flag_on_subcommand(run):

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# ui-wallpaper.sh - 动态壁纸：风格 / 当前小时选图 / 整点刷新
-# 只通过 `omakase sys-wallpaper <图片>` 调后端，不读 wallpaper_backend、不碰后端命令细节。
+# ui-wallpaper.sh - 动态壁纸：风格 / 当前小时选图 / 整点刷新 / 直接投递图片
+# 后端细节在 sys/wallpaper，不读 wallpaper_backend、不碰预设命令。
 
-import core/args core/path layer api/notify log
+import core/args core/path layer api/notify log sys/wallpaper
 
 _WALLPAPER_DYNAMIC_DEFAULT_DIR="$OMAKASE_HOME/vendor/dynamic-wallpaper/images"
 _WALLPAPER_DYNAMIC_DIR="${WALLPAPER_DIR:-$_WALLPAPER_DYNAMIC_DEFAULT_DIR}"
@@ -20,6 +20,12 @@ wallpaper_error() {
   else
     notify_error "$*"
   fi
+}
+
+_wallpaper_require_backend() {
+  sys_wallpaper_backend_available && return 0
+  wallpaper_error "${WALLPAPER_ERROR:-壁纸后端不可用}"
+  return 1
 }
 
 # 风格名 -> 目录。用户目录同名整只覆盖仓库内置风格；图片是否齐全归 doctor
@@ -88,12 +94,10 @@ wallpaper_preview() { # <风格>：预览缩略图路径写 REPLY（固定按 12
   _wallpaper_image "$dir" 12 || return 0
 }
 
-# 调后端 CLI 投递单张图片：动态层不认识 feh/gsettings 等细节
+# 调后端投递单张图片：动态层不认识 feh/gsettings 等细节
 _wallpaper_apply_image() { # <图片>
-  local out="" rc=0
-  out="$(omakase sys-wallpaper "$1" 2>&1)" || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    wallpaper_error "${out:-设壁纸失败}"
+  if ! sys_wallpaper_backend_set "$1"; then
+    wallpaper_error "${WALLPAPER_ERROR:-设壁纸失败}"
     return 1
   fi
 }
@@ -162,15 +166,22 @@ wallpaper_previews() {
 
 wallpaper_cli() {
   args.init "动态壁纸：列出/切换风格、预览、按当前时段刷新"
+  args.add_options "available" "" "检查壁纸后端能力是否可用"
   args.add_options "list" "l" "列出风格，一行一个"
   args.add_options "current" "c" "打印当前风格"
   args.add_options "preview" "p" "打印某个风格预览图的路径；给 all 列出全部（风格<TAB>路径）" "VALUE"
   args.add_options "refresh" "r" "按当前风格重设一次（定时器与登录时用，不写状态）"
+  args.add_options "set-image" "" "只投递一张图片路径（不记录风格/状态）" "PATH"
   args.add_options "ARG" "风格名" "要切换到的动态壁纸风格"
   args.process "$@"
-  local _args_name preview_arg=""
+  local _args_name preview_arg="" image_arg=""
   args.args _args_name
   declare -n pos="$_args_name"
+
+  if args.has "--available"; then
+    sys_wallpaper_backend_available
+    return
+  fi
 
   if args.has "-c" "--current"; then
     wallpaper_current
@@ -191,12 +202,20 @@ wallpaper_cli() {
     return 0
   fi
 
-  # 壁纸域特有：定时刷新、切换风格
+  # 壁纸域特有：直接投递图片、定时刷新、切换风格（需要可用后端）
+  if args.has "--set-image"; then
+    args.get.into image_arg "--set-image" || true
+    _wallpaper_require_backend || return 1
+    _wallpaper_apply_image "$image_arg" || return 1
+    return 0
+  fi
   if args.has "-r" "--refresh"; then
+    _wallpaper_require_backend || return 1
     _wallpaper_refresh_log
     return
   fi
   if [ "${#pos[@]}" -gt 0 ]; then
+    _wallpaper_require_backend || return 1
     wallpaper_switch "${pos[0]}"
     return
   fi

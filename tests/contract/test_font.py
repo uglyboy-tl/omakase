@@ -77,6 +77,12 @@ def test_unknown_font_is_rejected(run, box: Sandbox, fonts):
     assert notify and "未安装" in notify[-1], box.called()
 
 
+def test_apply_ignores_terminal_reload_failure(run, box: Sandbox, fonts, script):
+    script("pkill", "exit 1\n")
+    run("ui-font", "--scope", "terminal", TERMINAL[0]).assert_rc(0)
+    assert dropin(box).exists()
+
+
 def test_apply_is_atomic(run, box: Sandbox, fonts):
     """写 drop-in 走 mktemp + mv：中途失败不留半份文件。"""
     run("ui-font", "--scope", "terminal", TERMINAL[0]).assert_rc(0)
@@ -153,6 +159,8 @@ def test_preview_all_regenerates_deleted_cache(run, box: Sandbox, fonts, script)
 def test_preview_without_imagemagick_reports_error(run, box: Sandbox, fonts, script):
     """缺 ImageMagick 由 doctor 负责体检，这里只报错退出：不静默返回空路径。"""
     env = {**box.bare_env("magick", "convert"), "DISPLAY": ":0"}
+    run("ui-font", "--available", env=env).assert_rc(0)
+    run("ui-font", "--current", env=env).assert_rc(0)
     r = run("ui-font", "--scope", "terminal", "--preview", TERMINAL[0], env=env).assert_rc(1)
     notify = [call for call in box.called() if call.startswith("notify-send")]
     assert notify and "ImageMagick" in notify[-1], r
@@ -166,9 +174,11 @@ def test_interface_is_default_scope(run, fonts):
     assert run("ui-font", "--list").assert_rc(0).out_lines == sorted(INTERFACE)
 
 
-def test_interface_current_does_not_need_fontconfig(run, box: Sandbox):
+def test_interface_current_without_fontconfig_fails_fast(run, box: Sandbox):
     env = {**box.bare_env("fc-list", "fc-match", "fc-cache"), "DISPLAY": ":0"}
-    assert run("ui-font", "--current", env=env).assert_rc(0).out.strip() == "sans"
+    run("ui-font", "--current", env=env).assert_rc(1)
+    run("ui-font", "--available", env=env).assert_rc(1)
+    run("ui-font", "--available").assert_rc(0)
 
 
 def test_interface_apply_writes_config_and_rerenders_theme(run, box: Sandbox, script):

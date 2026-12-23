@@ -37,24 +37,15 @@ _plugin_menu_placements_load() {
   done < "$file"
 }
 
-plugin_menu_cli() {
-  args.init "给菜单用的插件数据：菜单项或开关清单"
-  args.add_options "page" "" "只列该页已归属的插件项（按 plugins/menu.conf 顺序）" "PAGE"
-  args.add_options "unplaced" "" "只列未归属的插件项"
-  args.add_options "toggles" "" "列出可用开关与状态：id<TAB>名称<TAB>0|1"
-  args.process "$@"
-  local page="" mode="all" id label
-  local -A label_of=() placed=()
-  local -a all_ids=()
-  args.get.into page "--page" || true
-  args.has "--toggles" && mode="toggles"
-  args.has "--unplaced" && mode="unplaced"
-  [ -n "$page" ] && mode="page"
+_plugin_menu_rows() { # <all|unplaced|page|toggles> <page>
+  local mode="$1" page="$2" id label
   if [ "$mode" = toggles ]; then
     import plugin/toggle
     _toggle_list
     return 0
   fi
+  local -A label_of=() placed=()
+  local -a all_ids=()
   _plugin_menu_placements_load
   while IFS=$'\t' read -r id label; do
     [ -n "$id" ] || continue
@@ -77,6 +68,25 @@ plugin_menu_cli() {
     fi
   done
   return 0
+}
+
+plugin_menu_cli() {
+  args.init "给菜单用的插件数据：菜单项或开关清单"
+  args.add_options "page" "" "只列该页已归属的插件项（按 plugins/menu.conf 顺序）" "PAGE"
+  args.add_options "unplaced" "" "只列未归属的插件项"
+  args.add_options "toggles" "" "列出可用开关与状态：id<TAB>名称<TAB>0|1"
+  args.add_options "available" "" "只判断本次查询是否有结果（有返回 0，无返回 1）"
+  args.process "$@"
+  local page="" mode="all"
+  args.get.into page "--page" || true
+  args.has "--toggles" && mode="toggles"
+  args.has "--unplaced" && mode="unplaced"
+  [ -n "$page" ] && mode="page"
+  if args.has "--available"; then
+    [ -n "$(_plugin_menu_rows "$mode" "$page")" ]
+    return
+  fi
+  _plugin_menu_rows "$mode" "$page"
 }
 
 # 只给第一方（第三方键位走 plugin assemble，setup 不重复链）

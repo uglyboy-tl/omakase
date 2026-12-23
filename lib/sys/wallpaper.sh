@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # 结果变量由 ui-wallpaper 与 doctor 读取
 # sys/wallpaper.sh - 壁纸后端：按 wallpaper_backend 投递一张图片，不记状态
-# 无公开 API 入口，命令 `sys-wallpaper` 的 CLI 也在这里。
+# 无公开 API 入口；单图投递由 ui-wallpaper --set-image 调用。
 
-import core/args core/path config/engine sys/protocol
+import config/engine sys/backend_utils
 
 WALLPAPER_DEFAULT_BACKEND="auto"
 
 # 后端 id 按需读配置（不 fork）；环境变量仅给高级用户直接指定命令
-_WALLPAPER_BACKEND=""
+WALLPAPER_BACKEND=""
+WALLPAPER_ERROR=""
 _WALLPAPER_CMD_RESOLVED=""
 _WALLPAPER_ESC=""
 _WALLPAPER_DETECTED_PRESET=""
+_WALLPAPER_BACKEND_AUTO_DONE=0
+_WALLPAPER_BACKEND_AUTO_OK=1
+_WALLPAPER_BACKEND_AUTO_RESULT=""
 
 # 后端预设：配置里写预设名就等于写完整命令。带 {img} 的地方自己加引号（替换时原样代入）
 declare -gA WALLPAPER_PRESETS=(
@@ -49,7 +54,7 @@ declare -gA WALLPAPER_PRESET_SPECS=(
   [kde]='cmd:qdbus|qdbus6'
   [lxde]='cmd:pcmanfm|pcmanfm-qt'
 )
-WALLPAPER_PRESET_ORDER=(feh hsetroot nitrogen xwallpaper gnome cinnamon mate xfce kde lxde)
+WALLPAPER_BACKEND_CANDIDATES=(feh hsetroot nitrogen xwallpaper gnome cinnamon mate xfce kde lxde)
 
 # 检测当前桌面预设；结果缓存在 _WALLPAPER_DETECTED_PRESET（不 echo，避免子 shell）
 _wallpaper_detect_preset() {
@@ -103,7 +108,7 @@ _wallpaper_command_available() { # <命令|备选...>
   return 1
 }
 
-_wallpaper_preset_available() { # <预设名>
+_wallpaper_backend_available() { # <预设名>
   local name="${1:-}" spec
   [ -n "${WALLPAPER_PRESETS[$name]:-}" ] || return 1
   case "$name" in
@@ -117,89 +122,119 @@ _wallpaper_preset_available() { # <预设名>
   _wallpaper_command_available "${spec#cmd:}"
 }
 
-# 结果写 _WALLPAPER_BACKEND / _WALLPAPER_CMD_RESOLVED；指定预设不可用时回退 auto
-_wallpaper_backend_resolve() { # <配置值>
-  local value="${1:-auto}" name b
-  _WALLPAPER_BACKEND=""
-  _WALLPAPER_CMD_RESOLVED=""
-  if [ "$value" != auto ] && [ -n "${WALLPAPER_PRESETS[$value]:-}" ] && _wallpaper_preset_available "$value"; then
-    _WALLPAPER_BACKEND="$value"
-    _WALLPAPER_CMD_RESOLVED="${WALLPAPER_PRESETS[$value]}"
+_wallpaper_backend_usable() { # <backend>：静态可用即可
+  _wallpaper_backend_available "$1"
+}
+
+_wallpaper_backend_cmd() { # <backend> -> _WALLPAPER_CMD_RESOLVED
+  case "$1" in
+    custom) _WALLPAPER_CMD_RESOLVED="${OMAKASE_WALLPAPER_CMD:-}" ;;
+    *) _WALLPAPER_CMD_RESOLVED="${WALLPAPER_PRESETS[$1]:-}" ;;
+  esac
+}
+
+_wallpaper_backend_pick() { # <configured>；结果写 REPLY
+  local configured="${1:-auto}" name b
+  if [ "$configured" != auto ] && sys_backend_is_known "$configured" "${WALLPAPER_BACKEND_CANDIDATES[@]}" &&
+    _wallpaper_backend_usable "$configured"; then
+    REPLY="$configured"
     return 0
   fi
   if [ -n "${OMAKASE_WALLPAPER_CMD:-}" ]; then
-    _WALLPAPER_BACKEND=custom
-    _WALLPAPER_CMD_RESOLVED="$OMAKASE_WALLPAPER_CMD"
+    REPLY=custom
     return 0
   fi
   _wallpaper_detect_preset
   name="$_WALLPAPER_DETECTED_PRESET"
-  if _wallpaper_preset_available "$name"; then
-    _WALLPAPER_BACKEND="$name"
-    _WALLPAPER_CMD_RESOLVED="${WALLPAPER_PRESETS[$name]}"
+  if _wallpaper_backend_usable "$name"; then
+    REPLY="$name"
     return 0
   fi
-  for b in "${WALLPAPER_PRESET_ORDER[@]}"; do
+  for b in "${WALLPAPER_BACKEND_CANDIDATES[@]}"; do
     [ "$b" = "$name" ] && continue
-    _wallpaper_preset_available "$b" || continue
-    _WALLPAPER_BACKEND="$b"
-    _WALLPAPER_CMD_RESOLVED="${WALLPAPER_PRESETS[$b]}"
+    _wallpaper_backend_usable "$b" || continue
+    REPLY="$b"
     return 0
   done
   return 1
 }
 
-sys_wallpaper_backend() { # resolve [--choices] [value] | doctor
-  local value="${2:-}" name configured resolved
-  case "${1:-}" in
-    resolve)
-      if [ "$value" = --choices ]; then
-        sys_backend_choices_emit _wallpaper_preset_available "${WALLPAPER_PRESET_ORDER[@]}"
-        return 0
-      fi
-      value="${2:-auto}"
-      [ -n "$value" ] || {
-        _wallpaper_error "壁纸后端不能为空"
-        return 1
-      }
-      sys_backend_is_known "$value" "${WALLPAPER_PRESET_ORDER[@]}" || {
-        _wallpaper_error "wallpaper_backend 只能是 auto 或预设：${WALLPAPER_PRESET_ORDER[*]}（收到 $value）"
-        return 1
-      }
-      _wallpaper_backend_resolve "$value" || {
-        _wallpaper_error "壁纸后端无可用项：auto 找不到已安装预设"
-        return 1
-      }
-      printf '%s\n' "$_WALLPAPER_BACKEND"
-      ;;
-    doctor)
-      for name in "${WALLPAPER_PRESET_ORDER[@]}"; do
-        printf 'dep\twallpaper/%s\tnote\t%s\t壁纸预设 %s\n' "$name" "${WALLPAPER_PRESET_SPECS[$name]}" "$name"
-      done
-      omakase_conf_var configured wallpaper_backend auto
-      if ! sys_backend_is_known "$configured" "${WALLPAPER_PRESET_ORDER[@]}"; then
-        printf 'check\tbad\twallpaper_backend 只能是 auto 或预设：%s（收到 %s）\t改成可用值（omakase backend wallpaper 查看）\n' \
-          "${WALLPAPER_PRESET_ORDER[*]}" "$configured"
-      elif ! _wallpaper_backend_resolve "$configured"; then
-        printf 'check\tbad\twallpaper_backend 无可用后端：%s\t安装缺失命令或调整配置（omakase backend wallpaper 查看）\n' \
-          "${WALLPAPER_PRESET_ORDER[*]}"
-      else
-        resolved="$_WALLPAPER_BACKEND"
-        if [ "$configured" != auto ] && [ "$resolved" != "$configured" ]; then
-          printf 'check\tnote\twallpaper_backend=%s 当前不可用，运行时回退 %s\t安装缺失命令或恢复默认 auto（omakase backend wallpaper 查看）\n' \
-            "$configured" "$resolved"
-        fi
-      fi
-      ;;
-    *)
-      _wallpaper_error "sys/wallpaper: 未知协议动作：${1:-}"
-      return 1
-      ;;
-  esac
+_wallpaper_backend_auto() {
+  local configured
+  if [ "$_WALLPAPER_BACKEND_AUTO_DONE" = 1 ]; then
+    REPLY="$_WALLPAPER_BACKEND_AUTO_RESULT"
+    WALLPAPER_BACKEND="$REPLY"
+    _wallpaper_backend_cmd "$REPLY"
+    return "$_WALLPAPER_BACKEND_AUTO_OK"
+  fi
+  _WALLPAPER_BACKEND_AUTO_DONE=1
+  WALLPAPER_ERROR=""
+  omakase_conf_var configured wallpaper_backend "$WALLPAPER_DEFAULT_BACKEND"
+  if _wallpaper_backend_pick "$configured"; then
+    WALLPAPER_BACKEND="$REPLY"
+    _wallpaper_backend_cmd "$WALLPAPER_BACKEND"
+    _WALLPAPER_BACKEND_AUTO_RESULT="$REPLY"
+    _WALLPAPER_BACKEND_AUTO_OK=0
+    return 0
+  fi
+  WALLPAPER_BACKEND=""
+  _WALLPAPER_CMD_RESOLVED=""
+  WALLPAPER_ERROR="壁纸后端无可用项：auto 找不到已安装预设"
+  _WALLPAPER_BACKEND_AUTO_RESULT=""
+  _WALLPAPER_BACKEND_AUTO_OK=1
+  return 1
 }
 
-_wallpaper_error() {
-  printf '%s\n' "$*" >&2
+sys_wallpaper_backend_available() {
+  WALLPAPER_BACKEND=""
+  _wallpaper_backend_auto || return 1
+  WALLPAPER_BACKEND="$REPLY"
+}
+
+sys_wallpaper_backend_choices() {
+  sys_backend_choices_emit _wallpaper_backend_available "${WALLPAPER_BACKEND_CANDIDATES[@]}"
+}
+
+sys_wallpaper_backend_resolve() { # <value>：结果写 REPLY
+  local value="${1:-auto}"
+  WALLPAPER_ERROR=""
+  if [ -z "$value" ]; then
+    WALLPAPER_ERROR="壁纸后端不能为空"
+    printf '%s\n' "$WALLPAPER_ERROR" >&2
+    return 1
+  fi
+  if ! sys_backend_is_known "$value" "${WALLPAPER_BACKEND_CANDIDATES[@]}"; then
+    WALLPAPER_ERROR="wallpaper_backend 只能是 auto 或预设：${WALLPAPER_BACKEND_CANDIDATES[*]}（收到 $value）"
+    printf '%s\n' "$WALLPAPER_ERROR" >&2
+    return 1
+  fi
+  if [ "$value" != auto ] && _wallpaper_backend_usable "$value"; then
+    REPLY="$value"
+    WALLPAPER_BACKEND="$value"
+    _wallpaper_backend_cmd "$value"
+    return 0
+  fi
+  if ! _wallpaper_backend_pick "$value"; then
+    WALLPAPER_ERROR="壁纸后端无可用项：auto 找不到已安装预设"
+    printf '%s\n' "$WALLPAPER_ERROR" >&2
+    return 1
+  fi
+  WALLPAPER_BACKEND="$REPLY"
+  _wallpaper_backend_cmd "$REPLY"
+}
+
+_wallpaper_backend_doctor() { # <backend>
+  local spec="${WALLPAPER_PRESET_SPECS[$1]:-}"
+  printf 'check\tok\t壁纸后端 %s 可用（%s）\t\n' "$1" "${spec#cmd:}"
+}
+
+sys_wallpaper_backend_doctor() {
+  local b
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    _wallpaper_backend_doctor "$b"
+  done < <(sys_wallpaper_backend_choices)
+  sys_backend_config_doctor wallpaper_backend wallpaper _wallpaper_backend_available "${WALLPAPER_BACKEND_CANDIDATES[@]}"
 }
 
 # 该适配器是否设 X 根窗口背景（feh 系）；gsettings / Plasma 等不吃根窗口
@@ -236,48 +271,21 @@ _wallpaper_run() { # <命令> <图片>
     cmd="$cmd $(printf '%q' "$img")"
   fi
   bash -c "$cmd" && return 0
-  _wallpaper_error "设壁纸失败：$cmd"
+  WALLPAPER_ERROR="设壁纸失败：$cmd"
   return 1
 }
 
-# <图片路径>：只投递，不记状态；动态/静态壁纸都走这个接口
-wallpaper_apply_image() {
-  local image="${1:-}" configured
+sys_wallpaper_backend_set() { # <图片路径>：只投递，不记状态；动态/静态壁纸都走这里
+  local image="${1:-}"
+  WALLPAPER_ERROR=""
   [ -n "$image" ] || {
-    _wallpaper_error "缺少壁纸图片路径"
+    WALLPAPER_ERROR="缺少壁纸图片路径"
     return 1
   }
-  omakase_conf_var configured wallpaper_backend "$WALLPAPER_DEFAULT_BACKEND"
-  sys_backend_is_known "$configured" "${WALLPAPER_PRESET_ORDER[@]}" || {
-    _wallpaper_error "wallpaper_backend 只能是 auto 或预设：${WALLPAPER_PRESET_ORDER[*]}（收到 $configured）"
-    return 1
-  }
-  _wallpaper_backend_resolve "$configured" || {
-    _wallpaper_error "壁纸后端无可用项（auto 找不到已安装预设）"
-    return 1
-  }
+  sys_wallpaper_backend_available || return 1
   [ -f "$image" ] || {
-    _wallpaper_error "壁纸图片不存在：$image"
+    WALLPAPER_ERROR="壁纸图片不存在：$image"
     return 1
   }
   _wallpaper_run "$_WALLPAPER_CMD_RESOLVED" "$image"
-}
-
-sys_wallpaper_cli() {
-  args.init "壁纸后端：按 wallpaper_backend 投递一张图片（不记状态）"
-  args.add_options "ARG" "图片路径" "要设置的壁纸图片"
-  args.process "$@"
-  local _args_name
-  args.args _args_name
-  declare -n pos="$_args_name"
-  if [ "${#pos[@]}" -eq 1 ]; then
-    wallpaper_apply_image "${pos[0]}"
-    return
-  fi
-  if [ "${#pos[@]}" -gt 1 ]; then
-    printf 'sys-wallpaper：只接受一张图片路径\n' >&2
-    return 1
-  fi
-  args.show_help >&2
-  return 1
 }

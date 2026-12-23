@@ -29,7 +29,7 @@ KEYS_ALIGN=0
 _keys_files() {
   local f dir name
   local -a plugin_files=()
-  sxhkd_conf_files > /dev/null
+  sys_sxhkd_conf_files > /dev/null
   plugin_active_dirs > /dev/null
   for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
     [ -f "$dir/bindings.sxhkd" ] && plugin_files+=("$dir/bindings.sxhkd")

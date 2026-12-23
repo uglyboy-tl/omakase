@@ -209,8 +209,8 @@ def test_signature_tracks_active_plugin_template(sh, box: Sandbox):
 
 
 def test_reload_runs_in_parallel_and_reports_failures(sh):
-    code = """source "$OMAKASE_HOME/lib/ui-theme.sh"
-_ui_theme_run_reloads <<'EOF'
+    code = """import theme/engine
+_theme_run_reloads <<'EOF'
 reload	0	okapp	true
 reload	0	failapp	false
 reload	1	ignored	false

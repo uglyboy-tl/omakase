@@ -13,6 +13,7 @@ _backend() {
 # settle 阶段等 WM 就绪：xrandr 换模式会重置 gamma，早于 bspwm 启动会白设一次
 _wait_wm() {
   local i
+  command -v xprop > /dev/null 2>&1 || return 0
   for ((i = 0; i < 50; i++)); do
     xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q 'window id' && return 0
     sleep 0.2
@@ -35,7 +36,7 @@ _start() {
     return 1
   }
   _any_running && return 0
-  if ! omakase process start "${extra[@]}" -- "$backend"; then
+  if ! omakase sys-process start "${extra[@]}" -- "$backend"; then
     printf '提示：%s 无配置且 geoclue 不可用时需自己写配置文件\n' "${backend##*/}" >&2
     return 1
   fi
@@ -48,7 +49,7 @@ _stop() {
   backend="$(_backend)"
   [ -n "$backend" ] || return 0
   for name in redshift gammastep; do
-    omakase process stop "${extra[@]}" -- "$name" || failed=1
+    omakase sys-process stop "${extra[@]}" -- "$name" || failed=1
   done
   # 杀进程不保证清掉已写入的 gamma ramp，显式 reset
   "$backend" -x > /dev/null 2>&1 || true

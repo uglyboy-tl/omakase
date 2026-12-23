@@ -70,12 +70,18 @@ def critical_notifies(box: Sandbox) -> list[str]:
 
 def test_choices_lists_installed_backends(run, box: Sandbox):
     env = {**box.bare_env("maim"), **SESSION}
-    r = run("backend", "screenshot", env=env).assert_rc(0)
-    assert r.out_lines == ["builtin", "scrot", "gnome-screenshot", "xfce4-screenshooter"], r
+    r = run("sys-backend", "--list", "screenshot", env=env).assert_rc(0)
+    assert r.out_lines == [
+        "auto（当前：scrot）",
+        "scrot",
+        "gnome-screenshot",
+        "xfce4-screenshooter",
+        "builtin",
+    ], r
 
 
 def test_builtin_full_uses_x11_script(script, run, box: Sandbox, shots):
-    configure(box, shots)
+    configure(box, shots, "builtin")
     python_stub(script, box)
     run("screenshot", env=SESSION).assert_rc(0)
     calls = box.called()
@@ -87,7 +93,7 @@ def test_builtin_full_uses_x11_script(script, run, box: Sandbox, shots):
 
 
 def test_builtin_region_falls_back_to_full(script, run, box: Sandbox, shots):
-    configure(box, shots)
+    configure(box, shots, "builtin")
     python_stub(script, box)
     run("screenshot", "region", env=SESSION).assert_rc(0)
     assert len(pngs(shots)) == 1
@@ -99,7 +105,7 @@ def test_builtin_region_falls_back_to_full(script, run, box: Sandbox, shots):
 
 
 def test_builtin_failure_reports_error(script, run, box: Sandbox, shots):
-    configure(box, shots)
+    configure(box, shots, "builtin")
     python_stub(script, box, exit_code=1)
     r = run("screenshot", env=SESSION)
     r.assert_rc(1)
@@ -190,7 +196,7 @@ def test_file_backend_cancel_is_not_an_error(script, run, box: Sandbox, shots):
 def test_missing_configured_tool_falls_back_to_builtin(script, run, box: Sandbox, shots):
     configure(box, shots, "maim")
     python_stub(script, box)
-    env = {**SESSION, **box.bare_env("maim")}
+    env = {**SESSION, **box.bare_env("maim", "scrot", "gnome-screenshot", "xfce4-screenshooter")}
     run("screenshot", env=env).assert_rc(0)
     calls = box.called()
     assert any(c.startswith("python3 ") and "x11_screenshot.py" in c for c in calls), calls
@@ -201,7 +207,7 @@ def test_missing_configured_tool_falls_back_to_builtin(script, run, box: Sandbox
 def test_missing_configured_tool_with_region_falls_back(script, run, box: Sandbox, shots):
     configure(box, shots, "maim")
     python_stub(script, box)
-    env = {**SESSION, **box.bare_env("maim")}
+    env = {**SESSION, **box.bare_env("maim", "scrot", "gnome-screenshot", "xfce4-screenshooter")}
     run("screenshot", "region", env=env).assert_rc(0)
     assert len(pngs(shots)) == 1
     calls = box.called()
@@ -215,12 +221,14 @@ def test_missing_configured_tool_with_region_falls_back(script, run, box: Sandbo
     ), calls
 
 
-def test_unknown_tool_config_reports(run, box: Sandbox, shots):
+def test_unknown_tool_config_falls_back_to_builtin(script, run, box: Sandbox, shots):
     configure(box, shots, "bogus")
-    r = run("screenshot", env=SESSION)
-    r.assert_rc(1)
-    critical = critical_notifies(box)
-    assert critical and "screenshot_backend 未知" in critical[-1], box.called()
+    python_stub(script, box)
+    env = {**SESSION, **box.bare_env("maim", "scrot", "gnome-screenshot", "xfce4-screenshooter")}
+    run("screenshot", env=env).assert_rc(0)
+    calls = box.called()
+    assert any(c.startswith("python3 ") and "x11_screenshot.py" in c for c in calls), calls
+    assert len(pngs(shots)) == 1
 
 
 def test_default_directory_when_unset(script, run, box: Sandbox):

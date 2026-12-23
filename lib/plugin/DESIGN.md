@@ -74,7 +74,7 @@ omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
 omakase menu viewer [--gui|--tui] [--prompt <提示>] [--font-size <字号>] -- <命令> [参数...]  只读查看器（ANSI 自动转主题色）
 omakase ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按 polybar 位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
-omakase process start|stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停（daemon 型开关共用）
+omakase sys-process start|stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停（daemon 型开关共用）
 omakase power <动作>              电源动作
 ```
 

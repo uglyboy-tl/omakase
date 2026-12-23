@@ -7,8 +7,8 @@ import plugin/alias
 import sys/notify
 
 # 约定「一定送达」：桌面发不出去就打终端，所以这两个永远返回 0
-notify() { sys_notify_send -u normal 设置 "$@" || console.stdout "$@"; }
-notify_error() { sys_notify_send -u critical 设置 "$@" || console.stderr "$@"; }
+notify() { sys_notify_backend_send normal 设置 "$@" || console.stdout "$@"; }
+notify_error() { sys_notify_backend_send critical 设置 "$@" || console.stderr "$@"; }
 
 notify_cli() {
   plugin_alias_exec notify "$@" && return 0
@@ -30,7 +30,14 @@ notify_cli() {
   if args.has "--osd"; then
     local osd=""
     args.get.into osd "--osd" || true
-    sys_notify_osd "$osd" "${pos[*]}"
+    if ! sys_notify_backend_available; then
+      console.stderr "${NOTIFY_ERROR:-通知后端不可用}"
+      return 1
+    fi
+    if ! sys_notify_backend_osd "$osd" "${pos[*]}"; then
+      console.stderr "${NOTIFY_ERROR:-发送通知失败}"
+      return 1
+    fi
     return
   fi
 

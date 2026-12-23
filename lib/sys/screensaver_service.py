@@ -296,13 +296,20 @@ def check():
 
 
 def resolve_locker(value):
-    """locker_backend：调用 shell 协议解析出可执行锁屏命令。"""
+    """locker_backend：调用 sys/locker 解析出可执行锁屏命令。"""
     value = value or "auto"
+    script = (
+        'source "$1/lib/core/import.sh"; import sys/locker; '
+        'sys_locker_backend_command "$2" || { printf "%s\\n" "$LOCKER_ERROR" >&2; exit 1; }; '
+        'printf "%s" "$REPLY"'
+    )
+    env = {**os.environ, "OMAKASE_HOME": str(HERE.parent.parent)}
     result = run(
-        [str(HERE / "screensaver.sh"), "locker-command", value],
+        ["bash", "-c", script, "_", str(HERE.parent.parent), value],
         capture_output=True,
         text=True,
         timeout=5,
+        env=env,
     )
     if result is None:
         log(f"锁屏后端解析失败：{value}")

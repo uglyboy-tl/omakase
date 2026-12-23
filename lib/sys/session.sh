@@ -1,7 +1,45 @@
 #!/usr/bin/env bash
-# sys/session.sh - 会话初始化与 X 重建后重跑。
+# sys/session.sh - sys-session 内部命令：会话能力 + 初始化 / X 重建监听
 
-import core/args config/engine log plugin/toggle ui-wallpaper
+import core/args log plugin/toggle ui-wallpaper
+
+# shellcheck disable=SC2034  # SESSION_ERROR 由 doctor 与 --watch 读取
+SESSION_ERROR=""
+
+sys_session_available() {
+  SESSION_ERROR=""
+  if ! command -v xprop > /dev/null 2>&1; then
+    SESSION_ERROR="会话不可用：需要 xprop（x11-utils）"
+    return 1
+  fi
+}
+
+_session_unit_field() { # <unit> <属性>
+  systemctl --user show "$1" -p "$2" --value 2> /dev/null || true
+}
+
+sys_session_doctor() {
+  local linger unit state result
+  if ! command -v xprop > /dev/null 2>&1; then
+    printf 'check\tbad\t缺少 xprop（x11-utils）\t安装 x11-utils 或确认 PATH\n'
+    return 0
+  fi
+  linger="$(loginctl show-user "$(id -un)" -p Linger --value 2> /dev/null || printf 'no')"
+  for unit in omakase-session.service omakase-session-watch.service; do
+    if [ "$unit" = omakase-session-watch.service ] && [ "$linger" != yes ]; then
+      printf 'check\tnote\t%s（linger=no，不需要）\t\n' "$unit"
+      continue
+    fi
+    state="$(_session_unit_field "$unit" ActiveState)"
+    if [ "$state" = active ]; then
+      printf 'check\tok\t%s 正在运行\t\n' "$unit"
+      continue
+    fi
+    result="$(_session_unit_field "$unit" Result)"
+    printf 'check\tbad\t%s（%s%s）\t查看：systemctl --user status %s；journalctl --user -u %s\n' \
+      "$unit" "${state:-not-found}" "${result:+，上次结果 $result}" "$unit" "$unit"
+  done
+}
 
 # :0 与 :0.0 都指向 /tmp/.X11-unix/X0；优先用 _x_display 解析出的显示号
 _x_socket() { # [display]
@@ -67,10 +105,10 @@ _wait_rebuild() { # <inode>
 }
 
 _session_watch() {
-  command -v xprop > /dev/null 2>&1 || {
-    printf 'sys-session --watch: 需要 xprop（x11-utils），退出\n' >&2
+  if ! sys_session_available; then
+    printf '%s\n' "${SESSION_ERROR:-sys-session --watch 不可用}" >&2
     return 1
-  }
+  fi
 
   local grace inode
   # X 断开后等 5 分钟才认定「已注销」

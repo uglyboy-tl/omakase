@@ -1,177 +1,299 @@
 #!/usr/bin/env bash
-# sys/screensaver.sh - 屏保后端协议：locker 预设解析、doctor 与 Python 服务查询
+# shellcheck disable=SC2034  # 结果变量由 API / doctor 读取
+# sys/screensaver.sh - 屏保服务后端选择与动作（xscreensaver / D-Bus 提供方，纯能力，无 CLI）
+# 本项目自己的兜底服务也注册在 org.freedesktop.ScreenSaver 上，是 D-Bus 名单里的普通一员。
 
-_self="${BASH_SOURCE[0]}"
-if [ -z "${OMAKASE_HOME:-}" ]; then
-  OMAKASE_HOME="${_self%/lib/sys/*}"
-  export OMAKASE_HOME
-fi
-source "${_self%/*}/../core/import.sh"
-unset _self
-import config/engine
+import config/engine sys/backend_utils
 
-declare -gA LOCKER_PRESETS=(
-  [i3lock]='i3lock -n'
-  [slock]='slock'
-  [xsecurelock]='xsecurelock'
-  [betterlockscreen]='betterlockscreen -l'
-)
-LOCKER_PRESET_ORDER=(i3lock slock xsecurelock betterlockscreen)
+SCREENSAVER_BACKEND_CANDIDATES=(xscreensaver dbus)
 
-_screensaver_locker_available() { # <预设名>
-  local name="${1:-}" cmd
-  [ -n "$name" ] || return 1
-  cmd="${LOCKER_PRESETS[$name]:-}"
-  [ -n "$cmd" ] || return 1
-  command -v "${cmd%% *}" > /dev/null 2>&1
+# 名字 对象路径 启动 停止；方法带参数写成「方法,参数」——各桌面私有实现只有 SetActive(bool)
+# freedesktop 两个对象路径都列：KDE 用 /ScreenSaver，我们/Chromium 用 /org/freedesktop/ScreenSaver
+_SCREENSAVER_TARGETS="\
+org.freedesktop.ScreenSaver /org/freedesktop/ScreenSaver Activate SimulateUserActivity
+org.freedesktop.ScreenSaver /ScreenSaver Activate SimulateUserActivity
+org.cinnamon.ScreenSaver /org/cinnamon/ScreenSaver SetActive,boolean:true SetActive,boolean:false
+org.gnome.ScreenSaver /org/gnome/ScreenSaver SetActive,boolean:true SetActive,boolean:false
+org.mate.ScreenSaver /org/mate/ScreenSaver SetActive,boolean:true SetActive,boolean:false
+org.xfce.ScreenSaver /org/xfce/ScreenSaver SetActive,boolean:true SetActive,boolean:false"
+
+SCREENSAVER_BACKEND=""
+SCREENSAVER_ERROR=""
+SCREENSAVER_BUS=""
+SCREENSAVER_PATH=""
+SCREENSAVER_START=""
+SCREENSAVER_STOP=""
+_SCREENSAVER_FOUND_BUS=""
+_SCREENSAVER_FOUND_PATH=""
+_SCREENSAVER_FOUND_START=""
+_SCREENSAVER_FOUND_STOP=""
+
+_screensaver_backend_available() { # <backend>
+  case "${1:-}" in
+    xscreensaver) command -v xscreensaver-command > /dev/null 2>&1 ;;
+    dbus) command -v dbus-send > /dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
 }
 
-_screensaver_locker_known() { # <配置值>
-  local value="${1:-}" preset
-  case "$value" in auto | none) return 0 ;; esac
-  for preset in "${LOCKER_PRESET_ORDER[@]}"; do
-    [ "$value" = "$preset" ] && return 0
-  done
+_ss_call() { # <bus> <path> <方法或「方法,参数」>
+  local bus="$1" path="$2" spec="$3" method="${3%%,*}" args=()
+  [ "$spec" = "$method" ] || IFS=, read -r -a args <<< "${spec#*,}"
+  dbus-send --session --print-reply --reply-timeout=3000 --dest="$bus" "$path" "$bus.$method" \
+    ${args[@]+"${args[@]}"} 2> /dev/null
+}
+
+_ss_owned() { # <bus>
+  local out
+  out="$(_ss_call org.freedesktop.DBus /org/freedesktop/DBus "NameHasOwner,string:$1")" || return 1
+  case "$out" in *"boolean true"*) return 0 ;; esac
   return 1
 }
 
-_screensaver_locker_auto() { # 命中时写 _SYS_BACKEND_RESOLVED，返回 0
-  local name
-  if [ -n "${OMAKASE_LOCKER_CMD:-}" ]; then
-    _SYS_BACKEND_RESOLVED=custom
-    return 0
+# 名字被占不代表对象路径对（如 KDE 的 freedesktop 服务在 /ScreenSaver）
+_ss_path_ok() { # <bus> <path>
+  dbus-send --session --print-reply --reply-timeout=3000 --dest="$1" "$2" \
+    org.freedesktop.DBus.Peer.Ping > /dev/null 2>&1
+}
+
+_screensaver_backend_usable() { # <backend>：0 可用 / 1 静态不可用 / 2 命令在但当前没有提供服务
+  local backend="${1:-}" bus path start stop
+  _screensaver_backend_available "$backend" || return 1
+  case "$backend" in
+    xscreensaver)
+      pgrep -x xscreensaver > /dev/null 2>&1 || return 2
+      ;;
+    dbus)
+      while read -r bus path start stop; do
+        _ss_owned "$bus" || continue
+        _ss_path_ok "$bus" "$path" || continue
+        _SCREENSAVER_FOUND_BUS="$bus"
+        _SCREENSAVER_FOUND_PATH="$path"
+        _SCREENSAVER_FOUND_START="$start"
+        _SCREENSAVER_FOUND_STOP="$stop"
+        return 0
+      done <<< "$_SCREENSAVER_TARGETS"
+      return 2
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+_screensaver_backend_set_target() { # <backend>
+  if [ "$1" = dbus ]; then
+    SCREENSAVER_BUS="$_SCREENSAVER_FOUND_BUS"
+    SCREENSAVER_PATH="$_SCREENSAVER_FOUND_PATH"
+    SCREENSAVER_START="$_SCREENSAVER_FOUND_START"
+    SCREENSAVER_STOP="$_SCREENSAVER_FOUND_STOP"
+  else
+    SCREENSAVER_BUS=""
+    SCREENSAVER_PATH=""
+    SCREENSAVER_START=""
+    SCREENSAVER_STOP=""
   fi
-  for name in "${LOCKER_PRESET_ORDER[@]}"; do
-    if _screensaver_locker_available "$name"; then
-      _SYS_BACKEND_RESOLVED="$name"
+}
+
+_screensaver_backend_auto() {
+  local configured b configured_candidate="" first=1 rc any_available=0
+  SCREENSAVER_ERROR=""
+  omakase_conf_var configured screensaver_backend auto
+  if [ "$configured" != auto ] && sys_backend_is_known "$configured" "${SCREENSAVER_BACKEND_CANDIDATES[@]}"; then
+    configured_candidate="$configured"
+  fi
+  for b in ${configured_candidate:+"$configured_candidate"} "${SCREENSAVER_BACKEND_CANDIDATES[@]}"; do
+    if [ "$first" = 1 ]; then
+      first=0
+    elif [ "$b" = "$configured_candidate" ]; then
+      continue
+    fi
+    rc=0
+    _screensaver_backend_usable "$b" || rc=$?
+    if [ "$rc" = 0 ]; then
+      REPLY="$b"
+      SCREENSAVER_BACKEND="$b"
+      _screensaver_backend_set_target "$b"
       return 0
     fi
+    [ "$rc" = 2 ] && any_available=1
   done
-  _SYS_BACKEND_RESOLVED=""
+  SCREENSAVER_BACKEND=""
+  _screensaver_backend_set_target ""
+  if [ "$any_available" = 1 ]; then
+    SCREENSAVER_ERROR="没有屏保服务（xscreensaver 没在跑，名单里的 D-Bus 名字也都没人占）"
+  else
+    SCREENSAVER_ERROR="屏保后端都没法用：缺 xscreensaver-command/dbus-send"
+  fi
   return 1
 }
 
-_screensaver_locker_error_invalid() { # <配置值>：写 _SCREENSAVER_ERR
-  local value="${1:-}"
-  printf -v _SCREENSAVER_ERR 'locker_backend 只能是 auto none %s：%s' \
-    "${LOCKER_PRESET_ORDER[*]}" "${value:-空}"
+sys_screensaver_backend_available() {
+  SCREENSAVER_BACKEND=""
+  _screensaver_backend_auto || return 1
+  SCREENSAVER_BACKEND="$REPLY"
 }
 
-_screensaver_locker_resolve() { # <配置值>：结果写 _SYS_BACKEND_RESOLVED，失败写 _SCREENSAVER_ERR
-  local value="${1:-}" slash
-  _SYS_BACKEND_RESOLVED=""
-  _SCREENSAVER_ERR=""
-  case "$value" in
-    none)
-      _SYS_BACKEND_RESOLVED=none
-      return 0
-      ;;
-    auto)
-      if _screensaver_locker_auto; then return 0; fi
-      local IFS=/
-      slash="${LOCKER_PRESET_ORDER[*]}"
-      _SCREENSAVER_ERR="locker_backend 无可用后端：$slash"
-      return 1
-      ;;
-  esac
-  if _screensaver_locker_available "$value"; then
-    _SYS_BACKEND_RESOLVED="$value"
-    return 0
-  fi
-  if _screensaver_locker_auto; then return 0; fi
-  _SCREENSAVER_ERR="locker_backend $value 不可用，且无可回退后端"
-  return 1
+sys_screensaver_backend_choices() {
+  sys_backend_choices_emit _screensaver_backend_available "${SCREENSAVER_BACKEND_CANDIDATES[@]}"
 }
 
-_sys_screensaver_resolve() { # [--choices] [value]
-  if [ "${1:-}" = --choices ]; then
-    printf 'none\n'
-    local name
-    for name in "${LOCKER_PRESET_ORDER[@]}"; do
-      _screensaver_locker_available "$name" && printf '%s\n' "$name"
-    done
-    return 0
-  fi
-  local value="auto"
-  [ "$#" -gt 0 ] && value="$1"
-  if ! _screensaver_locker_known "$value"; then
-    _screensaver_locker_error_invalid "$value"
-    printf '%s\n' "$_SCREENSAVER_ERR" >&2
-    return 1
-  fi
-  if ! _screensaver_locker_resolve "$value"; then
-    printf '%s\n' "$_SCREENSAVER_ERR" >&2
-    return 1
-  fi
-  printf '%s\n' "$_SYS_BACKEND_RESOLVED"
-}
-
-_screensaver_locker_command() { # [配置值]：输出最终可执行命令
+sys_screensaver_backend_resolve() { # <value>：结果写 REPLY
   local value="${1:-auto}"
-  [ -n "$value" ] || value=auto
-  if ! _screensaver_locker_known "$value"; then
-    printf '未知的锁屏后端：%s（可选：auto none %s）\n' \
-      "$value" "${LOCKER_PRESET_ORDER[*]}" >&2
-    return 1
-  fi
-  _screensaver_locker_resolve "$value" || return 0
-  case "$_SYS_BACKEND_RESOLVED" in
-    none) ;;
-    custom) printf '%s' "${OMAKASE_LOCKER_CMD:-}" ;;
-    *) printf '%s' "${LOCKER_PRESETS[$_SYS_BACKEND_RESOLVED]:-}" ;;
-  esac
-  return 0
+  sys_backend_resolve_checked screensaver_backend _screensaver_backend_available "$value" "${SCREENSAVER_BACKEND_CANDIDATES[@]}" || return 1
+  REPLY="$_SYS_BACKEND_RESOLVED"
 }
 
-_sys_screensaver_doctor() {
-  printf 'dep\tsys/screensaver\tbad\tlib:Xss\t空闲检测（libXss）\n'
-  printf 'dep\tsys/screensaver\tbad\tpy:dbus\t屏保 D-Bus 服务（python3-dbus）\n'
-  printf 'dep\tsys/screensaver\tbad\tpy:gi\tGLib 主循环（python3-gi）\n'
-  printf 'dep\tsys/screensaver\tnote\tcmd:feh\t屏保图片轮播\n'
-  printf 'dep\tsys/screensaver\tnote\tcmd:xset\t黑屏 / DPMS 控制\n'
-
-  local configured lock_idle
-  omakase_conf_var configured locker_backend auto
-  if ! _screensaver_locker_known "$configured"; then
-    _screensaver_locker_error_invalid "$configured"
-    printf 'check\tbad\t%s\t改成可用值（omakase backend locker 查看）\n' "$_SCREENSAVER_ERR"
-    return 0
+_screensaver_backend_doctor() { # <backend>
+  local rc=0
+  _screensaver_backend_usable "$1" || rc=$?
+  if [ "$rc" = 0 ]; then
+    if [ "$1" = xscreensaver ]; then
+      printf 'check\tok\t屏保后端 xscreensaver 正在运行\t\n'
+    else
+      printf 'check\tok\t屏保后端 dbus 可用（%s %s）\t\n' "$_SCREENSAVER_FOUND_BUS" "$_SCREENSAVER_FOUND_PATH"
+    fi
+  elif [ "$1" = xscreensaver ]; then
+    printf 'check\tnote\txscreensaver 未在运行\t启动 xscreensaver 或使用 D-Bus / 兜底服务\n'
+  else
+    printf 'check\tnote\t没有 D-Bus 屏保服务在运行\t启动桌面屏保服务或 omakase-screensaver.service\n'
   fi
-  omakase_conf_var lock_idle lock_idle_seconds 0
-  case "$lock_idle" in '' | *[!0-9]*) lock_idle=0 ;; esac
-  if [ "$configured" = none ]; then
-    [ "$lock_idle" -gt 0 ] &&
-      printf 'check\tnote\tlock_idle_seconds 已开但 locker_backend=none：到点只会出无认证遮罩\t\n'
-    return 0
-  fi
-  if ! _screensaver_locker_resolve "$configured"; then
-    printf 'check\tbad\t%s\t安装缺失命令或调整 locker_backend（omakase backend locker 查看）\n' \
-      "$_SCREENSAVER_ERR"
-    [ "$lock_idle" -gt 0 ] &&
-      printf 'check\tnote\tlock_idle_seconds 已开但无可用锁屏器：到点只会出无认证遮罩\t\n'
-    return 0
-  fi
-  if [ "$configured" != auto ] && [ "$_SYS_BACKEND_RESOLVED" != "$configured" ]; then
-    printf 'check\tnote\tlocker_backend=%s 当前不可用，运行时回退 %s\t安装缺失命令或恢复默认 auto（omakase backend locker 查看）\n' \
-      "$configured" "$_SYS_BACKEND_RESOLVED"
-  fi
-  return 0
 }
 
-sys_screensaver_backend() { # resolve [--choices] [value] | doctor | locker-command [value]
-  local action="${1:-}"
-  shift || true
+sys_screensaver_backend_doctor() {
+  local b any=0
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    any=1
+    _screensaver_backend_doctor "$b"
+  done < <(sys_screensaver_backend_choices)
+  [ "$any" = 1 ] ||
+    printf 'check\tnote\t缺少屏保客户端命令（xscreensaver-command / dbus-send）\t安装 xscreensaver 或 dbus 工具\n'
+  sys_backend_config_doctor screensaver_backend screensaver _screensaver_backend_available "${SCREENSAVER_BACKEND_CANDIDATES[@]}"
+}
+
+_screensaver_active_time() { # <GetActiveTime 的回复>
+  printf '%s\n' "$1" | sed -n 's/.*uint32 \([0-9]*\).*/\1/p' | grep . || echo '?'
+}
+
+_screensaver_xscreensaver_action() { # <start|lock|stop|status|inhibit|uninhibit>
+  local action="$1"
+  REPLY=""
   case "$action" in
-    resolve) _sys_screensaver_resolve "$@" ;;
-    doctor) _sys_screensaver_doctor ;;
-    locker-command) _screensaver_locker_command "$@" ;;
+    start) xscreensaver-command -activate > /dev/null || {
+      SCREENSAVER_ERROR="屏保后端 xscreensaver 执行失败"; return 1
+    } ;;
+    lock) xscreensaver-command -lock > /dev/null || {
+      SCREENSAVER_ERROR="屏保后端 xscreensaver 执行失败"; return 1
+    } ;;
+    stop) xscreensaver-command -deactivate > /dev/null || {
+      SCREENSAVER_ERROR="屏保后端 xscreensaver 执行失败"; return 1
+    } ;;
+    status) REPLY="$(xscreensaver-command -time 2>&1)" || {
+      SCREENSAVER_ERROR="屏保后端 xscreensaver 执行失败"; return 1
+    } ;;
+    inhibit)
+      SCREENSAVER_ERROR="xscreensaver 不支持抑制（没有 throttle 接口）"
+      return 1
+      ;;
+    uninhibit) return 0 ;;
     *)
-      printf 'sys/screensaver: 无效后端协议调用\n' >&2
+      SCREENSAVER_ERROR="未知的屏保动作：$action"
       return 1
       ;;
   esac
 }
 
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  sys_screensaver_backend "$@"
-fi
+_screensaver_dbus_action() { # <start|lock|stop|status|inhibit|uninhibit> [cookie]
+  local action="$1" cookie="${2:-}" reply
+  REPLY=""
+  case "$action" in
+    start)
+      _ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" "$SCREENSAVER_START" > /dev/null ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      ;;
+    lock)
+      _ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" Lock > /dev/null ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      ;;
+    stop)
+      _ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" "$SCREENSAVER_STOP" > /dev/null ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      ;;
+    status)
+      reply="$(_ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" GetActive)" ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      case "$reply" in
+        *"boolean true"*) ;;
+        *)
+          REPLY="服务 $SCREENSAVER_BUS，未激活"
+          return 0
+          ;;
+      esac
+      reply="$(_ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" GetActiveTime)" ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      REPLY="服务 $SCREENSAVER_BUS，屏保已激活 $(_screensaver_active_time "$reply") 秒"
+      ;;
+    inhibit)
+      reply="$(_ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" "Inhibit,string:omakase,string:屏幕常亮")" || {
+        SCREENSAVER_ERROR="屏保服务 $SCREENSAVER_BUS 不支持抑制（Inhibit）"
+        return 1
+      }
+      cookie="$(printf '%s\n' "$reply" | sed -n 's/.*uint32 \([0-9]*\).*/\1/p' | tail -n1)"
+      [ -n "$cookie" ] || {
+        SCREENSAVER_ERROR="抑制失败：$SCREENSAVER_BUS 返回了看不懂的结果"
+        return 1
+      }
+      REPLY="$cookie"
+      ;;
+    uninhibit)
+      case "$cookie" in
+        '' | *[!0-9]*)
+          SCREENSAVER_ERROR="无效的 cookie：$cookie"
+          return 1
+          ;;
+      esac
+      _ss_call "$SCREENSAVER_BUS" "$SCREENSAVER_PATH" "UnInhibit,uint32:$cookie" > /dev/null ||
+        {
+          SCREENSAVER_ERROR="屏保后端 dbus 执行失败"; return 1
+        }
+      ;;
+    *)
+      SCREENSAVER_ERROR="未知的屏保动作：$action"
+      return 1
+      ;;
+  esac
+}
+
+_screensaver_backend_action() { # <action> [cookie]
+  local action="${1:-}" cookie="${2:-}"
+  SCREENSAVER_ERROR=""
+  REPLY=""
+  if ! _screensaver_backend_auto; then
+    if [ "$action" = uninhibit ]; then
+      SCREENSAVER_ERROR=""
+      return 0
+    fi
+    return 1
+  fi
+  case "$SCREENSAVER_BACKEND" in
+    xscreensaver) _screensaver_xscreensaver_action "$action" ;;
+    dbus) _screensaver_dbus_action "$action" "$cookie" ;;
+    *) return 1 ;;
+  esac
+}
+
+sys_screensaver_backend_start() { _screensaver_backend_action start; }
+sys_screensaver_backend_lock() { _screensaver_backend_action lock; }
+sys_screensaver_backend_stop() { _screensaver_backend_action stop; }
+sys_screensaver_backend_status() { _screensaver_backend_action status; }
+sys_screensaver_backend_inhibit() { _screensaver_backend_action inhibit; }
+sys_screensaver_backend_uninhibit() { _screensaver_backend_action uninhibit "${1:-}"; }

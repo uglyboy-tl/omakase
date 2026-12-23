@@ -353,9 +353,22 @@ def test_toggles_page_flips_picked_toggle(run, box: Sandbox, pick):
 
 
 def test_system_page_config_item_opens_picker_and_writes_config(run, box: Sandbox):
-    fake_rofi(box, picks=["后端", "截图后端", "maim"])
+    fake_rofi(box, picks=["后端", "截图后端", 1])
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     assert "screenshot_backend=maim" in (box.config / "omakase" / "local.conf").read_text()
+
+
+def test_appearance_hides_unavailable_ui_pages(run, box: Sandbox):
+    fake_rofi(box)
+    env = {
+        **box.bare_env("fc-list", "fc-match", "fc-cache", "magick", "convert"),
+        "DISPLAY": ":0",
+        "SELECTOR_UI": "gui",
+    }
+    run("menu", "appearance", env=env).assert_rc(0)
+    items = (box.home / "rofi.items").read_text()
+    assert "主题" in items and "壁纸" in items, items
+    assert "界面字体" not in items and "终端字体" not in items, items
 
 
 def test_system_page_opens_picked_subpage(run, box: Sandbox, pick):
@@ -561,29 +574,17 @@ def test_value_page_remembers_selected_row_after_apply(run, box: Sandbox):
     assert f"-selected-row {expected}" in calls[1], calls[1]
 
 
-def test_system_page_config_item_reset_with_r(run, box: Sandbox, script):
-    """后端选择页按 Alt+r（rofi custom-2 退 11）删掉 local.conf 里的对应行恢复默认。"""
-    box.write_conf("screenshot_backend=maim\nosd_backend=notify-send\n")
-    count = box.home / "rofi.count"
-    script(
-        "rofi",
-        f"""n=$(cat {count} 2> /dev/null || printf 0)
-n=$((n + 1))
-printf '%s\\n' "$n" > {count}
-cat > /dev/null
-case "$n" in
-  1) printf '后端\\n'; exit 0 ;;
-  2) printf '截图后端\tmaim\\n'; exit 0 ;;
-  3) exit 11 ;;
-  *) exit 1 ;;
-esac
-""",
-    )
+def test_system_page_config_item_select_auto_resets_default(run, box: Sandbox):
+    """后端域菜单列出 auto 并标注当前 auto 取值；选 auto 恢复默认。"""
+    box.write_conf("screenshot_backend=maim\nvolume_backend=pactl\n")
+    fake_rofi(box, picks=["后端", "截图后端", "auto（当前：maim）"])
     run("menu", "system", env={"DISPLAY": ":0"}).assert_rc(0)
     text = (box.config / "omakase" / "local.conf").read_text()
     assert "screenshot_backend=" not in text, text
-    assert "osd_backend=notify-send" in text, text
+    assert "volume_backend=pactl" in text, text
     assert run("config", "screenshot_backend").out.strip() == "auto"
+    rows = [line.split("\x00")[0] for line in (box.home / "rofi.items.3").read_text().splitlines()]
+    assert any(row.startswith("auto（当前：") for row in rows), rows
 
 
 def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sandbox):

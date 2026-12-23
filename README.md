@@ -31,10 +31,10 @@ omakase doctor                    # 逐项体检
 | 立即锁屏 | `omakase power lock`（无锁屏后端时退回内置屏保遮屏） |
 | 音量 / 亮度 / 截图 | `omakase volume up` · `brightness up` · `screenshot` |
 | 关机 / 重启 / 睡眠 / 注销 | `omakase power shutdown` · `reboot` · `bios` · `suspend` · `logout` |
-| 后台进程启停 | `omakase process start` · `stop`（`--match` 用命令行正则） |
+| 后台进程启停 | `omakase sys-process start` · `stop`（`--match` 用命令行正则） |
 | 通知 / 指示条 | `omakase notify`（`--osd` 是指示条） |
-| 后端选择（壁纸 / OSD / 截图 / 锁屏 / 音量 / 亮度） | `omakase backend` · 系统菜单 → 后端 |
-| 系统页后端配置 | `omakase menu system`（选中即写；按 `Alt+r` 恢复默认） |
+| 后端选择（通知 / 音量 / 亮度 / 截图 / 壁纸 / 屏保 / 锁屏） | `omakase sys-backend` · 系统菜单 → 后端 |
+| 系统页后端配置 | `omakase menu system`（选中即写；选 `auto（当前：…）` 恢复默认） |
 | 体检 | `omakase doctor` |
 
 完整清单：`omakase --help`；每个命令的说明：`omakase <命令> --help`。

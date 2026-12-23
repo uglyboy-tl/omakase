@@ -19,11 +19,11 @@
 | 命令 | menu 中的调用形式 | 用途 |
 |---|---|---|
 | `omakase ui-theme` | `--list`、`--current`、`--preview all`、`--colors-file`、`<主题名>` | 主题页候选/当前值/切换；查看器取当前 `colors.toml` 路径 |
-| `omakase ui-wallpaper` | `--list`、`--current`、`--preview all`、`<风格名>` | 壁纸页候选/当前值/切换 |
+| `omakase ui-wallpaper` | `--list`、`--current`、`--preview all`、`--set-image <路径>`、`<风格名>` | 壁纸页候选/当前值/切换；直接投递单图不记状态 |
 | `omakase ui-font` | `ui-font --scope interface\|terminal` 加 `--list`、`--current`、`--preview all`、`<字体名>` | 界面字体页与终端字体页 |
 | `omakase ui-keys` | `ui-keys`、`ui-keys --align` | 快捷键页数据；TUI 使用对齐后的显示行 |
 | `omakase about` | `about` | 「关于」页内容，经查看器展示 |
-| `omakase backend` | 无参列域、`backend <域>` 列候选、`backend <域> <值>` 设置、`backend --reset <域>` 恢复默认 | 「后端」页与单个后端选择页 |
+| `omakase sys-backend` | `--list [后端]` 列可用后端/当前值或某后端选项（含 `auto（当前：<解析值>）`）、`--set <后端> <值\|auto>` 设置/恢复默认 | 「后端」页与单个后端选择页 |
 | `omakase plugin menu` | `--page <页面>`、`--unplaced`、`--toggles` | 计算插件菜单归属、未归属项与开关清单（首页按未归属项是否为空决定显示「插件」页） |
 | `omakase plugin run` | `plugin run <id>` | 「设备」「系统」「插件」页执行插件菜单项 |
 | `omakase plugin toggle` | `toggle <id> <0\|1>` | 「开关」页翻转开关 |
@@ -44,7 +44,7 @@ menu 依赖这些输出契约，而不是后端实现：
 
 - `ui-theme` / `ui-wallpaper` / `ui-font`：列表、当前值和 `--preview` 的 Tab 分隔文本
 - `ui-keys`：三列 Tab 分隔文本（`ui-keys --align` 额外保留 TUI 对齐列与原始命令列）
-- `backend`：域/标签/当前值或候选列表的 Tab 分隔文本
+- `sys-backend`：后端/标签/当前值或选项列表的 Tab 分隔文本
 - `plugin menu`：`id<TAB>标签`
 - `plugin menu --toggles`：`id<TAB>标签<TAB>0\|1`
 - `doctor`：人读诊断输出，退出码表示是否有 `bad`

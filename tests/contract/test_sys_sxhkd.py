@@ -38,6 +38,30 @@ def test_daemon_without_config_fails(run, box: Sandbox, script):
     assert "没找到" in r.err, r
 
 
+def test_sxhkd_available_and_doctor(sh, box: Sandbox, script):
+    conf, _files = write_sxhkd_conf(box)
+    missing_env = {**box.bare_env(), "SXHKD_CONF_DIR": conf}
+    r = sh(
+        "import sys/sxhkd\nsys_sxhkd_available || { printf '%s' \"$SXHKD_ERROR\"; exit 1; }",
+        env=missing_env,
+    )
+    r.assert_rc(1)
+    assert "sxhkd 未安装" in r.out, r
+    r = sh("import sys/sxhkd\nsys_sxhkd_doctor", env=missing_env).assert_rc(0)
+    assert "check\tbad\t缺少 sxhkd 命令" in r.out, r
+
+    script("sxhkd", "exit 0\n")
+    env = {"SXHKD_CONF_DIR": conf}
+    sh("import sys/sxhkd\nsys_sxhkd_available", env=env).assert_rc(0)
+    r = sh("import sys/sxhkd\nsys_sxhkd_doctor", env=env).assert_rc(0)
+    assert "check\tok\tsxhkd：加载 5 个配置" in r.out, r
+    r = sh(
+        "import sys/sxhkd\nsys_sxhkd_doctor",
+        env={"SXHKD_CONF_DIR": str(box.home / "missing")},
+    ).assert_rc(0)
+    assert "check\tbad\tsxhkd：" in r.out and "没有任何配置" in r.out, r
+
+
 def test_daemon_without_sxhkd_reports_missing(run, box: Sandbox):
     conf, _files = write_sxhkd_conf(box)
     r = run("sys-sxhkd", env={**box.bare_env(), "SXHKD_CONF_DIR": conf}).assert_rc(1)

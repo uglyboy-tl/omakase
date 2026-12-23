@@ -10,9 +10,7 @@ menu_items() {
   local i key
   for i in "${!MENU_ROOT_KEYS[@]}"; do
     key="${MENU_ROOT_KEYS[$i]}"
-    if [ "$key" = plugins ] && ! layout_plugins_visible; then
-      continue
-    fi
+    layout_page_available "$key" || continue
     printf '%s\n' "${MENU_ROOT_LABELS[$i]}"
   done
 }
@@ -32,7 +30,7 @@ handle_item() {
 }
 
 # 子命令入口：dispatch 把命中的页名放在这个全局变量里，页名本身不进 $@
-# （同 lib/api/power/api.sh，那边也是按 _ARGS_CURRENT_SUBCOMMAND 分发）
+# （同 lib/api/power.sh，那边也是按 _ARGS_CURRENT_SUBCOMMAND 分发）
 page_dispatch() {
   local rc=0
   run_page "${_ARGS_CURRENT_SUBCOMMAND:-}" "$@" || rc=$?
