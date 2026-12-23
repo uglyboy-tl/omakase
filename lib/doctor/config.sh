@@ -2,20 +2,20 @@
 # doctor/config.sh - 配置自省与体检：键枚举、重复键、默认值、生效值检查
 # 只给 `omakase doctor` 用，所以不放在 config.sh（读取链路）里。
 
-import config/engine sys/protocol doctor/report
+import config/engine sys/backend sys/font doctor/report
 
 _doctor_backend_checks() { # 所有带后端域的组件统一走 doctor 协议的 check 行
-  local component domain key kind level msg fix
-  while IFS='|' read -r component domain _ key; do
+  local component _ key kind level msg fix
+  while IFS='|' read -r component _ key; do
     while IFS=$'\t' read -r kind level msg fix; do
       [ "$kind" = check ] || continue
       case "$level" in
-        ok) _ok "$msg" ;;
-        note) _note "$msg" ;;
-        bad) _bad "$msg" "${fix:-改 $key 配置（omakase backend $domain 查看）}" ;;
+        ok) doctor_ok "backend:$component" "$msg" ;;
+        note) doctor_note "backend:$component" "$msg" "$fix" ;;
+        bad) doctor_bad "backend:$component" "$msg" "${fix:-改 $key 配置（omakase sys-backend --list $component 查看）}" ;;
       esac
-    done < <(sys_protocol_call "$component" doctor)
-  done < <(sys_backend_domains)
+    done < <(sys_backend_call "$component" doctor)
+  done < <(sys_backend_components)
 }
 
 # 空白行或注释行（允许行首空白）：配置默认值与 local.conf 都认
@@ -150,12 +150,12 @@ _doctor_conf_value_ok() {
 
 # 本地配置：能解析、不写没声明的 key
 doctor_config_file() {
-  _report_section '配置（生效值；`*` = 被本地配置覆盖）'
+  doctor_report_section config '配置（生效值；`*` = 被本地配置覆盖）'
   if [ ! -f "$OMAKASE_CONF_LOCAL_FILE" ]; then
-    _detail "  本地配置 未创建（$(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")）"
+    doctor_ok config:file "  本地配置 未创建（$(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")）"
     return 0
   fi
-  _detail "  本地配置 $(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")"
+  doctor_ok config:file "  本地配置 $(_shrink_path "$OMAKASE_CONF_LOCAL_FILE")"
   local -A known=()
   local line key
   while IFS= read -r key; do known["$key"]=1; done < <(doctor_conf_keys)
@@ -164,16 +164,22 @@ doctor_config_file() {
     case "$line" in
       *=*) ;;
       *)
-        _bad "本地配置这一行没有 \`=\`：$line" "改成 key=value（含空格的值加引号）或删掉这一行"
+        doctor_bad config:syntax "本地配置这一行没有 \`=\`：$line" "改成 key=value（含空格的值加引号）或删掉这一行"
         continue
         ;;
     esac
     key="${line%%=*}"
     key="${key//[[:space:]]/}"
-    [ -n "${known[$key]:-}" ] || _bad "本地配置里未知 key：$key（不会生效）" "删掉这行；可用键见 defaults/default.conf 与插件 defaults.conf"
+    if [ -z "${known[$key]:-}" ]; then
+      if [ "$key" = osd_backend ]; then
+        doctor_bad "config:$key" "本地配置里旧 key：osd_backend（已改名 notify_backend，不会生效）" "把 osd_backend 改成 notify_backend（值保留或写 auto）"
+      else
+        doctor_bad "config:$key" "本地配置里未知 key：$key（不会生效）" "删掉这行；可用键见 defaults/default.conf 与插件 defaults.conf"
+      fi
+    fi
     # 值含未转义空格却没加引号：source 时会被当成「赋值 + 命令」，整行静默失效
     _doctor_conf_value_ok "${line#*=}" ||
-      _bad "本地配置的值含空格但没加引号（整行不会生效）：$line" '把值包进双引号，如 key="a b"'
+      doctor_bad "config:$key" "本地配置的值含空格但没加引号（整行不会生效）：$line" '把值包进双引号，如 key="a b"'
   done < "$OMAKASE_CONF_LOCAL_FILE"
 }
 
@@ -188,22 +194,22 @@ doctor_config_values() {
   for f in "${conf_files[@]}"; do
     [ -f "$f" ] || continue
     if ! out="$(bash -n "$f" 2>&1)"; then
-      _bad "配置语法错误：$(_shrink_path "$f")：$out" "按 bash -n 报的位置修正语法后重跑 omakase doctor"
+      doctor_bad config:syntax "配置语法错误：$(_shrink_path "$f")：$out" "按 bash -n 报的位置修正语法后重跑 omakase doctor"
     fi
   done
   while IFS= read -r key; do
     case "$(doctor_conf_default "$key")" in '' | *[!0-9]*) continue ;; esac
     omakase_conf_var value "$key" ""
     [ -n "$value" ] || continue
-    case "$value" in *[!0-9]*) _bad "$key 不是数字：$value" "改成非负整数，或删掉这行用默认值" ;; esac
+    case "$value" in *[!0-9]*) doctor_bad "config:$key" "$key 不是数字：$value" "改成非负整数，或删掉这行用默认值" ;; esac
   done < <(doctor_conf_keys)
 
   while IFS= read -r bad; do
-    [ -n "$bad" ] && _bad "默认配置行格式错：$bad" "改回 key=value；仓库/插件自带的交由插件作者修，用户覆盖只写 local.conf"
+    [ -n "$bad" ] && doctor_bad config:defaults "默认配置行格式错：$bad" "改回 key=value；仓库/插件自带的交由插件作者修，用户覆盖只写 local.conf"
   done < <(doctor_conf_bad_defaults)
 
   while IFS= read -r dup; do
-    [ -n "$dup" ] && _bad "$dup 被多个 defaults 文件重复声明（后者覆盖前者）" "只保留一处声明，删掉重复的 defaults 行"
+    [ -n "$dup" ] && doctor_bad "config:$dup" "$dup 被多个 defaults 文件重复声明（后者覆盖前者）" "只保留一处声明，删掉重复的 defaults 行"
   done < <(doctor_conf_duplicate_keys)
 
   _doctor_backend_checks
@@ -212,7 +218,7 @@ doctor_config_values() {
   local dir
   omakase_conf_var dir screenshot_dir ""
   if [ -n "$dir" ] && { [ ! -d "$dir" ] || [ ! -r "$dir" ]; }; then
-    _bad "screenshot_dir 指向的目录不存在或不可读：$dir" "mkdir -p \"$dir\"，或改 screenshot_dir 指向可读目录/留空用默认"
+    doctor_bad config:screenshot_dir "screenshot_dir 指向的目录不存在或不可读：$dir" "mkdir -p \"$dir\"，或改 screenshot_dir 指向可读目录/留空用默认"
   fi
 
   # 字体一个都没装时界面会回退到系统默认，用户不会收到任何提示
@@ -225,22 +231,19 @@ doctor_config_values() {
     printf '%s\n' "$nf"
     omakase_conf_list mono_font_fallback
   )
-  if ! command -v fc-list > /dev/null 2>&1; then
-    _note "缺 fc-list（fontconfig），跳过字体检查"
+  if ! sys_font_available; then
+    doctor_note config:fonts "缺字体工具（fontconfig），跳过字体检查"
     return 0
   fi
-  local font found=0 installed
-  installed="$(fc-list -f '%{family[0]}\n' 2> /dev/null || true)"
+  local font found=0
   for font in "${fonts[@]}"; do
     [ -n "$font" ] || continue
-    # generic family 是别名，fc-list 里不会出现，不能当成「没装」
-    case "$font" in sans | sans-serif | serif | monospace | system-ui) found=1 && break ;; esac
-    if printf '%s\n' "$installed" | grep -Fxq -- "$font"; then
+    if sys_font_installed "$font"; then
       found=1
       break
     fi
   done
-  [ "$found" = 1 ] || _bad "ui_font_family / nerd_font / mono_font_fallback 里的字体一个都没装" "用包管理器装一个候选字体，或把 ui_font_family 改成 fc-list 里已有的字体"
+  [ "$found" = 1 ] || doctor_bad config:fonts "ui_font_family / nerd_font / mono_font_fallback 里的字体一个都没装" "用包管理器装一个候选字体，或把 ui_font_family 改成 fc-list 里已有的字体"
 }
 
 doctor_config_dump() {
@@ -250,7 +253,7 @@ doctor_config_dump() {
     omakase_conf_var value "$key"
     if grep -qE "^[[:space:]]*${key}=" "$OMAKASE_CONF_LOCAL_FILE" 2> /dev/null; then mark=" *"; else mark=""; fi
     printf -v line '  %-24s %s%s' "$key" "${value:-（空）}" "$mark"
-    _detail "$line"
+    doctor_ok "config:$key" "$line"
   done < <(doctor_conf_keys)
 }
 

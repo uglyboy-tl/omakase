@@ -118,10 +118,10 @@ def test_config_set_plugin_default_removes_key(run, box: Sandbox):
 
 
 def test_config_reset_removes_key_and_validates(run, box: Sandbox):
-    write_conf(box, "osd_backend=notify-send\nvolume_step=7\n")
-    run("config", "reset", "osd_backend").assert_rc(0)
+    write_conf(box, "volume_backend=pactl\nvolume_step=7\n")
+    run("config", "reset", "volume_backend").assert_rc(0)
     text = (box.config / "omakase" / "local.conf").read_text()
-    assert "osd_backend=" not in text and "volume_step=7" in text, text
-    assert run("config", "osd_backend").out.strip() == "auto"
+    assert "volume_backend=" not in text and "volume_step=7" in text, text
+    assert run("config", "volume_backend").out.strip() == "auto"
     assert run("config", "reset", "no_such_key").assert_rc(1)
     assert run("config", "reset").assert_rc(1)

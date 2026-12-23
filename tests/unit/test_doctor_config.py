@@ -84,31 +84,22 @@ def test_config_syntax_error_is_reported(sh, box: Sandbox):
     assert "配置语法错误" in r.out, r
 
 
-def test_bad_screenshot_backend_is_reported(sh, box: Sandbox):
-    box.write_conf("screenshot_backend=bogus\n")
-    r = sh("import doctor/config\ndoctor_config_values").assert_rc(0)
-    assert "screenshot_backend" in r.out and "bogus" in r.out, r
-
-
-def test_bad_volume_and_brightness_backend_are_reported(sh, box: Sandbox):
-    box.write_conf("volume_backend=bogus\nbrightness_backend=bogus\n")
-    r = sh("import doctor/config\ndoctor_config_values").assert_rc(0)
-    assert "volume_backend" in r.out and "brightness_backend" in r.out, r
-
-
 def test_bad_locker_backend_is_reported(sh, box: Sandbox):
     box.write_conf("locker_backend=bogus\n")
     r = sh("import doctor/config\ndoctor_config_values").assert_rc(0)
     assert "locker_backend" in r.out and "bogus" in r.out, r
 
 
-def test_missing_screenshot_backend_is_a_note(sh, box: Sandbox):
-    box.write_conf("screenshot_backend=maim\n")
-    r = sh(
-        "import doctor/config\ndoctor_config_values",
-        env=box.bare_env("maim"),
-    ).assert_rc(0)
-    assert "回退 builtin" in r.out, r
+def test_bad_backend_value_is_reported(sh, box: Sandbox):
+    box.write_conf("volume_backend=wpctl2\n")
+    r = sh("import doctor/config\ndoctor_config_values").assert_rc(0)
+    assert "volume_backend" in r.out and "wpctl2" in r.out, r
+
+
+def test_old_osd_backend_key_has_rename_hint(sh, box: Sandbox):
+    box.write_conf("osd_backend=dunstify\n")
+    r = sh("import doctor/config\ndoctor_config_file").assert_rc(0)
+    assert "notify_backend" in r.out and "osd_backend" in r.out, r
 
 
 def test_unquoted_space_in_value_is_reported(sh, box: Sandbox):

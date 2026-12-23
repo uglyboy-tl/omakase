@@ -9,7 +9,7 @@ from support.omakase import Sandbox
 
 PRELUDE = (
     'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
-    "import plugin/query plugin/validate doctor/plugin plugin/run "
+    "import plugin/query plugin/validate plugin/run "
     "plugin/manage plugin/toggle plugin/alias\n"
 )
 
@@ -108,20 +108,6 @@ printf '%s|' "$(slots kbar)" "$(slots nobind)" "$(slots everything)"
     assert r.out == "bar||bindings menu|", r.out
 
 
-def test_doctor_reports_dirs_without_id(sh, box: Sandbox):
-    repo = box.root / "r"
-    plugin_dir(repo, "noid", conf="name=没有 id\nbin=impl\n")
-    r = sh(f"{PRELUDE}doctor_plugin_bad_dirs", env=scan_env(repo, box.root / "u")).assert_rc(0)
-    assert "noid" in r.out, r
-
-
-def test_doctor_reports_repo_dir_name_mismatch(sh, box: Sandbox):
-    repo = box.root / "r"
-    plugin_dir(repo, "wrong-dir", conf="id=right-id\nname=名字\nbin=impl\n")
-    r = sh(f"{PRELUDE}doctor_plugin_bad_dirs", env=scan_env(repo, box.root / "u")).assert_rc(0)
-    assert "目录名必须等于 id" in r.out, r
-
-
 def test_validate_rejects_broken_defaults(sh, box: Sandbox):
     repo = box.root / "r"
     plugin_dir(repo, "badd", files={"defaults.conf": "broken line without equals\n"})
@@ -172,19 +158,6 @@ plugin_alias_owner menu > /dev/null 2>&1 || printf 'menu-not-claimed'
     assert r.out == "aliasplug|orderplug|orderplug|multi|multi|menu-not-claimed", r.out
 
 
-def test_wired_reflects_render_state(sh, box: Sandbox):
-    repo = box.root / "r"
-    plugin_dir(repo, "delta", files={"bindings.sxhkd": "super + y\n\tomakase plugin run delta\n"})
-    env = scan_env(repo, box.root / "u")
-    env["PLUGINS_SXHKD_OUT"] = str(box.config / "omakase" / "hooks" / "plugins.sxhkd")
-    code = f"{PRELUDE}doctor_plugin_wired delta"
-    sh(code, env=env).assert_rc(1)
-    out = box.config / "omakase" / "hooks" / "plugins.sxhkd"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("# omakase plugin: delta\nsuper + y\n")
-    sh(code, env=env).assert_rc(0)
-
-
 def scan_env(repo, user) -> dict[str, str]:
     return {"PLUGINS_REPO_DIR": str(repo), "PLUGINS_USER_DIR": str(user)}
 
@@ -231,18 +204,6 @@ def test_alias_owner_skips_blocked_plugin(sh, box: Sandbox):
     )
     r = sh(f"{PRELUDE}plugin_alias_owner about", env=scan_env(repo, box.root / "u"))
     assert r.rc != 0 and r.out == "", r
-
-
-def test_alias_conflicts_skip_blocked_plugin(sh, box: Sandbox):
-    repo = box.root / "r"
-    plugin_dir(
-        repo,
-        "blocked",
-        conf="id=blocked\nalias=notify\nrequires=definitely_not_a_command\nbin=impl\n",
-    )
-    plugin_dir(repo, "active", conf="id=active\nalias=notify\nbin=impl\n")
-    r = sh(f"{PRELUDE}doctor_plugin_alias_conflicts", env=scan_env(repo, box.root / "u"))
-    assert r.out == "", r
 
 
 def test_alpha_has_no_slots(sh, box: Sandbox):

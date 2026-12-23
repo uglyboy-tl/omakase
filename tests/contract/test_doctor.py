@@ -1,4 +1,4 @@
-"""doctor 整体契约：--json 结构与退出码、人读输出与判定分离。"""
+"""doctor 整体契约：框架分节、--json 结构、退出码与输出分离。"""
 
 from __future__ import annotations
 
@@ -16,10 +16,20 @@ def test_json_has_sections_counts_and_exit_matches_bad(run):
     assert data["ok"] is (data["counts"]["bad"] == 0)
     assert r.rc == (0 if data["ok"] else 1)
     names = [s["name"] for s in data["sections"]]
-    assert "路径" in names and "插件" in names and "壁纸" in names, names
+    assert names == [
+        "核心与路径",
+        "配置",
+        "组件能力",
+        "插件与开关",
+        "主题与渲染",
+        "菜单接线",
+        "产物",
+    ], names
     for section in data["sections"]:
+        assert section["key"]
         for item in section["items"]:
-            assert item["level"] in {"ok", "bad", "note", "info"}
+            assert item["level"] in {"ok", "note", "bad"}
+            assert item["item"]
             assert item["message"]
 
 
@@ -33,7 +43,7 @@ def test_json_reports_bad_config_and_exit_1(run, box: Sandbox):
     config = next(s for s in data["sections"] if s["name"].startswith("配置"))
     bad = [i for i in config["items"] if i["level"] == "bad"]
     assert any("未知 key" in i["message"] for i in bad), bad
-    assert all(i.get("fix") for i in bad), bad
+    assert all(i.get("hint") for i in bad), bad
 
 
 def test_human_exit_code_follows_bad_items(run, box: Sandbox):

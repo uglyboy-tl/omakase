@@ -1,165 +1,167 @@
 #!/usr/bin/env bash
-# doctor/report.sh - 体检结果记录与渲染
+# doctor/report.sh - 统一诊断记录与渲染（唯一输出点）
 #
-# 检查段只调用 _ok / _bad / _note / _detail 记下「状态 + 一句话 + 修复方案」，不直接拼终端输出；
-# 人类可读文本与 --json 都在这里从同一份记录渲染，退出码只看 _REPORT_BAD。
-# 默认人读输出只展示诊断（bad/fix）与提示（note），--verbose 才展开 ok/info 明细；
-# 直接调用某个 doctor_* 段（单测）时未 report_begin，_report_* 退回即时输出。
+# 诊断项固定为 level/item/message/hint 四个字段；人类可读与 JSON 从同一份记录渲染。
+# 直接调用某个检查函数（单测）时未 begin，退回即时人读输出。
 
-_REPORT_COLLECT=0
-_REPORT_FILE=""
-_REPORT_OK=0
-_REPORT_BAD=0
-_REPORT_NOTE=0
-_REPORT_HAS_OUTPUT=0
-_REPORT_VERBOSE=0
+_DOCTOR_COLLECT=0
+_DOCTOR_FORMAT=human
+_DOCTOR_VERBOSE=0
+_DOCTOR_FILE=""
+_DOCTOR_SECTION_KEY=""
+_DOCTOR_SECTION_LABEL=""
+_DOCTOR_OK=0
+_DOCTOR_NOTE=0
+_DOCTOR_BAD=0
+_DOCTOR_HAS_OUTPUT=0
 
 _shrink_path() { printf '%s' "${1/#$HOME/~}"; }
 
-_report_mark() {
-  case "$1" in
-    ok) printf '✓' ;;
-    bad) printf '✗' ;;
-    *) printf '-' ;;
-  esac
+_doctor_clean() {
+  local s="$1"
+  s="${s//$'\t'/ }"
+  s="${s//$'\n'/ }"
+  printf '%s' "$s"
 }
 
-_report_item() { # <ok|bad|note|info|fix> <消息>
-  local level="$1" msg="$2"
-  msg="${msg//$'\t'/ }"
-  msg="${msg//$'\n'/ }"
-  case "$level" in
-    ok) _REPORT_OK=$((_REPORT_OK + 1)) ;;
-    bad) _REPORT_BAD=$((_REPORT_BAD + 1)) ;;
-    note) _REPORT_NOTE=$((_REPORT_NOTE + 1)) ;;
-  esac
-  if [ "$_REPORT_COLLECT" = 1 ]; then
-    printf 'I\t%s\t%s\n' "$level" "$msg" >> "$_REPORT_FILE"
+doctor_report_begin() { # <human|json> [verbose]
+  _DOCTOR_COLLECT=1
+  _DOCTOR_FORMAT="$1"
+  _DOCTOR_VERBOSE="${2:-0}"
+  _DOCTOR_FILE="$(mktemp)"
+  _DOCTOR_SECTION_KEY=""
+  _DOCTOR_SECTION_LABEL=""
+  _DOCTOR_OK=0
+  _DOCTOR_NOTE=0
+  _DOCTOR_BAD=0
+  _DOCTOR_HAS_OUTPUT=0
+}
+
+doctor_report_finish() {
+  if [ "$_DOCTOR_FORMAT" = json ]; then
+    _doctor_emit_json
+  else
+    _doctor_render_human
+  fi
+  rm -f "$_DOCTOR_FILE"
+  _DOCTOR_COLLECT=0
+  _DOCTOR_FILE=""
+}
+
+doctor_report_title() { # <标题>
+  if [ "$_DOCTOR_COLLECT" = 1 ]; then
+    printf 'T\t%s\n' "$(_doctor_clean "$1")" >> "$_DOCTOR_FILE"
+  else
+    printf '%s\n' "$1"
+    _DOCTOR_HAS_OUTPUT=1
+  fi
+}
+
+doctor_report_section() { # <key> <标题>
+  local key="$1" label="$2"
+  [ "$_DOCTOR_SECTION_KEY" = "$key" ] && return 0
+  _DOCTOR_SECTION_KEY="$key"
+  _DOCTOR_SECTION_LABEL="$label"
+  if [ "$_DOCTOR_COLLECT" = 1 ]; then
+    printf 'S\t%s\t%s\n' "$key" "$(_doctor_clean "$label")" >> "$_DOCTOR_FILE"
     return 0
   fi
-  _REPORT_HAS_OUTPUT=1
+  [ "$_DOCTOR_HAS_OUTPUT" = 0 ] || printf '\n'
+  printf '%s\n' "$label"
+  _DOCTOR_HAS_OUTPUT=1
+}
+
+doctor_finding() { # <ok|note|bad> <item> <message> [hint]
+  local level="$1" item msg hint
+  item="$(_doctor_clean "${2:--}")"
+  msg="$(_doctor_clean "$3")"
+  hint="$(_doctor_clean "${4:-}")"
   case "$level" in
-    ok | bad | note) printf '  %s %s\n' "$(_report_mark "$level")" "$msg" ;;
-    fix) printf '      → 修复：%s\n' "$msg" ;;
-    info) printf '%s\n' "$msg" ;;
+    ok) _DOCTOR_OK=$((_DOCTOR_OK + 1)) ;;
+    note) _DOCTOR_NOTE=$((_DOCTOR_NOTE + 1)) ;;
+    bad) _DOCTOR_BAD=$((_DOCTOR_BAD + 1)) ;;
+    *) return 1 ;;
   esac
-}
-
-_ok() { _report_item ok "$*"; }
-_bad() { # <消息> [修复方案]
-  _report_item bad "$1"
-  [ -z "${2:-}" ] || _report_item fix "$2"
-}
-_fix() { _report_item fix "$*"; }
-_note() { _report_item note "$*"; }
-_detail() { _report_item info "$*"; }
-
-_report_title() { # <标题>
-  if [ "$_REPORT_COLLECT" = 1 ]; then
-    printf 'T\t%s\n' "$1" >> "$_REPORT_FILE"
-  else
-    printf '%s\n' "$1"
-    _REPORT_HAS_OUTPUT=1
+  if [ "$_DOCTOR_COLLECT" = 1 ]; then
+    printf 'F\t%s\t%s\t%s\t%s\t%s\n' "$_DOCTOR_SECTION_KEY" "$level" "$item" "$msg" "$hint" >> "$_DOCTOR_FILE"
+    return 0
   fi
+  _DOCTOR_HAS_OUTPUT=1
+  case "$level" in
+    ok) printf '  ✓ %s\n' "$msg" ;;
+    note) printf '  - %s\n' "$msg" ;;
+    bad) printf '  ✗ %s\n' "$msg" ;;
+  esac
+  [ -z "$hint" ] || printf '      → 修复：%s\n' "$hint"
 }
 
-_report_section() { # <分节标题>
-  if [ "$_REPORT_COLLECT" = 1 ]; then
-    printf 'S\t%s\n' "$1" >> "$_REPORT_FILE"
-  else
-    [ "$_REPORT_HAS_OUTPUT" = 0 ] || printf '\n'
-    printf '%s\n' "$1"
-    _REPORT_HAS_OUTPUT=1
-  fi
-}
+doctor_ok() { doctor_finding ok "$1" "$2" ""; }
+doctor_note() { doctor_finding note "$1" "$2" "${3:-}"; }
+doctor_bad() { doctor_finding bad "$1" "$2" "${3:-}"; }
 
-_report_begin() { # <human|json> [verbose]
-  _REPORT_COLLECT=1
-  _REPORT_FORMAT="$1"
-  _REPORT_VERBOSE="${2:-0}"
-  _REPORT_FILE="$(mktemp)"
-  _REPORT_OK=0
-  _REPORT_BAD=0
-  _REPORT_NOTE=0
-  _REPORT_HAS_OUTPUT=0
-}
-
-_report_finish() {
-  if [ "$_REPORT_FORMAT" = json ]; then
-    _report_emit_json
-  else
-    _report_render_human
-  fi
-  rm -f "$_REPORT_FILE"
-  _REPORT_COLLECT=0
-  _REPORT_FILE=""
-}
-
-_report_render_human() {
-  local kind a b section="" section_open=0 show
-  while IFS=$'\t' read -r kind a b; do
+_doctor_render_human() {
+  local kind key level item msg hint section_open=0 show
+  while IFS=$'\t' read -r kind key level item msg hint; do
     case "$kind" in
-      T) printf '%s\n' "$a" ;;
+      T) printf '%s\n' "$key" ;;
       S)
-        section="$a"
+        _DOCTOR_SECTION_LABEL="$level"
         section_open=0
         ;;
-      I)
+      F)
         show=0
-        case "$a" in
-          bad | note | fix) show=1 ;;
-          ok | info)
-            if [ "$_REPORT_VERBOSE" = 1 ]; then
-              show=1
-            fi
-            ;;
+        case "$level" in
+          bad | note) show=1 ;;
+          ok) [ "$_DOCTOR_VERBOSE" = 1 ] && show=1 ;;
         esac
         [ "$show" = 1 ] || continue
         if [ "$section_open" = 0 ]; then
-          printf '\n%s\n' "$section"
+          printf '\n%s\n' "$_DOCTOR_SECTION_LABEL"
           section_open=1
         fi
-        case "$a" in
-          ok | bad | note) printf '  %s %s\n' "$(_report_mark "$a")" "$b" ;;
-          fix) printf '      → 修复：%s\n' "$b" ;;
-          info) printf '%s\n' "$b" ;;
+        case "$level" in
+          ok) printf '  ✓ %s\n' "$msg" ;;
+          note) printf '  - %s\n' "$msg" ;;
+          bad) printf '  ✗ %s\n' "$msg" ;;
         esac
+        [ -z "$hint" ] || printf '      → 修复：%s\n' "$hint"
         ;;
     esac
-  done < "$_REPORT_FILE"
-  printf '\n体检：✓ %s 项通过，✗ %s 项异常，- %s 条提示\n' "$_REPORT_OK" "$_REPORT_BAD" "$_REPORT_NOTE"
+  done < "$_DOCTOR_FILE"
+  printf '\n体检：✓ %s 项通过，✗ %s 项异常，- %s 条提示\n' "$_DOCTOR_OK" "$_DOCTOR_BAD" "$_DOCTOR_NOTE"
 }
 
-_report_emit_json() {
-  python3 - "$_REPORT_FILE" << 'PY'
+_doctor_emit_json() {
+  python3 - "$_DOCTOR_FILE" << 'PY'
 import json
 import sys
 
 title = ""
 version = ""
 sections = []
+by_key = {}
+counts = {"ok": 0, "note": 0, "bad": 0}
 for raw in open(sys.argv[1], encoding="utf-8"):
-    parts = raw.rstrip("\n").split("\t", 2)
+    parts = raw.rstrip("\n").split("\t", 5)
     if not parts:
         continue
     kind = parts[0]
     if kind == "T":
         title = parts[1] if len(parts) > 1 else ""
         version = title.split(" ", 1)[1] if " " in title else title
-    elif kind == "S":
-        sections.append({"name": parts[1] if len(parts) > 1 else "", "items": []})
-    elif kind == "I" and len(parts) == 3 and sections:
-        level, message = parts[1], parts[2]
-        if level == "fix":
-            if sections[-1]["items"]:
-                sections[-1]["items"][-1]["fix"] = message
-        else:
-            sections[-1]["items"].append({"level": level, "message": message})
-
-counts = {"ok": 0, "bad": 0, "note": 0}
-for section in sections:
-    for item in section["items"]:
-        level = item["level"]
+    elif kind == "S" and len(parts) >= 3:
+        section = {"key": parts[1], "name": parts[2], "items": []}
+        sections.append(section)
+        by_key[parts[1]] = section
+    elif kind == "F" and len(parts) >= 5:
+        key, level, item, message = parts[1], parts[2], parts[3], parts[4]
+        hint = parts[5] if len(parts) > 5 else ""
+        if key not in by_key:
+            continue
+        row = {"level": level, "item": item, "message": message}
+        if hint:
+            row["hint"] = hint
+        by_key[key]["items"].append(row)
         if level in counts:
             counts[level] += 1
 print(

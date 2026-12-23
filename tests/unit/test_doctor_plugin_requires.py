@@ -1,26 +1,10 @@
-"""doctor 的插件 requires：空列占位与 plugin/toggle 覆盖关系。"""
+"""doctor 的插件扫描列与 requires 依赖行。"""
 
 from __future__ import annotations
 
 from support.omakase import Sandbox
 
-PRELUDE = "import doctor/cli\n"
-
-
-def test_requires_covers_examples(sh):
-    rows = [
-        # <plugin> <toggle> <期望 rc>
-        ("a|b", "a|b", 0),
-        ("a", "a", 0),
-        ("a|b", "a b", 0),
-        ("a b", "a b", 0),
-        ("a|b", "", 1),
-        ("a", "a|b", 1),
-        ("a b", "a", 1),
-    ]
-    lines = "\n".join(f"_requires_covers {p!r} {t!r} && echo ok || echo bad" for p, t, _ in rows)
-    out = sh(PRELUDE + lines).assert_rc(0)
-    assert out.out.splitlines() == ["ok" if rc == 0 else "bad" for _, _, rc in rows], out
+PRELUDE = "import doctor/deps doctor/plugin\n"
 
 
 def test_plugin_scan_keeps_requires_when_bin_empty(sh, box: Sandbox):
