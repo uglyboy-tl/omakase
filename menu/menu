@@ -8,6 +8,7 @@ source "${BASH_SOURCE[0]%/*}/page.sh"
 
 menu_items() {
   local i key
+  _layout_prefetch_group_available root
   for i in "${!MENU_ROOT_KEYS[@]}"; do
     key="${MENU_ROOT_KEYS[$i]}"
     layout_page_available "$key" || continue

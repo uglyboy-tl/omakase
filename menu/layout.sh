@@ -4,15 +4,15 @@
 # 同一 shell 里重复 source 直接忽略（与 core/import.sh 的去重语义一致）
 declare -p MENU_PAGE_KEYS &> /dev/null && return 0
 
-# 页面表：页名|标签|归属(root|父页名)|说明|能力检查命令（空 = 恒可用）
+# 页面表：页名|标签|归属(root|父页名)|说明|能力检查命令（空 = 恒可用；devices/toggles 由第一方插件固定提供内容）
 MENU_PAGE_TABLE=(
   'appearance|外观|root|主题 / 壁纸 / 字体|'
-  'devices|设备|root|无线网络 / 蓝牙 / 音频输出|plugin menu --page devices'
+  'devices|设备|root|无线网络 / 蓝牙 / 音频输出|'
   'system|系统|root|默认应用 / 后端配置 / 快捷键 / 体检|'
   'plugins|插件|root|插件提供的功能入口|plugin menu --unplaced'
-  'toggles|开关|root|插件提供的开关|plugin menu --toggles'
+  'toggles|开关|root|插件提供的开关|'
   'about|关于|root|关于|'
-  'theme|主题|appearance|换主题|ui-theme'
+  'theme|主题|appearance|换主题|'
   'wallpaper|壁纸|appearance|换壁纸|ui-wallpaper'
   'interface-font|界面字体|appearance|换界面字体|ui-font'
   'terminal-font|终端字体|appearance|换终端字体|ui-font'
@@ -59,13 +59,13 @@ layout_page_name() {
   return 1
 }
 
-# 可用性结果缓存：按检查命令缓存，同页内多个子页复用，避免重复起 omakase
+# 可用性结果缓存：按检查命令缓存，避免重复起 omakase
 declare -gA _LAYOUT_AVAIL_CACHE=()
 
 _layout_check_available() { # <能力检查命令，如 "ui-font" / "plugin menu --toggles">
   local cmd="${1:-}" rc=0
   [ -n "$cmd" ] || return 0
-  if [ -n "${_LAYOUT_AVAIL_CACHE["$cmd"]:-}" ]; then
+  if [ -n "${_LAYOUT_AVAIL_CACHE["$cmd"]+x}" ]; then
     return "${_LAYOUT_AVAIL_CACHE["$cmd"]}"
   fi
   local -a args=()
@@ -75,15 +75,15 @@ _layout_check_available() { # <能力检查命令，如 "ui-font" / "plugin menu
   return "$rc"
 }
 
-# 并行探测一组页面声明的能力检查命令，避免多个 omakase 串行等待
-_layout_prefetch_group_available() { # <组名>
-  local i cmd rc pids=()
+# 并行探测一组页面声明的能力检查命令，避免多个 omakase 串行等待；root 为首页各页
+_layout_prefetch_group_available() { # <组名|root>
+  local i cmd rc pids=() entry
   local -A seen=()
   for i in "${!MENU_PAGE_KEYS[@]}"; do
     [ "${MENU_PAGE_GROUPS[$i]}" = "${1:-}" ] || continue
     cmd="${MENU_PAGE_AVAIL[$i]:-}"
     [ -n "$cmd" ] || continue
-    [ -z "${_LAYOUT_AVAIL_CACHE["$cmd"]:-}" ] || continue
+    [ -n "${_LAYOUT_AVAIL_CACHE["$cmd"]+x}" ] && continue
     [ -z "${seen["$cmd"]:-}" ] || continue
     seen["$cmd"]=1
     local -a args=()
@@ -102,6 +102,7 @@ _layout_prefetch_group_available() { # <组名>
 # <页名>：对应能力是否可用；不可用则菜单不展示
 layout_page_available() {
   local key="${1:-}" i j avail has_child=0
+  local -a children=()
   for i in "${!MENU_PAGE_KEYS[@]}"; do
     [ "${MENU_PAGE_KEYS[$i]}" = "$key" ] || continue
     avail="${MENU_PAGE_AVAIL[$i]:-}"
@@ -112,12 +113,17 @@ layout_page_available() {
     for j in "${!MENU_PAGE_KEYS[@]}"; do
       [ "${MENU_PAGE_GROUPS[$j]}" = "$key" ] || continue
       has_child=1
-      layout_page_available "${MENU_PAGE_KEYS[$j]}" && return 0
+      children+=("${MENU_PAGE_KEYS[$j]}")
+      # 任一直接子页恒可用时，整组恒可用，不探测其他子页
+      [ -n "${MENU_PAGE_AVAIL[$j]:-}" ] || return 0
     done
-    [ "$has_child" = 1 ] && return 1
-    return 0
+    break
   done
-  return 0
+  [ "$has_child" = 1 ] || return 0
+  for key in "${children[@]}"; do
+    layout_page_available "$key" && return 0
+  done
+  return 1
 }
 
 # <组名> → 依次打印该组的「页名<TAB>标签」（按页面表顺序；不可用页不展示）
