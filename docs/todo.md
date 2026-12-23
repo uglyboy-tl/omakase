@@ -30,7 +30,7 @@
 - [x] **requires 描述文件清理**：删除 `lib/requires.sh`、`lib/requires.conf` 与文件型 `*.requires.conf`；必要依赖信息直接写在对应代码里；`ui-font` 的 fontconfig / ImageMagick 依赖分别由 `lib/sys/font.sh`、`lib/sys/imagemagick.sh` 提供；系统能力继续由各自 `doctor` check 行输出，插件/开关/渲染声明不变。
 - [x] **`xprop` 依赖判定**：`sys/session` 为硬依赖（检查并在 doctor 报出），screensaver 全屏检测与 night-light 等 WM 为软降级，依赖信息直接写在各自代码里；不再维护集中依赖清单或单独建系统级条目。
 - [x] **主题适配组件化**：第三方应用渲染声明与模板收进 `plugins/theme-templates/`（`render.conf` + `templates/`）；菜单 rofi 模板归 `menu/templates/` + `menu/render.conf`；`themes/` 只留主题数据与 `render.py`。
-- [x] **`ui-theme` 切换延迟优化**：删除 `themes/cli` 子进程与 `plugin theme` manifest 协议；`lib/theme/engine.sh` 在同进程解析 `menu/render.conf` + active 插件 `render.conf`，解析时缓存目标/模板/输出路径；签名改为单次 `cat + cksum`，并用 `python3 -S`；同名路径通过 `REPLY` 取签名，不再因命令替换重复装载目标，也延迟加载 `api/notify`。当前约 full 5.7x / same 2.7x（见 `tests/perf/budgets.txt`）；旧 FIFO manifest 预取方案随 manifest 删除作废。
+- [x] **`ui-theme` 切换延迟优化**：删除 `themes/cli` 子进程与 `plugin theme` manifest 协议；`lib/theme/engine.sh` 在同进程解析 `menu/render.conf` + active 插件 `render.conf`，解析时缓存目标/模板/输出路径；签名改为单次 `cat + cksum`，并用 `python3 -S`；同名路径通过 `REPLY` 取签名，不再因命令替换重复装载目标，也延迟加载 `api/notify`。当前约 full 5.9x / same 2.9x（见 `tests/perf/budgets.txt`）；旧 FIFO manifest 预取方案随 manifest 删除作废。
 - 暂不做：通用 session/screensaver hook、wallpaper/font/screensaver 插件化、第一方插件停用接口（已删除）。
 
 ## 架构边界清理
