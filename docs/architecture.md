@@ -51,7 +51,8 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 - **外部依赖收口（核心规范）**：除项目级基线依赖（coreutils、util-linux、procps、bash、python3、systemd/X11 等）外，
   所有对外部工具和系统服务的依赖都收敛在 `lib/sys/` 中；需要新外部能力时先加对应 `sys` 模块与 `available`/能力查询，
   调用方在动作前就能判定功能是否可用，再决定降级或明确失败，不直接尝试外部命令再猜错误。
-  明确例外：`plugins/` 可通过自身 `requires` 声明依赖；`menu/` 的 `rofi`/`fzf` UI 后端与 `bin/omakase-setup`
+  明确例外：`plugins/` 可通过自身 `requires` 声明依赖；`menu/` 的 `rofi`/`fzf` UI 后端、
+  `ui-popup` 的可选定位探测（`xdotool` / `xrandr` / `bspc`，缺失即降级）与 `bin/omakase-setup`
   的独立零依赖脚本；`doctor` 的只读诊断探针。其他位置出现新的外部依赖视为需要迁移或重新评审。
 - `lib/` 可以内部互相 import，但不得反向依赖 `menu/`、`themes/`、`plugins/`、`services/`。
 - 依赖方向是单向的：调用方知道接口，被调用方不知道调用方；核心能力不感知具体插件或前端。

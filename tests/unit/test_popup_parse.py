@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-PRELUDE = "import ui-polybar-popup\n"
+PRELUDE = "import ui-popup\n"
 
 XRANDR = """Screen 0: minimum 8 x 8, current 3440 x 1440, maximum 16384 x 16384
 DP-0 connected primary 2560x1440+0+0 (normal left inverted right x axis y axis) 800mm x 450mm
@@ -57,42 +57,46 @@ def test_parse_pointer_rejects_garbage(sh):
     assert out == "[][]", out
 
 
-BARS = """WINDOW=1
-X=10
-Y=5
-WIDTH=3420
-HEIGHT=36
-WINDOW=2
-X=10
-Y=1399
-WIDTH=3420
-HEIGHT=36
-"""
-
-
-def test_parse_bars_picks_the_bar_under_the_pointer(sh):
+def test_parse_bar_reads_geometry(sh):
     out = run(
         sh,
-        "POPUP_PTR_X=700 POPUP_PTR_Y=1400\n"
-        '_popup_parse_bars\nprintf "%s %s %s %s" "$POPUP_BAR_X" "$POPUP_BAR_Y" "$POPUP_BAR_W" "$POPUP_BAR_H"',
-        BARS,
+        '_popup_parse_bar\nprintf "%s %s %s %s" "$POPUP_BAR_X" "$POPUP_BAR_Y" "$POPUP_BAR_W" "$POPUP_BAR_H"',
+        "WINDOW=1\nX=10\nY=-5\nWIDTH=3420\nHEIGHT=36\n",
     )
-    assert out == "10 1399 3420 36", out
+    assert out == "10 -5 3420 36", out
 
 
-def test_parse_bars_defaults_to_first_bar(sh):
-    """指针不在任何 bar 上（比如在窗口里点）时用第一条，交给 popup_compute 退到右边缘。"""
-    out = run(
-        sh,
-        "POPUP_PTR_X=700 POPUP_PTR_Y=800\n"
-        '_popup_parse_bars\nprintf "%s %s" "$POPUP_BAR_X" "$POPUP_BAR_Y"',
-        BARS,
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "WINDOW=1\nX=abc\nY=5\nWIDTH=3420\nHEIGHT=36\n",
+        "X=10\nY=5\nWIDTH=3420\n",
+        "X=10\nY=5\nWIDTH=-1\nHEIGHT=36\n",
+    ],
+)
+def test_parse_bar_rejects_bad_geometry(sh, text: str):
+    sh(PRELUDE + "_popup_parse_bar", stdin=text).assert_rc(1)
+
+
+def test_bar_raw_extracts_pointer_window(sh, box, script):
+    script(
+        "xdotool",
+        """case "$1" in
+  getmouselocation) printf 'WINDOW=123\\nX=700\\nY=20\\n' ;;
+  getwindowgeometry) printf 'WINDOW=123\\nX=10\\nY=5\\nWIDTH=3420\\nHEIGHT=36\\n' ;;
+esac
+""",
     )
-    assert out == "10 5", out
+    r = sh(PRELUDE + "DISPLAY=:0 _popup_bar_raw").assert_rc(0)
+    assert r.out_lines == ["WINDOW=123", "X=10", "Y=5", "WIDTH=3420", "HEIGHT=36"], r
 
 
-def test_parse_bars_fails_on_empty_input(sh):
-    sh(PRELUDE + "POPUP_PTR_X=1 POPUP_PTR_Y=1\n_popup_parse_bars", stdin="").assert_rc(1)
+@pytest.mark.parametrize("loc", ["WINDOW=abc", "WINDOW=0", ""])
+def test_bar_raw_ignores_missing_or_invalid_window(sh, box, script, loc: str):
+    script("xdotool", f"printf '{loc}\\n'\n")
+    r = sh(PRELUDE + "DISPLAY=:0 _popup_bar_raw").assert_rc(0)
+    assert r.out == "", r
 
 
 DISPLAYS = ["DP-0 +0 +0 2560 1440", "HDMI-1 +2560 +0 880 600"]

@@ -48,7 +48,7 @@ _register_commands() {
   args.add_subcommand_from ui-wallpaper ui-wallpaper "动态壁纸 ui-wallpaper [--list|--current|--preview <名|all>|--refresh|--set-image <路径>] [风格名]（all 为保留值）" wallpaper_cli
   args.add_subcommand_from ui-font ui-font "换字体 ui-font [--scope interface|terminal] [--list|--current] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
-  args.add_subcommand_from ui-polybar-popup ui-polybar-popup "弹窗 ui-polybar-popup <theme.rasi> [--width <px>] -- <rofi 参数>：按 polybar 位置直接弹 rofi" ui_polybar_popup_cli
+  args.add_subcommand_from ui-popup ui-popup "弹窗 ui-popup <theme.rasi> [--width <px>] -- <rofi 参数>：按指针所在 bar 的位置直接弹 rofi" ui_popup_cli
 
   args.add_subcommand_exec doctor "分段体检（--json 机器可读；子命令 deps / artifacts）" "$OMAKASE_HOME/lib/doctor/cli.sh"
 

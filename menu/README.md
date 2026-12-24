@@ -36,7 +36,7 @@
 - 页面流程在 `page.sh`（`page_boot` / `page_pick` / `page_loop`），界面后端接口在 `ui.sh`：`--gui` / `--tui` 经 `UI_BACKEND_BY_MODE` 映射到具体后端（当前 `gui -> rofi`、`tui -> fzf`），也可用 `--rofi` / `--fzf` 直接指定。
 - `ui_show [--prompt] [--font-size] (--file <路径> | -- <命令...>)` 统一负责内容捕获/临时文件清理/展示/返回码；具体软件调用、主题/图标协议、ANSI 渲染、加载提示都在 `backends/rofi.sh` 与 `backends/fzf.sh`，业务页面只调 `ui_select` / `ui_show` / `ui_run_with_loading` 和中性能力查询。
 - 未来切换前端：新增 `menu/backends/<name>.sh` 并登记到 `UI_BACKENDS`；要让 `--gui` / `--tui` 指向它，只改 `UI_BACKEND_BY_MODE`。`page.sh`、页面和 `omakase` 业务命令不需要调整。
-- 这里的范围只限 menu：rofi 还被 menu 之外的界面组件直接使用（如 `lib/ui-polybar-popup.sh`、插件弹窗、主题生成的 rasi 产物），全量更换桌面 UI 时需要一并调整。
+- 这里的范围只限 menu：rofi 还被 menu 之外的界面组件直接使用（如 `lib/ui-popup.sh`、插件弹窗、主题生成的 rasi 产物），全量更换桌面 UI 时需要一并调整。
 
 ## 命令输出约定
 

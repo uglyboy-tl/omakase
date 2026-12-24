@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-PRELUDE = "import ui-polybar-popup\n"
+PRELUDE = "import ui-popup\n"
 
 BASELINE = {
     "POPUP_W": "400",
@@ -112,6 +112,39 @@ def test_theme_str_shape(sh):
         "window { location: north west; anchor: north west; width: 400px; "
         "x-offset: 1400px; y-offset: 46px; }"
     ), r
+
+
+def test_pick_display_rejects_small_window(sh):
+    code = f"""{PRELUDE}
+POPUP_DISPLAYS=("DP-0 0 0 3440 1440")
+POPUP_BAR_X=100 POPUP_BAR_Y=100 POPUP_BAR_W=800 POPUP_BAR_H=600
+POPUP_PTR_X=700 POPUP_PTR_Y=200
+_popup_pick_display
+printf '%s,%s,%s,%s' "$POPUP_BAR_X" "$POPUP_BAR_Y" "$POPUP_BAR_W" "$POPUP_BAR_H"
+"""
+    assert sh(code).assert_rc(0).out == "0,0,3440,0"
+
+
+def test_pick_display_rejects_too_tall_window(sh):
+    code = f"""{PRELUDE}
+POPUP_DISPLAYS=("DP-0 0 0 3440 1440")
+POPUP_BAR_X=0 POPUP_BAR_Y=0 POPUP_BAR_W=3440 POPUP_BAR_H=800
+POPUP_PTR_X=700 POPUP_PTR_Y=200
+_popup_pick_display
+printf '%s,%s,%s,%s' "$POPUP_BAR_X" "$POPUP_BAR_Y" "$POPUP_BAR_W" "$POPUP_BAR_H"
+"""
+    assert sh(code).assert_rc(0).out == "0,0,3440,0"
+
+
+def test_pick_display_filters_on_pointer_display(sh):
+    code = f"""{PRELUDE}
+POPUP_DISPLAYS=("DP-0 0 0 3440 1440" "HDMI-1 3440 0 1920 1080")
+POPUP_BAR_X=0 POPUP_BAR_Y=0 POPUP_BAR_W=5000 POPUP_BAR_H=800
+POPUP_PTR_X=4000 POPUP_PTR_Y=100
+_popup_pick_display
+printf '%s,%s,%s,%s,%s' "$POPUP_DISPLAY_NAME" "$POPUP_BAR_X" "$POPUP_BAR_Y" "$POPUP_BAR_W" "$POPUP_BAR_H"
+"""
+    assert sh(code).assert_rc(0).out == "HDMI-1,3440,0,1920,0"
 
 
 def test_without_graphical_session_nothing_is_collected(sh):

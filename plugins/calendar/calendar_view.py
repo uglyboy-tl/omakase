@@ -49,10 +49,10 @@ def month_grid(year, month):
 
 
 def run_rofi(prompt, entries, rows, selected_row):
-    # 定位与宽度由 ui-polybar-popup 统一处理：读 calendar.rasi 的 window width 并直接启动 rofi
+    # 定位与宽度由 ui-popup 统一处理：读 calendar.rasi 的 window width 并直接启动 rofi
     cmd = [
         "omakase",
-        "ui-polybar-popup",
+        "ui-popup",
         THEME,
         "--",
         "-dmenu",
@@ -137,9 +137,9 @@ def run_rofi(prompt, entries, rows, selected_row):
     try:
         proc = subprocess.run(cmd, input="\n".join(entries), text=True, capture_output=True)
     except OSError as exc:
-        sys.stderr.write(f"calendar-view.py: 无法启动 omakase ui-polybar-popup：{exc}\n")
+        sys.stderr.write(f"calendar-view.py: 无法启动 omakase ui-popup：{exc}\n")
         raise SystemExit(1) from exc
-    popup_error = proc.returncode == 1 and "omakase ui-polybar-popup:" in proc.stderr
+    popup_error = proc.returncode == 1 and "omakase ui-popup:" in proc.stderr
     if proc.returncode not in (0, 1) or popup_error:
         message = (
             proc.stderr.strip() or f"calendar-view.py: 弹窗启动失败（退出码 {proc.returncode}）"

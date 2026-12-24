@@ -78,9 +78,9 @@
 - [ ] 插件弹窗菜单与 rofi 解耦：插件中直接弹 rofi 的菜单（如 calendar / launcher / powermenu /
       wifi / bluetooth / audio-output / default-apps 等）后续评估改为经 `omakase menu --gui` 或统一
       界面接口调用，让功能与具体展示后端解耦。
-- [ ] `lib/ui-polybar-popup.sh` 与 rofi 解耦：它目前直接启动 rofi 处理弹窗定位，后续与插件弹窗一起
+- [ ] `lib/ui-popup.sh` 与 rofi 解耦：它目前直接启动 rofi 处理弹窗定位，后续与插件弹窗一起
       评估统一的界面调用入口与后端适配方式。
-- [ ] **`ui-polybar-popup` 改造成 `sys/polybar-popup`**：当前直接调用 `bspc`/`xdotool`/`xrandr` 采集几何并 exec `rofi`；弹窗定位语义较特殊，先记录，后续单独讨论统一界面入口后再迁移。
+- [x] **`ui-popup` 定位通用化**：去掉 Polybar 类名假设，改用指针所在窗口几何并按尺寸校验 bar；`xdotool`/`xrandr`/`bspc` 作为 UI 定位适配器可选探测，缺了降级，不拆新 sys 模块。
 - [ ] menu 页面结构复用：toggles / backends / plugins 的「列表 → 按 index 回查 → 执行动作」结构相似，
       后续评估统一页面模型或公共 helper。
 - [x] 主题/壁纸页与 keys 结构复核：theme / wallpaper / interface-font / terminal-font 已统一走 `page_pick`；keys 页是执行选中命令而非设置值，保留 `ui_select` 专用分支，不强行统一。

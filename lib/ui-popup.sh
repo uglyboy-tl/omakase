@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# ui-polybar-popup.sh - 弹窗定位：让 rofi 跟着 polybar 的实际位置走
+# ui-popup.sh - 弹窗定位：让 rofi 跟着指针所在 bar 的实际位置走
 #
 # 位置全部从别处现读，不写死：
-#   纵向：bar 的几何（顶部就贴下面、底部就贴上面）
-#   横向：点击点居中 —— polybar 不对外暴露模块坐标（click-left 与 %{A1:} 都只给按钮号），
-#         点击瞬间指针必然落在被点的模块内，这是唯一不用猜模块宽度的横向信息源。
-#   边距：取 bspwm 的 window_gap —— 页面边距用整值（跟 bspwm 的窗口一致），
-#         弹窗与 bar 之间用一半（比 bspwm 的缝隙小，让人看出它是从 bar 上长出来的）。
-# 太靠边时夹取到显示器内，永不抛出屏幕；指针不在 bar 上时退到 bar 右端作为中心点。
+#   纵向：指针所在 bar 窗口的几何（顶部就贴下面、底部就贴上面）
+#   横向：点击点居中 —— bar 不对外暴露模块坐标，点击瞬间指针必然落在被点的模块内
+#   边距：有 bspwm 时取 window_gap（页面边距用整值，与 bar 的间距用一半）；否则用默认值
+# 指针所在窗口只有横跨屏幕大部分且足够薄/长时才当作 bar，否则按无 bar 降级。
+# 太靠边时夹取到显示器内，永不抛出屏幕；指针不在 bar 上时退到 bar/显示器右端作为中心点。
 #
 # 直接启动 rofi：<theme.rasi> [--width <px>] -- <rofi 参数...>。
 # 宽度默认读主题顶层 window 的直接 width: <N>px；--width 用于动态宽度（按项数算宽度时）。
 # 无图形会话或取不到几何时仍启动 rofi，只是不加定位参数，落到主题里的默认位置。
 #
-# 三路采集（bspc / xdotool / xrandr）互不依赖，用进程替换并行跑，
-# 读 fd 时才等；每路只输出原始文本，解析统一放父进程（子 shell 改不了全局量）。
+# 采集（bspc / xdotool / xrandr）是 UI 定位的可选探测，缺了就降级；
+# 进程替换并行跑，读 fd 时才等；每路只输出原始文本，解析统一放父进程。
 
 import core/args core/console
 
@@ -66,11 +65,14 @@ _popup_gap_raw() {
   bspc config window_gap 2> /dev/null
 }
 
-# 一次调用同时拿窗口列表与几何：xdotool 会把子命令串联，输出依次拼接
-_popup_bars_raw() {
+# 取指针所在窗口的几何；它是不是 bar 由 _popup_pick_display 按尺寸判断
+_popup_bar_raw() {
   [ -n "${DISPLAY:-}" ] || return 0
   command -v xdotool > /dev/null 2>&1 || return 0
-  xdotool search --onlyvisible --class Polybar getwindowgeometry --shell %@ 2> /dev/null
+  local win
+  win="$(xdotool getmouselocation --shell 2> /dev/null | sed -n 's/^WINDOW=//p;q')"
+  case "$win" in '' | 0 | *[!0-9]*) return 0 ;; esac
+  xdotool getwindowgeometry --shell "$win" 2> /dev/null
 }
 
 _popup_pointer_raw() {
@@ -104,32 +106,22 @@ _popup_parse_pointer() {
   esac
 }
 
-# stdin 是 xdotool 串联输出的多组 WINDOW/X/Y/WIDTH/HEIGHT；指针落在哪个窗口就以它为准
-_popup_parse_bars() {
+# stdin 是 xdotool getwindowgeometry --shell 的单窗口几何
+_popup_parse_bar() {
   POPUP_BAR_X=0 POPUP_BAR_Y=0 POPUP_BAR_W=0 POPUP_BAR_H=0
-  local line x="" y="" w="" h="" found=""
+  local line x="" y="" w="" h=""
   while IFS= read -r line; do
     case "$line" in
-      WINDOW=*) x="" y="" w="" h="" ;;
       X=*) x="${line#*=}" ;;
       Y=*) y="${line#*=}" ;;
       WIDTH=*) w="${line#*=}" ;;
-      HEIGHT=*)
-        h="${line#*=}"
-        # bar 可能落在负坐标的显示器上，这里只判非空，数字校验交给下面的算术
-        [ -n "$x" ] && [ -n "$y" ] && [ -n "$w" ] && [ -n "$h" ] || continue
-        [ -n "$found" ] || found="$x $y $w $h"
-        if [ -n "$POPUP_PTR_X" ] && [ -n "$POPUP_PTR_Y" ] &&
-          [ "$POPUP_PTR_X" -ge "$x" ] && [ "$POPUP_PTR_X" -lt $((x + w)) ] &&
-          [ "$POPUP_PTR_Y" -ge "$y" ] && [ "$POPUP_PTR_Y" -lt $((y + h)) ]; then
-          found="$x $y $w $h"
-          break
-        fi
-        ;;
+      HEIGHT=*) h="${line#*=}" ;;
     esac
   done
-  [ -n "$found" ] || return 1
-  read -r POPUP_BAR_X POPUP_BAR_Y POPUP_BAR_W POPUP_BAR_H <<< "$found"
+  [ -n "$x" ] && [ -n "$y" ] && [ -n "$w" ] && [ -n "$h" ] || return 1
+  [[ $x =~ ^-?[0-9]+$ ]] && [[ $y =~ ^-?[0-9]+$ ]] &&
+    [[ $w =~ ^[0-9]+$ ]] && [[ $h =~ ^[0-9]+$ ]] || return 1
+  POPUP_BAR_X="$x" POPUP_BAR_Y="$y" POPUP_BAR_W="$w" POPUP_BAR_H="$h"
 }
 
 # stdin 是 xrandr --current，或 xdotool getdisplaygeometry 的 "w h"；结果进 POPUP_DISPLAYS
@@ -183,13 +175,13 @@ _popup_probe() {
   POPUP_GAP_RAW=""
   exec 3< <(_popup_gap_raw)
   exec 4< <(_popup_pointer_raw)
-  exec 5< <(_popup_bars_raw)
+  exec 5< <(_popup_bar_raw)
   exec 6< <(_popup_displays_raw)
 
   IFS= read -r POPUP_GAP_RAW <&3 || POPUP_GAP_RAW=""
   exec 3<&-
   _popup_parse_pointer <&4
-  _popup_parse_bars <&5 || true
+  _popup_parse_bar <&5 || true
   _popup_parse_displays <&6
   exec 4<&- 5<&- 6<&-
 }
@@ -205,17 +197,27 @@ _popup_apply_gap() {
   esac
 }
 
-# 参考点（bar 中心，没 bar 就用指针）选显示器；没 bar 时把整条显示器宽度当 bar
+# 参考点（优先指针，否则 bar 中心）选显示器；没 bar 时把整条显示器宽度当 bar
 _popup_pick_display() {
   local ref_x ref_y
-  if [ "$POPUP_BAR_W" -gt 0 ]; then
+  if [ -n "$POPUP_PTR_X" ] && [ -n "$POPUP_PTR_Y" ]; then
+    ref_x="$POPUP_PTR_X"
+    ref_y="$POPUP_PTR_Y"
+  elif [ "$POPUP_BAR_W" -gt 0 ]; then
     ref_x=$((POPUP_BAR_X + POPUP_BAR_W / 2))
     ref_y=$((POPUP_BAR_Y + POPUP_BAR_H / 2))
   else
-    ref_x="${POPUP_PTR_X:-0}"
-    ref_y="${POPUP_PTR_Y:-0}"
+    ref_x=0
+    ref_y=0
   fi
   _popup_display_for "$ref_x" "$ref_y" || return 1
+
+  # 指针可能落在普通窗口上：只把横跨屏幕大部分且足够薄/长的窗口当 bar
+  if [ "$POPUP_BAR_W" -gt 0 ] &&
+    { [ $((POPUP_BAR_W * 4)) -lt "$POPUP_DISPLAY_W" ] || [ $((POPUP_BAR_H * 2)) -gt "$POPUP_DISPLAY_H" ]; }; then
+    POPUP_BAR_W=0
+    POPUP_BAR_H=0
+  fi
 
   if [ "$POPUP_BAR_W" -eq 0 ]; then
     POPUP_BAR_X="$POPUP_DISPLAY_X"
@@ -251,9 +253,9 @@ _popup_bar() {
   [ -n "${DISPLAY:-}" ] || return 1
   command -v xdotool > /dev/null 2>&1 || return 1
   local out
-  out="$(_popup_bars_raw)" || return 1
+  out="$(_popup_bar_raw)" || return 1
   [ -n "$out" ] || return 1
-  _popup_parse_bars <<< "$out"
+  _popup_parse_bar <<< "$out"
 }
 
 _popup_displays() {
@@ -341,8 +343,8 @@ popup_theme_str() {
     "$POPUP_LOC" "$POPUP_LOC" "$POPUP_W" "$POPUP_OX" "$POPUP_OY"
 }
 
-ui_polybar_popup_cli() {
-  args.init "弹窗：按 polybar 的实际位置直接启动 rofi（主题须在 window 里直接写 width: <N>px）"
+ui_popup_cli() {
+  args.init "弹窗：按指针所在 bar 的实际位置直接启动 rofi（主题须在 window 里直接写 width: <N>px）"
   args.add_options "ARG" "theme.rasi" "rofi 主题文件（读其中顶层 window 的 width）"
   args.add_options "width" "" "覆盖主题宽度（px；动态宽度时用）" "VALUE"
   args.add_options "NOTICE" "用 -- 分隔并原样转发后面的 rofi 参数"
@@ -354,24 +356,24 @@ ui_polybar_popup_cli() {
   theme="${pos[0]:-}"
   local -a rofi_extra=("${pos[@]:1}")
   if [ -z "$theme" ]; then
-    console.stderr "omakase ui-polybar-popup: 需要 <theme.rasi>（用 -- 分隔 rofi 参数）"
+    console.stderr "omakase ui-popup: 需要 <theme.rasi>（用 -- 分隔 rofi 参数）"
     return 1
   fi
   args.get.into width "--width" || true
   if args.has "--width"; then
     case "$width" in
       '' | *[!0-9]*)
-        console.stderr "omakase ui-polybar-popup: --width 必须是正整数：$width"
+        console.stderr "omakase ui-popup: --width 必须是正整数：$width"
         return 1
         ;;
     esac
     width=$((10#$width))
     if [ "$width" -le 0 ]; then
-      console.stderr "omakase ui-polybar-popup: --width 必须是正整数：$width"
+      console.stderr "omakase ui-popup: --width 必须是正整数：$width"
       return 1
     fi
   elif ! width=$(_popup_theme_width "$theme"); then
-    console.stderr "omakase ui-polybar-popup: 读取不到宽度（需在 window 里直接写 width: <N>px）：$theme"
+    console.stderr "omakase ui-popup: 读取不到宽度（需在 window 里直接写 width: <N>px）：$theme"
     return 1
   fi
   POPUP_W="$width"

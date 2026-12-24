@@ -47,7 +47,7 @@ _pick() {
   shift
   width=$(($# * 112 + 40))
   printf '%s\n' "$@" |
-    omakase ui-polybar-popup "$THEME" --width "$width" -- \
+    omakase ui-popup "$THEME" --width "$width" -- \
       -dmenu -format i -p "$prompt" -selected-row 0
 }
 
@@ -59,7 +59,7 @@ _valid_index() {
 
 _confirm() {
   local answer
-  answer="$(printf '否\n是\n' | omakase ui-polybar-popup "$THEME" -- -dmenu -p "$1")" || return 1
+  answer="$(printf '否\n是\n' | omakase ui-popup "$THEME" -- -dmenu -p "$1")" || return 1
   [ "$answer" = "是" ]
 }
 

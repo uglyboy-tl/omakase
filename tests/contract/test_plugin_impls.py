@@ -49,7 +49,7 @@ def popup_geometry_stubs(script, box: Sandbox) -> None:
     script(
         "xdotool",
         """case "$*" in
-  *getmouselocation*) printf 'X=700\\nY=20\\nSCREEN=0\\n' ;;
+  *getmouselocation*) printf 'WINDOW=1\\nX=700\\nY=20\\nSCREEN=0\\n' ;;
   *getwindowgeometry*) printf 'WINDOW=1\\nX=10\\nY=5\\nWIDTH=3420\\nHEIGHT=36\\n' ;;
 esac
 """,
@@ -61,9 +61,7 @@ esac
 def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbox):
     theme = seed_theme(box, "rofi/test.rasi", 500)
     popup_geometry_stubs(script, box)
-    run(
-        "ui-polybar-popup", str(theme), "--", "-dmenu", "-p", "hi", env={"DISPLAY": ":0"}
-    ).assert_rc(0)
+    run("ui-popup", str(theme), "--", "-dmenu", "-p", "hi", env={"DISPLAY": ":0"}).assert_rc(0)
     call = next(call for call in box.called() if call.startswith("rofi"))
     assert f"-theme {theme}" in call, call
     assert (
@@ -74,7 +72,7 @@ def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbo
     assert call.endswith("-dmenu -p hi"), call
 
     run(
-        "ui-polybar-popup",
+        "ui-popup",
         str(theme),
         "--width",
         "600",
@@ -89,7 +87,7 @@ def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbo
 def test_popup_without_display_still_launches_rofi(script, run, box: Sandbox):
     theme = seed_theme(box, "rofi/no-display.rasi", 400)
     script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
-    run("ui-polybar-popup", str(theme), "--", "-dmenu", env={"DISPLAY": ""}).assert_rc(0)
+    run("ui-popup", str(theme), "--", "-dmenu", env={"DISPLAY": ""}).assert_rc(0)
     call = next(call for call in box.called() if call.startswith("rofi"))
     assert call == f"rofi -theme {theme} -dmenu", call
 
@@ -110,7 +108,7 @@ def test_popup_width_override_validation(
     theme = seed_theme(box, "rofi/bad.rasi")
     theme.write_text(theme_text)
     script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
-    r = run("ui-polybar-popup", str(theme), *args, "--", "-dmenu", env={"DISPLAY": ""})
+    r = run("ui-popup", str(theme), *args, "--", "-dmenu", env={"DISPLAY": ""})
     if needle is None:
         r.assert_rc(0)
         call = next(call for call in box.called() if call.startswith("rofi"))
