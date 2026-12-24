@@ -83,7 +83,7 @@ def test_bar_raw_extracts_pointer_window(sh, box, script):
     script(
         "xdotool",
         """case "$1" in
-  getmouselocation) printf 'WINDOW=123\\nX=700\\nY=20\\n' ;;
+  getmouselocation) printf 'X=700\\nY=20\\nSCREEN=0\\nWINDOW=123\\n' ;;
   getwindowgeometry) printf 'WINDOW=123\\nX=10\\nY=5\\nWIDTH=3420\\nHEIGHT=36\\n' ;;
 esac
 """,

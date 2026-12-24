@@ -70,7 +70,7 @@ _popup_bar_raw() {
   [ -n "${DISPLAY:-}" ] || return 0
   command -v xdotool > /dev/null 2>&1 || return 0
   local win
-  win="$(xdotool getmouselocation --shell 2> /dev/null | sed -n 's/^WINDOW=//p;q')"
+  win="$(xdotool getmouselocation --shell 2> /dev/null | sed -n 's/^WINDOW=//p')"
   case "$win" in '' | 0 | *[!0-9]*) return 0 ;; esac
   xdotool getwindowgeometry --shell "$win" 2> /dev/null
 }

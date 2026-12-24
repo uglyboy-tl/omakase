@@ -49,7 +49,7 @@ def popup_geometry_stubs(script, box: Sandbox) -> None:
     script(
         "xdotool",
         """case "$*" in
-  *getmouselocation*) printf 'WINDOW=1\\nX=700\\nY=20\\nSCREEN=0\\n' ;;
+  *getmouselocation*) printf 'X=700\\nY=20\\nSCREEN=0\\nWINDOW=1\\n' ;;
   *getwindowgeometry*) printf 'WINDOW=1\\nX=10\\nY=5\\nWIDTH=3420\\nHEIGHT=36\\n' ;;
 esac
 """,
