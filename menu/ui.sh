@@ -137,12 +137,7 @@ ui_show() { # [--prompt <提示>] [--font-size <字号>] [--file <文件> | -- <
   fi
   if [ -s "$file" ]; then
     if _ui_ensure_backend; then
-      local colors_file=""
-      # 主题色是查看器业务数据：由编排层按后端能力取一次，不放进具体后端适配器
-      if ui_supports colors; then
-        colors_file="$(_ui_colors_file)"
-      fi
-      _ui_call_backend show "$file" "$prompt" "$font_size" "$colors_file" || rc=$?
+      _ui_call_backend show "$file" "$prompt" "$font_size" || rc=$?
     else
       rc=1
     fi
@@ -257,10 +252,6 @@ ui_line_at() { # <输出变量> <列表> <索引>
     fi
     __n=$((__n + 1))
   done <<< "$__list"
-}
-
-_ui_colors_file() {
-  omakase ui-theme --colors-file 2> /dev/null || true
 }
 
 _ui_tick() { # <fd> <秒>：等一个 tick（沙盒里没有真 sleep 也不空转）

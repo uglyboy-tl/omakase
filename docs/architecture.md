@@ -61,14 +61,14 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 - 外围组件只能依赖：**自身子树 + `lib/core/` + 公开 `omakase` 命令**（`themes/` 的正常路径不依赖
   `omakase` 命令，输入由调用方注入）。
 - 组件之间不共享内部函数、不直接读写对方的数据文件；数据要么由命令返回，要么通过显式注入传递
-  （例如查看器需要的主题颜色文件路径由 `ui_show` 查好按参数注入后端）。
+  （例如查看器的文件/提示/字号由 `ui_show` 显式传给后端；rofi 需要的主题颜色路径由后端自行通过公开命令查）。
 - **外部依赖收口（核心规范）**：除项目级基线依赖（coreutils、util-linux、procps、bash、python3、systemd/X11 等）外，
   所有对外部工具和系统服务的依赖都收敛在 `lib/sys/` 中；需要新外部能力时先加对应 `sys` 模块与 `available`/能力查询，
   调用方在动作前就能判定功能是否可用，再决定降级或明确失败，不直接尝试外部命令再猜错误。
   明确例外：`plugins/` 可通过自身 `requires` 声明依赖；`menu/` 的 `rofi`/`fzf` UI 后端、
   `ui-popup` 的可选定位探测（`xdotool` / `xrandr` / `bspc`，缺失即降级）与 `bin/omakase-setup`
-  的独立零依赖脚本；`doctor` 的只读诊断探针。`fzf` 后端预览脚本自行探测 `ImageMagick` / `tmux` /
-  `file`（缺了降级为文本 fallback），不做成 `sys` 能力。基线依赖中的 `systemctl` 可直接使用，
+  的独立零依赖脚本；`doctor` 的只读诊断探针。`fzf` 后端预览脚本（上游 `fzf-preview.sh`）自行探测 `kitten` / `chafa` /
+  `imgcat` / `bat` / `file`（缺了降级为文本 fallback），不做成 `sys` 能力。基线依赖中的 `systemctl` 可直接使用，
   无需再包 `sys` 模块。其他位置出现新的外部依赖视为需要迁移或重新评审。
 - **`lib/sys/` 的 import 白名单**：只允许 `core/`、`config/`、`sys/` 与核心 `log`；
   `sys-*` 命令入口（如 `sys-session`）编排上层时是显式例外。
@@ -107,7 +107,7 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
   以及 TTL 过期清理。
 - 失效键必须包含影响内容的输入（源文件 mtime/size、模板版本等）；缓存可丢弃，不迁移旧版文件；
   缓存只供产生它的能力使用，不跨能力共享目录。
-- rofi 自己负责图片加载/缩放与进程内缓存；只有 fzf 这类自己不会读图的预览后端才需要缩略图缓存。
+- rofi 自己负责图片加载/缩放与进程内缓存；fzf 预览沿用上游 `fzf-preview.sh`，不自建缩略图缓存。
 
 ## 命令与语义优先
 

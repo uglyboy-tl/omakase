@@ -70,34 +70,61 @@ def test_fzf_kitty_graphics_supported_env_checks(sh, box: Sandbox, script):
     for env, expected in cases:
         r = sh(f"{PRELUDE}fzf_kitty_graphics_supported", env=env)
         assert r.rc == expected, (env, r)
-    script("tmux", "printf 'xterm-ghostty\n'\n")
+    script("tmux", "printf 'xterm-ghostty\\n'\\n")
     r = sh(f"{PRELUDE}fzf_kitty_graphics_supported", env={"TMUX": "x", "TERM": "screen"})
     assert r.rc == 0, r
 
 
 def test_fzf_select_preview_branch_and_selected_row(sh, box: Sandbox, script):
-    script("fzf", f"printf 'fzf %s\n' \"$*\" >> {box.calls}\nhead -n1\n")
+    script("fzf", f"printf 'fzf %s\n' \"$*\" >> {box.calls}\nprintf '\\n'\nhead -n1\n")
     r = sh(
         f"""{PRELUDE}SELECTOR_UI=tui
 printf '%s' "$(fzf_select -p 提示 -h 头 -d $'a\nb\nc' -s b -i 'printf %s' 2>/dev/null)"
 """,
-        env={"KITTY_WINDOW_ID": "1"},
+        env={"TERM": "xterm-256color"},
     ).assert_rc(0)
     assert r.out == "a", r.out
     call = next(c for c in box.called() if c.startswith("fzf"))
-    assert "--preview" in call and "image_preview.py" in call, call
+    assert "--preview" in call and "fzf-preview.sh" in call, call
     assert "--bind load:pos:2" in call, call
     assert "--no-preview" not in call, call
 
     box.calls.unlink(missing_ok=True)
     r = sh(
         f"""{PRELUDE}SELECTOR_UI=tui
-printf '%s' "$(fzf_select -p 提示 -d $'a\nb' -i 'printf %s' 2>/dev/null)"
+printf '%s' "$(fzf_select -p 提示 -d $'a\nb' 2>/dev/null)"
 """,
         env={"TERM": "xterm-256color"},
     ).assert_rc(0)
     call = next(c for c in box.called() if c.startswith("fzf"))
     assert "--no-preview" in call and "--preview " not in call, call
+
+    box.calls.unlink(missing_ok=True)
+    r = sh(
+        f"""{PRELUDE}SELECTOR_UI=tui
+printf '%s' "$(fzf_select -p 提示 -d $'a\nb' -i 'printf %s')"
+""",
+        env={"KITTY_WINDOW_ID": "1"},
+    ).assert_rc(0)
+    call = next(c for c in box.called() if c.startswith("fzf"))
+    assert "fzf-preview.sh" in call and "Ga=d,d=A" in call, call
+    assert "Ga=d,d=A" in r.err, repr(r.err)
+
+
+def test_fzf_esc_returns_exit_all(sh, box: Sandbox, script):
+    script("fzf", "printf 'esc\\na\\n'\n")
+    r = sh(
+        f"{PRELUDE}SELECTOR_UI=tui\nfzf_select -p 提示 -d $'a\\nb'",
+        env={"DISPLAY": ""},
+    )
+    assert r.rc == 10, r
+
+    script("fzf", "printf 'esc\\nplaceholder\\n'\n")
+    r = sh(
+        f"{PRELUDE}SELECTOR_UI=tui\nfzf_show /tmp/x 预览",
+        env={"DISPLAY": ""},
+    )
+    assert r.rc == 10, r
 
 
 def test_default_selector_ui_is_tui(sh):

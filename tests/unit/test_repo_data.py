@@ -239,12 +239,9 @@ EXTERNAL_COMMANDS = (
     "loginctl",
     "dbus-send",
 )
-# 明确例外：ui-popup 的可选定位探测（architecture.md 依赖原则已列）；
-# fzf 后端预览的 ImageMagick/tmux/file 探测（architecture.md 依赖原则例外）。
+# 明确例外：ui-popup 的可选定位探测（architecture.md 依赖原则已列）。
 EXTERNAL_COMMAND_EXEMPT_FILES = {
     "lib/ui-popup.sh",
-    "menu/backends/fzf/image_preview.py",
-    "menu/backends/fzf/image_cache.py",
 }
 
 

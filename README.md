@@ -76,4 +76,4 @@ tests/       纯 assert 的用例 + 静态检查
 `vendor/dynamic-wallpaper` 是 git submodule，只供动态壁纸读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/<名字>/colors.toml` 文件头注明来源与许可。
-预览图相关代码源自 kittytgp（Apache-2.0），全文见 `menu/backends/fzf/LICENSE.kittytgp`。
+预览脚本 `menu/backends/fzf/fzf-preview.sh` 来自 junegunn/fzf（MIT），全文见 `menu/backends/fzf/LICENSE.fzf`。

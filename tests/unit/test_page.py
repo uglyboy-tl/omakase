@@ -51,6 +51,7 @@ def test_ui_select_tui_uses_fzf(sh, script, box):
 printf '%s\\n' "$n" > {seen}
 printf 'fzf %s\\n' "$*" >> {box.calls}
 [ "$n" = 0 ] || exit 1
+printf '\\n'
 cat {queue}
 """,
     )
@@ -70,6 +71,30 @@ def test_ui_select_missing_backend_reports_error(sh, box):
     )
     assert r.rc != 0, r
     assert "rofi" in r.err, r
+
+
+def test_page_pick_tui_wires_image_preview(sh, script, box):
+    """fzf 支持 preview 能力：page_pick 必须传逐行 -i，不能只取图标映射。"""
+    nfile = box.home / "fzf-n"
+    script(
+        "fzf",
+        f"""n=$(cat {nfile} 2> /dev/null || echo 0)
+printf '%s\n' "$((n + 1))" > {nfile}
+printf 'fzf %s\n' "$*" >> {box.calls}
+[ "$n" = 0 ] || exit 1
+printf '\n'
+head -n1
+""",
+    )
+    sh(
+        PRELUDE
+        + "SELECTOR_UI=tui\n"
+        + "pick() { case \"${1:-}\" in --current) printf 甲 ;; --list) printf '甲\\n乙\\n' ;; --preview) printf /tmp/x.png ;; esac }\n"
+        + "page_pick 项 pick\n",
+        env={"DISPLAY": ""},
+    ).assert_rc(0)
+    call = next(c for c in box.called() if c.startswith("fzf"))
+    assert "fzf-preview.sh" in call and "pick --preview {}" in call, call
 
 
 def test_page_loop_empty_page_is_not_an_error(sh, script, box):
@@ -190,7 +215,7 @@ def test_ui_select_reset_tui_uses_expect(sh, script, box):
     )
     assert r.rc == 11, r
     call = next(c for c in box.called() if c.startswith("fzf"))
-    assert "--expect=alt-r" in call, call
+    assert "--expect=esc,alt-r" in call, call
 
 
 def test_page_log_redirect_honors_log_dir_and_trims(sh, box):

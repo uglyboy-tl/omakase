@@ -63,24 +63,14 @@ def test_ui_show_captures_command_output(sh, script, box):
     assert calls and "-p 测试" in calls[-1], calls
 
 
-def test_ui_show_injects_colors_only_for_backends_that_support_it(sh, box):
+def test_ui_show_passes_file_prompt_and_font_to_backend(sh, box):
     path = box.home / "preview.txt"
     path.write_text("x\n")
-    code = f'''{PRELUDE}UI_BACKEND=rofi
+    for backend, hook in (("rofi", "rofi_show"), ("fzf", "fzf_show")):
+        code = f'''{PRELUDE}UI_BACKEND={backend}
 _ui_load_backend
-_ui_colors_file() {{ printf '/tmp/colors.toml'; }}
-rofi_show() {{ printf '%s|' "$@"; }}
+{hook}() {{ printf '%s|' "$@"; }}
 ui_show --file "{path}" --prompt P --font-size 9
 '''
-    r = sh(code).assert_rc(0)
-    assert r.out == f"{path}|P|9|/tmp/colors.toml|", r.out
-
-    code = f'''{PRELUDE}UI_BACKEND=fzf
-_ui_load_backend
-_ui_colors_file() {{ printf 'CALLED' >&2; }}
-fzf_show() {{ printf '%s|' "$@"; }}
-ui_show --file "{path}" --prompt P --font-size 9
-'''
-    r = sh(code).assert_rc(0)
-    assert r.out == f"{path}|P|9||", r.out
-    assert "CALLED" not in r.err, r.err
+        r = sh(code).assert_rc(0)
+        assert r.out == f"{path}|P|9|", r.out

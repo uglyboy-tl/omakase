@@ -267,7 +267,7 @@ def test_menu_viewer_tui_uses_fzf(run, box: Sandbox, script):
     ).assert_no_crash()
     preview = calls.read_text()
     assert "--preview" in preview
-    assert "ansi_to_ansi.py" in preview and "--colors" not in preview, preview
+    assert "ansi_to_ansi.py" not in preview and "cat -- " in preview, preview
 
 
 def test_menu_viewer_help_and_missing_command(run, box: Sandbox):
@@ -528,7 +528,7 @@ def test_keys_page_tui_runs_selected_command(run, box: Sandbox, script):
     sxhkd = box.home / "sxhkd"
     (sxhkd / "conf.d").mkdir(parents=True)
     (sxhkd / "sxhkdrc").write_text("super + k\n\tomakase notify -e 选中TUI\n")
-    script("fzf", "head -n1\n")
+    script("fzf", "printf '\\n'\nhead -n1\n")
     run(
         "menu",
         "keys",

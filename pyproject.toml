@@ -40,7 +40,7 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ansi_parse", "image_cache", "support"]
+known-first-party = ["ansi_to_pango", "support"]
 
 [tool.pytest.ini_options]
 # rootdir 是仓库根：测试都在 tests/ 下，默认只跑不需要真实桌面的用例

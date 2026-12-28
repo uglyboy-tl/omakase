@@ -63,24 +63,27 @@ _page_pick_fetch() {
   _PICK_ICON_OPT=()
 
   local cur_f="$_PICK_TMP/cur" list_f="$_PICK_TMP/list" icons_f="$_PICK_TMP/icons"
-  local preview=""
-  # 图标只有支持图标能力的后端才取；fzf 不取预览，也就不用这次子进程
-  local want_icons=0 batch_pid="" batch_rc=0 cur_pid list_pid
+  local preview="" batch_pid="" batch_rc=0 cur_pid list_pid
   "${pick_cmd[@]}" --current > "$cur_f" 2> /dev/null &
   cur_pid=$!
   "${pick_cmd[@]}" --list > "$list_f" 2> /dev/null &
   list_pid=$!
-  if ui_supports icons; then
-    want_icons=1
-    "${pick_cmd[@]}" --preview all > "$icons_f" 2> /dev/null &
-    batch_pid=$!
+  if ui_supports preview; then
+    if ui_supports icons; then
+      "${pick_cmd[@]}" --preview all > "$icons_f" 2> /dev/null &
+      batch_pid=$!
+    else
+      # fzf 等只有预览窗格的后端：逐行查，不额外跑一次 --preview all
+      printf -v preview '%q ' "${pick_cmd[@]}"
+      _PICK_ICON_OPT=(-i "${preview}--preview {}")
+    fi
   fi
   wait "$cur_pid" || true
   wait "$list_pid" || true
   [ -z "$batch_pid" ] || wait "$batch_pid" || batch_rc=$?
   _PICK_CURRENT="$(< "$cur_f")"
   _PICK_ITEMS="$(< "$list_f")"
-  [ "$want_icons" = 1 ] || return 0
+  [ -n "$batch_pid" ] || return 0
 
   # 批量取数本身失败（例如缺 ImageMagick）：不能当「不支持批量」退回逐行，
   # 那会为每一行重复一次同样的错（通知刷屏）
@@ -97,7 +100,7 @@ _page_pick_fetch() {
   fi
 }
 
-# 单选项页：显示当前值，选中就执行 <命令> <选中项>；rofi 下 Esc 退出整个菜单栈，←/TUI Esc 退出本页。
+# 单选项页：显示当前值，选中就执行 <命令> <选中项>；Esc 退出整个菜单栈，← 返回上一级。
 # <命令> 要能响应 --current / --list / --preview <项|all>，切换命令是 <命令> <选中项>。
 page_pick() { # <名词> <命令...>
   local what="$1"
