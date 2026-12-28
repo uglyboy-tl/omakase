@@ -5,11 +5,11 @@
 它只依赖自身目录、`lib/core/` 原语和公开的 `omakase` 命令：
 - 不 import 其他 `lib/` 模块，不读 `plugins/`、`themes/` 的数据文件或配置。
 - 不直接修改配置、业务状态或渲染产物（自身日志与临时文件除外）；所有业务动作都交给 `omakase` 命令完成。
-- 因此可以单独替换菜单交互实现（rofi / fzf），后端能力的变化只需要维持命令契约。
+- GUI 菜单固定用 **rofi**（必备依赖），终端 TUI 界面用 fzf；两者分工，rofi 不再做可替换抽象。
 
 ## 对外入口
 
-- `omakase menu [页名] [界面选项]`：打开菜单或直达指定页（`--gui` / `--tui` 或 `--rofi` / `--fzf`）
+- `omakase menu [页名] [界面选项]`：打开菜单或直达指定页（`--gui` / `--tui`）
 - `omakase menu viewer [界面选项] -- <命令...>`：只读查看器，把命令输出展示在 rofi / fzf
 
 ## 依赖的 omakase 命令
@@ -30,13 +30,15 @@
 | `omakase doctor` | `doctor` | 「体检」页运行诊断并交给查看器 |
 | `omakase notify` | `notify [-e] <文本>` | 选择器占用、快捷键空、后端设置失败等提示 |
 
-## 解耦与前端替换
+## 界面后端
 
 - `omakase menu` 和 `omakase menu viewer` 是仓库内唯一调到 `menu/` 的入口；其他 `omakase` 业务命令不调用 menu，也不依赖 rofi / fzf。
-- 页面流程在 `page.sh`（`page_boot` / `page_pick` / `page_loop`），界面后端接口在 `ui.sh`：`--gui` / `--tui` 经 `UI_BACKEND_BY_MODE` 映射到具体后端（当前 `gui -> rofi`、`tui -> fzf`），也可用 `--rofi` / `--fzf` 直接指定。
-- `ui_show [--prompt] [--font-size] (--file <路径> | -- <命令...>)` 统一负责内容捕获/临时文件清理/展示/返回码；具体软件调用、主题/图标协议、ANSI 渲染、加载提示都在 `backends/rofi.sh` 与 `backends/fzf.sh`，业务页面只调 `ui_select` / `ui_show` / `ui_run_with_loading` 和中性能力查询。
-- 未来切换前端：新增 `menu/backends/<name>.sh` 并登记到 `UI_BACKENDS`；要让 `--gui` / `--tui` 指向它，只改 `UI_BACKEND_BY_MODE`。`page.sh`、页面和 `omakase` 业务命令不需要调整。
-- 这里的范围只限 menu：rofi 还被 menu 之外的界面组件直接使用（如 `lib/ui-popup.sh`、插件弹窗、主题生成的 rasi 产物），全量更换桌面 UI 时需要一并调整。
+- **rofi 是 GUI 菜单的必备依赖**：`--gui` 走 rofi，GUI 的参数、主题（`.rasi`）、图标协议直接按 rofi 来，不为其他 GUI launcher 做兼容层。
+- **fzf 是终端 TUI 界面的后端**：`--tui` 走 fzf，与 rofi 并行不冲突。
+- 页面流程在 `page.sh`（`page_boot` / `page_pick` / `page_loop`），界面后端接口在 `ui.sh`：`--gui` 固定映射 `rofi`、`--tui` 固定映射 `fzf`。
+- `ui_show [--prompt] [--font-size] (--file <路径> | -- <命令...>)` 统一负责内容捕获/临时文件清理/展示/返回码；主题 `colors.toml` 路径也由它按后端 `colors` 能力查一次后作为参数注入；具体软件调用、主题/图标协议、ANSI 渲染、加载提示都在 `backends/rofi.sh` 与 `backends/fzf.sh`，业务页面只调 `ui_select` / `ui_show` / `ui_run_with_loading` 和中性能力查询。
+- 后端专属的 Python 辅助脚本放在 `menu/backends/<backend>/`（`fzf/` 下有 `image_preview.py`、`image_cache.py`、`ansi_to_ansi.py`，`rofi/` 下有 `ansi_to_pango.py`），共用的 `ansi_parse.py` 放在 `menu/backends/`；`menu/` 顶层不出现具体终端协议的代码。
+- 这里的范围只限 menu：rofi 还被 menu 之外的界面组件直接使用（如 `lib/ui-popup.sh`、插件弹窗、主题生成的 rasi 产物），这些地方同样按 rofi 参数直接调用，不做后端抽象。
 
 ## 命令输出约定
 

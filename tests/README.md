@@ -35,7 +35,7 @@ uv run pytest --product-cov -n0   # 覆盖率：python 子进程 + bash 行
 |---|---|
 | `box` | 沙盒：`HOME` 与 XDG 根指向 `tmp_path`，`PATH` 只留 stub |
 | `run` / `run_shared` | 调 `bin/omakase`；`run_shared` 是模块级共享沙盒，只给只读命令 |
-| `sh` / `py` | 子 bash 调 `lib/` 内部函数 / 跑 `lib/`、`menu/python/` 或 `themes/` 的命令脚本 |
+| `sh` / `py` | 子 bash 调 `lib/` 内部函数 / 跑 `lib/`、`menu/backends/`（含后端子目录）或 `themes/` 的命令脚本 |
 | `stub` / `script` | 假外部命令（空实现 / 自定义逻辑），调用记进 `box.called()` |
 | `repo` | 仓库根（只读） |
 
@@ -70,7 +70,7 @@ gui 后端的输出会被重定向进日志，断言「用户看到的话」要�
 `uv run pytest --product-cov -n0` 一条命令出两份：python 走 coverage（含被测的每个子进程），
 bash 走 `BASH_ENV` + xtrace。`lib/core/` 是 bashlet 上游逐字拷贝、由上游测试负责，不计入 bash 覆盖率。
 实现分别在 `support/product_cov.py` 与 `support/bash_cov.py`，采集细节写在那里。
-低于 40% 的文件会列出未覆盖行号；剩余缺口见 `docs/todo.md`。
+低于 40% 的文件会列出未覆盖行号。
 
 踩过的坑：coverage 在子进程**退出时**按当时的 cwd 解析 `source`，而被测子进程几乎都不在仓库根，
 所以那几处路径一律写绝对——写相对的会静默丢掉大部分数据（曾经把 41% 报成 77%）。

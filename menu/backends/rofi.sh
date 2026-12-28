@@ -9,7 +9,7 @@ ROFI_VIEWER_THEME="$ROFI_THEME_DIR/omakase-viewer.rasi"
 
 rofi_supports() {
   case "${1:-}" in
-    icons | columns | log_redirect) return 0 ;;
+    icons | columns | log_redirect | colors) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -157,11 +157,9 @@ _rofi_fit_font() { # <宽度> <基准字号>
   printf '%s' "$size"
 }
 
-rofi_show() { # <文件> <提示> [字号]
-  local file="$1" prompt="$2" font_size="${3:-12}" width=0 rc=0
-  local converter="$OMAKASE_HOME/menu/python/ansi_to_pango.py"
-  local colors_file
-  colors_file="$(_ui_colors_file)"
+rofi_show() { # <文件> <提示> [字号] [主题颜色文件路径]
+  local file="$1" prompt="$2" font_size="${3:-12}" colors_file="${4:-}" width=0 rc=0
+  local converter="$OMAKASE_HOME/menu/backends/rofi/ansi_to_pango.py"
 
   local -a theme_arg=()
   [ -f "$ROFI_VIEWER_THEME" ] && theme_arg=(-theme "$ROFI_VIEWER_THEME")

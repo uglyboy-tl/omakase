@@ -4,6 +4,11 @@
 光标移动被替换为精确的空格填充，否则 fzf preview 里对齐布局会错乱。
 """
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from ansi_parse import iter_runs, run_cli, strip_trailing_blank
 
 

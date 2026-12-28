@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
 # ui.sh - 菜单界面后端接口：解析模式/具体后端、加载适配器、统一返回码
-# 业务层只调 ui_*；具体软件（rofi/fzf/未来后端）的调用方式留在 backends/。
+# 业务层只调 ui_*；具体软件（GUI 固定 rofi，TUI 用 fzf）的调用方式留在 backends/。
 # shellcheck disable=SC2034  # 统一返回码与 UI_SELECT_* 结果变量由适配器/调用方读取
 
 set -euo pipefail
 
 UI_EXIT_ALL=10
 UI_RESET=11
-
-# 当前后端与模式映射：换前端实现在这里改映射并加/改 backends/<name>.sh。
-UI_BACKENDS=(rofi fzf)
-declare -gA UI_BACKEND_BY_MODE=(
-  [gui]=rofi
-  [tui]=fzf
-)
 
 # 未显式传入时默认 TUI；保留 SELECTOR_UI 环境变量兼容。
 : "${SELECTOR_UI:=tui}"
@@ -22,40 +15,27 @@ export SELECTOR_UI
 UI_BACKEND="${UI_BACKEND:-}"
 UI_BACKEND_LOADED=""
 
-_ui_known_backend() {
-  local want="$1" name
-  for name in "${UI_BACKENDS[@]}"; do
-    [ "$name" = "$want" ] && return 0
-  done
-  return 1
-}
-
-_ui_resolve_backend() { # <模式或后端名>，输出具体后端名
-  local value="${1:-tui}" mapped
-  mapped="${UI_BACKEND_BY_MODE[$value]:-}"
-  if [ -n "$mapped" ]; then
-    if _ui_known_backend "$mapped"; then
-      printf '%s' "$mapped"
-      return 0
-    fi
-    printf 'omakase menu: 模式 %s 映射到未知后端 %s\n' "$value" "$mapped" >&2
-    return 1
-  fi
-  if _ui_known_backend "$value"; then
-    printf '%s' "$value"
-    return 0
-  fi
-  printf 'omakase menu: 未知界面后端：%s\n' "$value" >&2
-  return 1
+_ui_resolve_backend() { # <模式或后端名>，输出具体后端名：GUI 固定 rofi，TUI 固定 fzf
+  case "${1:-tui}" in
+    gui | rofi) printf 'rofi' ;;
+    tui | fzf) printf 'fzf' ;;
+    *)
+      printf 'omakase menu: 未知界面模式或后端：%s\n' "${1:-}" >&2
+      return 1
+      ;;
+  esac
 }
 
 _ui_load_backend() {
   [ -n "${UI_BACKEND:-}" ] || return 1
   [ "${UI_BACKEND_LOADED:-}" = "$UI_BACKEND" ] && return 0
-  _ui_known_backend "$UI_BACKEND" || {
-    printf 'omakase menu: 未知界面后端：%s\n' "$UI_BACKEND" >&2
-    return 1
-  }
+  case "$UI_BACKEND" in
+    rofi | fzf) ;;
+    *)
+      printf 'omakase menu: 未知界面后端：%s\n' "$UI_BACKEND" >&2
+      return 1
+      ;;
+  esac
   local file="$OMAKASE_HOME/menu/backends/$UI_BACKEND.sh"
   [ -f "$file" ] || {
     printf 'omakase menu: 缺少界面适配器：%s\n' "$file" >&2
@@ -85,34 +65,22 @@ _ui_call_backend() {
 }
 
 ui_add_args() {
-  args.add_options "gui" "" "用 GUI 界面（按模式映射，默认 rofi）"
-  args.add_options "tui" "" "用终端界面（按模式映射，默认 fzf）"
-  local name
-  for name in "${UI_BACKENDS[@]}"; do
-    args.add_options "$name" "" "直接使用 $name 界面后端"
-  done
+  args.add_options "gui" "" "用 rofi 界面"
+  args.add_options "tui" "" "用 fzf 终端界面"
 }
 
 ui_init() {
-  local selected="" name mode=""
-  for name in "${UI_BACKENDS[@]}"; do
-    if args.has "--$name"; then
-      selected="$name"
-      break
-    fi
-  done
-  if [ -z "$selected" ]; then
-    if args.has "--gui"; then
-      mode=gui
-    elif args.has "--tui"; then
-      mode=tui
-    elif [ -n "${UI_BACKEND:-}" ]; then
-      mode="$UI_BACKEND"
-    else
-      mode="${SELECTOR_UI:-tui}"
-    fi
-    selected="$(_ui_resolve_backend "$mode")" || return 1
+  local selected="" mode=""
+  if args.has "--gui"; then
+    mode=gui
+  elif args.has "--tui"; then
+    mode=tui
+  elif [ -n "${UI_BACKEND:-}" ]; then
+    mode="$UI_BACKEND"
+  else
+    mode="${SELECTOR_UI:-tui}"
   fi
+  selected="$(_ui_resolve_backend "$mode")" || return 1
   UI_BACKEND="$selected"
   export UI_BACKEND
   _ui_load_backend
@@ -169,7 +137,12 @@ ui_show() { # [--prompt <提示>] [--font-size <字号>] [--file <文件> | -- <
   fi
   if [ -s "$file" ]; then
     if _ui_ensure_backend; then
-      _ui_call_backend show "$file" "$prompt" "$font_size" || rc=$?
+      local colors_file=""
+      # 主题色是查看器业务数据：由编排层按后端能力取一次，不放进具体后端适配器
+      if ui_supports colors; then
+        colors_file="$(_ui_colors_file)"
+      fi
+      _ui_call_backend show "$file" "$prompt" "$font_size" "$colors_file" || rc=$?
     else
       rc=1
     fi

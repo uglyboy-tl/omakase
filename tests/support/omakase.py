@@ -16,9 +16,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI = REPO_ROOT / "bin" / "omakase"
 LIB_DIR = REPO_ROOT / "lib"
 UI_KEYS_PY = LIB_DIR / "ui_keys.py"
-MENU_PY = REPO_ROOT / "menu" / "python"
+MENU_BACKENDS = REPO_ROOT / "menu" / "backends"
 THEME_PY = REPO_ROOT / "themes"
-PY_DIRS = (LIB_DIR, MENU_PY, THEME_PY)
+PY_DIRS = (
+    LIB_DIR,
+    MENU_BACKENDS,
+    MENU_BACKENDS / "fzf",
+    MENU_BACKENDS / "rofi",
+    THEME_PY,
+)
 
 # `bare_env()` 用的最小系统命令集：只有被测脚本真的需要的那几个。
 # 不够就加 —— 目标是「没 stub 的外部命令一律不存在」，包括机器上装了真货的
@@ -387,7 +393,7 @@ def run_py(
     timeout: int = 20,
     extra_env: dict[str, str] | None = None,
 ) -> Result:
-    """跑 lib 根目录、menu/python、themes 下当命令用的脚本。"""
+    """跑 lib 根目录、menu/backends（含后端子目录）、themes 下当命令用的脚本。"""
     path = next(
         (directory / script for directory in PY_DIRS if (directory / script).exists()), None
     )

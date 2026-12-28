@@ -2,7 +2,7 @@
 # fzf.sh - TUI 界面适配器：fzf 选择器、预览、查看器、加载进度条
 # 只由 ui.sh 按后端名加载；业务层不直接调用这里。
 
-FZF_IMG_PREVIEW="$OMAKASE_HOME/menu/python/image_preview.py"
+FZF_IMG_PREVIEW="$OMAKASE_HOME/menu/backends/fzf/image_preview.py"
 
 fzf_kitty_graphics_supported() {
   [ -n "${GHOSTTY_RESOURCES_DIR:-}" ] || [ -n "${KITTY_WINDOW_ID:-}" ] && return 0
@@ -68,9 +68,9 @@ fzf_select() {
   printf '%s\n' "$result"
 }
 
-fzf_show() { # <文件> <提示>
+fzf_show() { # <文件> <提示>（第 3/4 参数不用：fzf 查看器直接输出终端 ANSI，不依赖主题色）
   local file="$1" prompt="$2"
-  local converter="$OMAKASE_HOME/menu/python/ansi_to_ansi.py"
+  local converter="$OMAKASE_HOME/menu/backends/fzf/ansi_to_ansi.py"
   local quoted_file placeholder="(预览) - 按 Esc/← 返回"
   printf -v quoted_file '%q' "$file"
 

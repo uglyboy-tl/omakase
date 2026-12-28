@@ -1,27 +1,21 @@
-"""menu/ui.sh：模式/具体后端的解析由配置映射驱动。"""
+"""menu/ui.sh：模式固定映射到后端（gui -> rofi，tui -> fzf）。"""
 
 from __future__ import annotations
 
 PRELUDE = 'source "$OMAKASE_HOME/menu/ui.sh"\n'
 
 
-def test_mode_mapping_is_config_driven(sh):
-    r = sh(f"{PRELUDE}_ui_resolve_backend gui").assert_rc(0)
-    assert r.out == "rofi", r.out
-    r = sh(f"{PRELUDE}_ui_resolve_backend tui").assert_rc(0)
-    assert r.out == "fzf", r.out
-    # 改映射表即改变模式别名，不需要改业务页面
-    r = sh(f"{PRELUDE}UI_BACKEND_BY_MODE[gui]=fzf\n_ui_resolve_backend gui").assert_rc(0)
-    assert r.out == "fzf", r.out
+def test_mode_mapping_is_fixed(sh):
+    for mode, backend in (("gui", "rofi"), ("tui", "fzf"), ("rofi", "rofi"), ("fzf", "fzf")):
+        r = sh(f"{PRELUDE}_ui_resolve_backend {mode}").assert_rc(0)
+        assert r.out == backend, r.out
 
 
-def test_known_backend_names_and_unknown_errors(sh):
-    r = sh(f"{PRELUDE}_ui_resolve_backend fzf").assert_rc(0)
-    assert r.out == "fzf", r.out
+def test_unknown_mode_or_backend_errors(sh):
     r = sh(f"{PRELUDE}_ui_resolve_backend bogus").assert_rc(1)
+    assert "未知界面模式或后端" in r.err, r
+    r = sh(f"{PRELUDE}UI_BACKEND=nope\n_ui_load_backend").assert_rc(1)
     assert "未知界面后端" in r.err, r
-    r = sh(f"{PRELUDE}UI_BACKEND_BY_MODE[gui]=nope\n_ui_resolve_backend gui").assert_rc(1)
-    assert "未知后端" in r.err, r
 
 
 def test_ui_show_maps_back_and_exit_all_and_reports_errors(sh, script, box):
@@ -67,3 +61,26 @@ def test_ui_show_captures_command_output(sh, script, box):
     assert "VIEWER-OK" in seen.read_text(), seen.read_text()
     calls = [c for c in box.called() if c.startswith("rofi")]
     assert calls and "-p 测试" in calls[-1], calls
+
+
+def test_ui_show_injects_colors_only_for_backends_that_support_it(sh, box):
+    path = box.home / "preview.txt"
+    path.write_text("x\n")
+    code = f'''{PRELUDE}UI_BACKEND=rofi
+_ui_load_backend
+_ui_colors_file() {{ printf '/tmp/colors.toml'; }}
+rofi_show() {{ printf '%s|' "$@"; }}
+ui_show --file "{path}" --prompt P --font-size 9
+'''
+    r = sh(code).assert_rc(0)
+    assert r.out == f"{path}|P|9|/tmp/colors.toml|", r.out
+
+    code = f'''{PRELUDE}UI_BACKEND=fzf
+_ui_load_backend
+_ui_colors_file() {{ printf 'CALLED' >&2; }}
+fzf_show() {{ printf '%s|' "$@"; }}
+ui_show --file "{path}" --prompt P --font-size 9
+'''
+    r = sh(code).assert_rc(0)
+    assert r.out == f"{path}|P|9||", r.out
+    assert "CALLED" not in r.err, r.err

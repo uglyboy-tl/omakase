@@ -27,8 +27,8 @@ dev = [
 package = false
 
 [tool.pyright]
-# 测试 fixture 会把这两个目录加进 sys.path 后直接 import 模块
-extraPaths = ["lib", "menu/python", "themes"]
+# 测试 fixture 会把这些目录加进 sys.path 后直接 import 模块
+extraPaths = ["lib", "menu/backends", "menu/backends/fzf", "menu/backends/rofi", "themes"]
 
 [tool.ruff]
 # 显式写在这里，不依赖用户全局配置（与 lint 用显式 shellcheck 参数同理）

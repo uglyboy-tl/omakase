@@ -610,18 +610,8 @@ def test_about_plugin_alias_failure_does_not_fall_back_to_builtin(run, box: Sand
     assert not [c for c in box.called() if c.startswith("rofi")], box.called()
 
 
-def test_explicit_rofi_flag_overrides_mode_and_env(run, box: Sandbox, script):
-    fake_rofi(box)
-    marker = box.home / "fzf-touched"
-    script("fzf", f"touch {marker}\nexit 1\n")
-    run("menu", "theme", "--rofi", env={"DISPLAY": ":0", "SELECTOR_UI": "tui"}).assert_rc(0)
-    assert [c for c in box.called() if c.startswith("rofi")], box.called()
-    assert not marker.exists(), box.called()
-
-
-def test_explicit_fzf_flag_overrides_mode_and_env(run, box: Sandbox, script):
-    rows = box.home / "fzf-rows"
-    script("fzf", f"cat > {rows}\nexit 1\n")
-    run("menu", "theme", "--fzf", env={"DISPLAY": ":0"}).assert_rc(0)
-    assert "nord" in rows.read_text(), rows.read_text()
-    assert not [c for c in box.called() if c.startswith("rofi")], box.called()
+@pytest.mark.parametrize("flag", ["--rofi", "--fzf"])
+def test_backend_flags_removed(run, box: Sandbox, flag: str):
+    """界面后端只由 --gui/--tui 选择，不再暴露具体软件名参数。"""
+    run("menu", "theme", flag, env={"DISPLAY": ":0"}).assert_rc(1)
+    assert not [c for c in box.called() if c.startswith(("rofi", "fzf"))], box.called()

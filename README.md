@@ -1,8 +1,9 @@
 # omakase
 
 X11 桌面工具层：主题、壁纸、屏保、快捷键、字体、音量亮度、截图，都收在**一个命令**后面。
-**不绑定窗口管理器**：默认 bspwm + polybar + rofi + dunst + feh，但这些都是可换的实现，
-层本身只管 X11。风格参考 Omarchy，但它不是移植 —— 那是 Wayland 的。
+**不绑定窗口管理器**：默认 bspwm + polybar + dunst + feh，这些都是可换的实现，
+层本身只管 X11。GUI 菜单固定用 **rofi**（必备依赖，参数与主题直接按 rofi 设计）；
+终端里的 TUI 菜单用 fzf，两者分工不冲突。风格参考 Omarchy，但它不是移植 —— 那是 Wayland 的。
 
 三条硬约束：
 
@@ -75,4 +76,4 @@ tests/       纯 assert 的用例 + 静态检查
 `vendor/dynamic-wallpaper` 是 git submodule，只供动态壁纸读取；它的许可与内容随上游仓库，不在本仓库的分发范围内。
 
 主题配色来自各上游项目，逐套在 `themes/<名字>/colors.toml` 文件头注明来源与许可。
-预览图相关代码源自 kittytgp（Apache-2.0），全文见 `menu/python/LICENSE.kittytgp`。
+预览图相关代码源自 kittytgp（Apache-2.0），全文见 `menu/backends/fzf/LICENSE.kittytgp`。

@@ -37,7 +37,7 @@ _page_log_redirect() {
   console.epipe.init "$file"
 }
 
-# 页面入口的后端准备：解析 --gui/--tui/具体后端并加载适配器；GUI 后端把输出收进日志
+# 页面入口的后端准备：解析 --gui/--tui 并加载适配器；GUI 后端把输出收进日志
 page_ui_init() {
   ui_init
   if ui_supports log_redirect; then
