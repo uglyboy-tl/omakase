@@ -3,12 +3,7 @@
 #
 # 终端字体只往 monospace 队首 prepend 自己，用户原有的规则与回退链全部保留。
 
-import core/args core/path config/engine api/notify sys/font sys/imagemagick
-
-# 样张缓存目录（同进程求值，不 fork）
-path.cache_dir FONT_CACHE_DIR
-FONT_PREVIEW_DIR="$FONT_CACHE_DIR/font-preview"
-FONT_INDEX="$FONT_PREVIEW_DIR/index"
+import core/args core/cache config/engine api/notify sys/font sys/imagemagick
 
 # 样张要真渲染：缺 ImageMagick 就报错，不静默降级（缺不缺由 `omakase doctor` 体检）
 _font_require_magick() {
@@ -74,10 +69,12 @@ font_apply() { # <scope> <字体>
   notify "已设置界面字体: $font"
 }
 
-# 样张缓存：索引文件记 `family<TAB>路径`，文件名带 md5 避免非 ASCII 家族只映射到下划线撞名。
+# 样张缓存：索引文件记 `family<TAB>路径`；键走 core/cache（family + cache_ver 哈希）。
 _font_preview_path() { # <字体>：命中写 REPLY
   REPLY=""
-  local idx="$FONT_INDEX" family="${1:-}" f p
+  local dir idx family="${1:-}" f p
+  cache.dir font-preview dir || return 1
+  idx="$dir/index"
   [ -r "$idx" ] || return 1
   while IFS=$'\t' read -r f p; do
     [ "$f" = "$family" ] || continue
@@ -90,8 +87,10 @@ _font_preview_path() { # <字体>：命中写 REPLY
 
 # 批量查询「字体<TAB>样张路径」；缺的并行补，每个字体只补一次。
 font_previews() { # <scope>
-  local scope="${1:-interface}" idx="$FONT_INDEX"
+  local scope="${1:-interface}" dir idx
   _font_require_magick || return 1
+  cache.dir font-preview dir || return 1
+  idx="$dir/index"
   local -A have=()
   local f p family
   if [ -r "$idx" ]; then
@@ -139,12 +138,13 @@ font_preview() {
     return 0
   fi
 
-  local cache_dir="$FONT_PREVIEW_DIR" safe="${family//[!A-Za-z0-9._-]/_}" hash cache_ver cache digest
-  mkdir -p "$cache_dir"
-  digest="$(printf '%s' "$family" | md5sum)"
-  hash="${digest:0:8}"
-  cache_ver="v2" # 样张内容变化时递增，使旧缓存失效（索引里的旧行会被跳过）
-  cache="$cache_dir/$safe-$hash.$cache_ver.png"
+  local dir idx cache_ver cache key
+  cache.dir font-preview dir || return 1
+  idx="$dir/index"
+  cache_ver="v2" # 样张内容变化时递增，新请求用新键；已在索引里的家族仍指向旧文件，需清缓存才会重渲染
+  cache.key "$family" "$cache_ver" > /dev/null || return 1
+  key="$_CACHE_KEY"
+  cache.path font-preview "$key.png" cache || return 1
 
   # 请求的家族必须在命中字体的家族别名列表里，否则 fc-match 会对不存在的字体会退到 Noto 之类
   sys_font_match_file "$family"
@@ -162,11 +162,11 @@ hijklmnopqrstuvwxyz
 图标：$icons
 等宽：ilI1|O0 <> {}"
 
-  tmp="$cache.$$.png"
+  tmp="$dir/.$key.$$.tmp.png"
   if sys_imagemagick_run -size 900x560 -gravity center -font "$font_file" -pointsize 46 \
     xc:white -fill black -annotate +0+0 "$sample" "$tmp" 2> /dev/null; then
     mv -f "$tmp" "$cache"
-    printf '%s\t%s\n' "$family" "$cache" >> "$FONT_INDEX"
+    printf '%s\t%s\n' "$family" "$cache" >> "$idx"
     REPLY="$cache"
   else
     rm -f "$tmp"
