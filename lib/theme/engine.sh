@@ -68,7 +68,7 @@ theme_output_path() { # <声明里的输出路径>
 _theme_parse_render_conf() { # <conf> <base_dir> <override_dir>
   local conf="$1" base="$2" override="$3" app tmpl out reload flags abs
   _THEME_RENDER_CONFS+=("$conf")
-  while IFS='|' read -r app tmpl out reload flags; do
+  while IFS='|' read -r app tmpl out reload flags || [ -n "$app" ]; do
     case "$app" in '' | '#'*) continue ;; esac
     [ -n "$tmpl" ] && [ -n "$out" ] || continue
     case "$tmpl" in
@@ -102,7 +102,6 @@ _THEME_TARGET_FLAGS=()
 _THEME_TARGETS_LOADED=0
 _theme_load_render_targets() {
   [ "$_THEME_TARGETS_LOADED" = 1 ] && return 0
-  [ -f "$MENU_RENDER_CONF" ] || return 1
   _THEME_RENDER_CONFS=()
   _THEME_RENDER_TARGETS=()
   _THEME_TEMPLATES=()
@@ -112,7 +111,9 @@ _theme_load_render_targets() {
   _THEME_TARGET_FLAGS=()
   import plugin/registry
   local dir
-  _theme_parse_render_conf "$MENU_RENDER_CONF" "${MENU_RENDER_CONF%/*}" "$THEMES_USER_DIR" || return 1
+  if [ -f "$MENU_RENDER_CONF" ]; then
+    _theme_parse_render_conf "$MENU_RENDER_CONF" "${MENU_RENDER_CONF%/*}" "$THEMES_USER_DIR" || return 1
+  fi
   plugin_active_dirs > /dev/null || return 1
   for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
     [ -f "$dir/render.conf" ] || continue

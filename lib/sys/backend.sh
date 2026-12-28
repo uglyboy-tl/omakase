@@ -8,7 +8,7 @@ _SYS_CAPABILITIES_FILE="$OMAKASE_HOME/lib/sys/capabilities.conf"
 # 列所有可配置后端：component|label|config_key
 sys_backend_components() {
   local component label key
-  while IFS='|' read -r component label key; do
+  while IFS='|' read -r component label key || [ -n "$component" ]; do
     case "$component" in '' | '#'*) continue ;; esac
     printf '%s|%s|%s\n' "$component" "$label" "$key"
   done < "$_SYS_CAPABILITIES_FILE"
@@ -39,7 +39,7 @@ sys_backend_call() { # <component> <action> [args...]
 
 _sys_backend_find_component() { # <component>：输出 component|label|config_key
   local component label key
-  while IFS='|' read -r component label key; do
+  while IFS='|' read -r component label key || [ -n "$component" ]; do
     [ "$component" = "${1:-}" ] || continue
     printf '%s|%s|%s\n' "$component" "$label" "$key"
     return 0
@@ -63,7 +63,7 @@ _sys_backend_write_current() { # <component> <config_key> <输出文件>
 _sys_backend_list() {
   local i component label key row
   local -a components=() labels=() keys=() pids=()
-  while IFS='|' read -r component label key; do
+  while IFS='|' read -r component label key || [ -n "$component" ]; do
     components+=("$component")
     labels+=("$label")
     keys+=("$key")

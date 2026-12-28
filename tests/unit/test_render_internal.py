@@ -219,3 +219,20 @@ EOF
     r = sh(code).assert_rc(1)
     assert "重载失败: failapp（false）" in r.err, r.err
     assert "okapp" not in r.err and "ignored" not in r.err, r.err
+
+
+def test_render_conf_accepts_last_line_without_newline(sh, box: Sandbox):
+    env = prepare(box)
+    (box.home / "tpl.tpl").write_text("color = {{ background }}\n")
+    conf = box.home / "one-line.conf"
+    conf.write_text("myapp|tpl.tpl|myapp/out.conf||")
+    env["MENU_RENDER_CONF"] = str(conf)
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(0)
+    assert f"myapp|{box.home / 'tpl.tpl'}|myapp/out.conf||" in r.out_lines, r.out
+
+
+def test_menu_render_conf_is_optional(sh, box: Sandbox):
+    env = prepare(box)
+    env["MENU_RENDER_CONF"] = str(box.root / "no-menu-render.conf")
+    r = sh(f"{PRELUDE}theme_render_targets", env=env).assert_rc(0)
+    assert any("plugins/launcher/launcher.rasi.tpl" in line for line in r.out_lines), r.out

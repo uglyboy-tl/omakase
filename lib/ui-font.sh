@@ -76,7 +76,7 @@ _font_preview_path() { # <字体>：命中写 REPLY
   cache.dir font-preview dir || return 1
   idx="$dir/index"
   [ -r "$idx" ] || return 1
-  while IFS=$'\t' read -r f p; do
+  while IFS=$'\t' read -r f p || [ -n "$f" ]; do
     [ "$f" = "$family" ] || continue
     [ -f "$p" ] || continue
     REPLY="$p"
@@ -94,7 +94,7 @@ font_previews() { # <scope>
   local -A have=()
   local f p family
   if [ -r "$idx" ]; then
-    while IFS=$'\t' read -r f p; do
+    while IFS=$'\t' read -r f p || [ -n "$f" ]; do
       [ -n "$f" ] && [ -f "$p" ] && have["$f"]="$p"
     done < "$idx"
   fi
