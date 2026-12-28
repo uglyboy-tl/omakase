@@ -260,3 +260,27 @@ def box_plugin(plugins, pid: str, *, extra: str = ""):
     impl.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$*\"\n")
     impl.chmod(0o755)
     return directory
+
+
+def test_depends_blocks_without_preventing_enable_or_cascading_disable(run, plugins, box: Sandbox):
+    box_plugin(plugins, "dep")
+    box_plugin(plugins, "app", extra="depends=dep")
+    run("plugin", "enable", "dep", env=plugins).assert_rc(0)
+    run("plugin", "enable", "app", env=plugins).assert_rc(0)
+    rows = listed(run, plugins)
+    assert rows["app"][0] == "enabled", rows["app"]
+
+    run("plugin", "disable", "dep", env=plugins).assert_rc(0)
+    rows = listed(run, plugins)
+    assert rows["dep"][0] == "disabled", rows["dep"]
+    assert rows["app"][0] == "blocked", rows["app"]
+    assert "dep" in " ".join(rows["app"]), rows["app"]
+    info = run("plugin", "info", "app", env=plugins).assert_rc(0).out
+    assert "插件依赖" in info and "dep" in info, info
+
+
+def test_missing_plugin_dependency_still_allows_enable(run, plugins):
+    box_plugin(plugins, "orphan", extra="depends=no-such-plugin")
+    run("plugin", "enable", "orphan", env=plugins).assert_rc(0)
+    rows = listed(run, plugins)
+    assert rows["orphan"][0] == "blocked", rows["orphan"]

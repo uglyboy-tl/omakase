@@ -14,7 +14,7 @@ plugin_list_cli() {
   while IFS=$'\t' read -r id dir fp _; do
     plugin_fields_load "$dir" || continue
 
-    plugin_state "$id" "$fp"
+    plugin_state "$id" "$fp" "${_PLUGIN_FIELDS[requires]-}" "${_PLUGIN_FIELDS[depends]-}"
     plugin_field name
     name="$_PLUGIN_FIELD"
 
@@ -30,7 +30,13 @@ plugin_list_cli() {
 
     printf '%-12s %-8s %s' "$id" "$_PLUGIN_STATE" "$name"
     [ -n "$toggle" ] && printf '  [开关 %s]' "$toggle"
-    [ "$_PLUGIN_STATE" = blocked ] && printf '（缺 %s）' "$_PLUGIN_MISSING"
+    if [ "$_PLUGIN_STATE" = blocked ]; then
+      if [ -n "$_PLUGIN_MISSING" ]; then
+        printf '（缺 %s）' "$_PLUGIN_MISSING"
+      elif [ -n "$_PLUGIN_DEPENDS_MISSING" ]; then
+        printf '（缺插件 %s）' "$_PLUGIN_DEPENDS_MISSING"
+      fi
+    fi
     [ "$shadow" = 1 ] && printf '  [覆盖第一方]'
     printf '\n'
   done < <(plugin_scan_dirs)

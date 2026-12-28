@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # plugin/manage.sh - 插件启停：校验 → 改启用列表 → 重建装配产物
 
-import plugin/registry plugin/deps plugin/validate plugin/assemble
+import plugin/registry plugin/validate plugin/assemble
 
 plugin_enable() { # <id>
   local id="$1" problems
@@ -18,11 +18,6 @@ plugin_enable() { # <id>
     printf '%s\n' "$problems" >&2
     return 1
   fi
-  plugin_field requires
-  plugin_deps_missing "$_PLUGIN_FIELD" || {
-    printf '缺依赖：%s\n' "$_PLUGIN_MISSING" >&2
-    return 1
-  }
   plugin_enabled "$id" && return 0
   plugin_enabled_save "${_PLUGIN_ENABLED_CACHE[@]}" "$id" || return 1
   plugin_assemble || return 1

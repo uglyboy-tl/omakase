@@ -110,6 +110,11 @@ _toggle_set() {
 
   if [ "$state" = 1 ]; then
     plugin_require_enabled "$id" || return 1
+    plugin_field depends
+    if [ -n "$_PLUGIN_FIELD" ] && ! plugin_depends_missing "$_PLUGIN_FIELD"; then
+      printf '开关 %s 缺插件依赖：%s\n' "$id" "$_PLUGIN_DEPENDS_MISSING" >&2
+      return 1
+    fi
     if ! _toggle_check_deps; then
       printf '开关 %s 缺依赖：%s\n' "$id" "$_TOGGLE_MISSING" >&2
       return 1
@@ -162,6 +167,7 @@ _toggle_list() {
   while IFS=$'\t' read -r id dir _; do
     [ -x "$dir/toggle" ] || continue
     plugin_fields_load "$dir" || continue
+    if [ -n "${_PLUGIN_FIELDS[depends]-}" ] && ! plugin_depends_missing "${_PLUGIN_FIELDS[depends]}"; then continue; fi
     plugin_field name
     ids+=("$id")
     names+=("${_PLUGIN_FIELD:-$id}")
@@ -223,6 +229,8 @@ plugin_toggle_apply_all() { # [settle]
     id="${id%.toggle}"
     plugin_find "$id" || continue
     plugin_is_first_party "$id" "$_PLUGIN_FIRST_PARTY" || plugin_enabled "$id" || continue
+    plugin_field depends
+    if [ -n "$_PLUGIN_FIELD" ] && ! plugin_depends_missing "$_PLUGIN_FIELD"; then continue; fi
     [ -x "$_PLUGIN_DIR/toggle" ] || continue
     ("$_PLUGIN_DIR/toggle" 1 ${settle:+"$settle"} > /dev/null 2>&1 || true) &
     pids+=("$!")

@@ -19,7 +19,7 @@ plugin_info_cli() {
     return 1
   fi
 
-  local name desc bin requires aliases menu_label kinds="" problems modules
+  local name desc bin requires depends aliases menu_label kinds="" problems modules
   plugin_field name
   name="$_PLUGIN_FIELD"
   plugin_field description
@@ -28,6 +28,8 @@ plugin_info_cli() {
   bin="$_PLUGIN_FIELD"
   plugin_field requires
   requires="$_PLUGIN_FIELD"
+  plugin_field depends
+  depends="$_PLUGIN_FIELD"
   plugin_field alias
   aliases="$_PLUGIN_FIELD"
   plugin_field menu_label
@@ -39,7 +41,7 @@ plugin_info_cli() {
   [ -n "$menu_label" ] && kinds+="menu "
   kinds="${kinds% }"
 
-  plugin_state "$_PLUGIN_ID" "$_PLUGIN_FIRST_PARTY" "$requires"
+  plugin_state "$_PLUGIN_ID" "$_PLUGIN_FIRST_PARTY" "$requires" "$depends"
 
   printf 'id          %s\n' "$id"
   printf '名称        %s\n' "$name"
@@ -53,6 +55,7 @@ plugin_info_cli() {
   fi
   [ -n "$bin" ] && printf '实现        %s\n' "$bin"
   [ -n "$requires" ] && printf '依赖        %s\n' "$requires"
+  [ -n "$depends" ] && printf '插件依赖    %s\n' "$depends"
   if [ -x "$_PLUGIN_DIR/toggle" ]; then
     plugin_toggle_requires "$_PLUGIN_DIR" || true
     [ -n "$_PLUGIN_TOGGLE_REQUIRES_OUT" ] && printf '开关依赖    %s\n' "$_PLUGIN_TOGGLE_REQUIRES_OUT"

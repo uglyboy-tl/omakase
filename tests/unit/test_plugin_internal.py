@@ -193,6 +193,8 @@ def test_alias_exec_refuses_when_plugin_disabled(sh, box: Sandbox):
     r = sh(f"{PRELUDE}plugin_alias_exec notify hello", env=env)
     assert r.rc != 0, "未启用的插件不该接管命令"
     assert r.out.strip() == "", "接管失败时也不该回退内置"
+    owner = sh(f"{PRELUDE}plugin_alias_owner notify", env=env)
+    assert owner.rc != 0 and owner.out == "", "未启用的插件不该出现在 alias owner 里"
 
 
 def test_alias_owner_skips_blocked_plugin(sh, box: Sandbox):
@@ -220,3 +222,108 @@ printf '[%s]' "${{k% }}"
 """
     r = sh(code, env=scan_env(repo, box.root / "u")).assert_rc(0)
     assert r.out == "[]", r
+
+
+def test_depends_blocks_until_dependency_enabled(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "app", conf="id=app\nname=app\ndepends=dep\nbin=impl\n")
+    plugin_dir(user, "dep", conf="id=dep\nname=dep\nbin=impl\n")
+    env = scan_env(repo, user)
+    env["PLUGINS_CONF"] = str(box.config / "omakase" / "plugins.conf")
+    code = f"""{PRELUDE}
+plugin_find app
+plugin_field requires; req="$_PLUGIN_FIELD"
+plugin_field depends; dep="$_PLUGIN_FIELD"
+plugin_state app 1 "$req" "$dep"
+printf '%s|%s\\n' "$_PLUGIN_STATE" "$_PLUGIN_DEPENDS_MISSING"
+plugin_enabled_save dep
+plugin_find app
+plugin_field requires; req="$_PLUGIN_FIELD"
+plugin_field depends; dep="$_PLUGIN_FIELD"
+plugin_state app 1 "$req" "$dep"
+printf '%s|%s\\n' "$_PLUGIN_STATE" "$_PLUGIN_DEPENDS_MISSING"
+"""
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out_lines == ["blocked|dep", "bundled|"], r.out_lines
+
+
+def test_depends_cycle_is_blocked_and_validate_rejects(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "a", conf="id=a\nname=a\ndepends=b\nbin=impl\n")
+    plugin_dir(repo, "b", conf="id=b\nname=b\ndepends=a\nbin=impl\n")
+    env = scan_env(repo, user)
+    code = f"""{PRELUDE}
+plugin_find a
+plugin_field depends
+if plugin_depends_missing "$_PLUGIN_FIELD"; then printf 'ok'; else printf 'blocked:%s' "$_PLUGIN_DEPENDS_MISSING"; fi
+"""
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out == "blocked:b", r.out
+    v = sh(f"{PRELUDE}plugin_validate a", env=env)
+    assert v.rc != 0 and "循环依赖" in v.out, v
+
+
+def test_validate_rejects_bad_depends_tokens(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "badid", conf="id=badid\nname=badid\ndepends=bad/id\nbin=impl\n")
+    plugin_dir(repo, "self", conf="id=self\nname=self\ndepends=self\nbin=impl\n")
+    env = scan_env(repo, user)
+    assert "非法插件 id" in sh(f"{PRELUDE}plugin_validate badid", env=env).out
+    out = sh(f"{PRELUDE}plugin_validate self", env=env).out
+    assert out.count("不能依赖自己") == 1, out
+    assert "循环依赖" not in out, out
+
+
+def test_alias_owner_skips_depends_blocked_plugin(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(
+        repo,
+        "needs",
+        conf="id=needs\nname=needs\nalias=about\ndepends=nope\nbin=impl\n",
+    )
+    r = sh(f"{PRELUDE}plugin_alias_owner about", env=scan_env(repo, box.root / "u"))
+    assert r.rc != 0 and r.out == "", r
+
+
+def test_scan_ignores_empty_user_conf(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "good")
+    (user / "empty").mkdir(parents=True)
+    (user / "empty" / "plugin.conf").write_text("")
+    r = sh(f"{PRELUDE}plugin_scan_dirs", env=scan_env(repo, user)).assert_rc(0)
+    rows = [line.split("\t") for line in r.out_lines]
+    assert [(row[0], row[2]) for row in rows] == [("good", "1")], rows
+
+
+def test_meta_parse_reads_last_line_without_newline(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(repo, "nl", conf="id=nl\nname=nl\nrequires=definitely_missing")
+    code = f"{PRELUDE}_plugin_meta_load nl && printf '%s' \"${{_PLUGIN_META_REQUIRES[nl]}}\""
+    r = sh(code, env=scan_env(repo, box.root / "u")).assert_rc(0)
+    assert r.out == "definitely_missing", r.out
+
+
+def test_blocked_plugins_omitted_from_active_and_merged_dirs(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "ok")
+    plugin_dir(repo, "base", conf="id=base\nname=base\nrequires=definitely_missing\nbin=impl\n")
+    plugin_dir(user, "third", conf="id=third\nname=third\nrequires=definitely_missing\nbin=impl\n")
+    plugin_dir(user, "good")
+    conf = box.config / "omakase" / "plugins.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("enabled=third good\n")
+    env = {**scan_env(repo, user), "PLUGINS_CONF": str(conf)}
+    code = f"""{PRELUDE}
+plugin_active_dirs
+printf '%s\\n' --
+plugin_merged_dirs
+"""
+    r = sh(code, env=env).assert_rc(0)
+    active, merged = r.out.split("--\n", 1)
+    assert [line.split("\t")[0] for line in active.splitlines()] == ["ok", "good"], r.out
+    assert [line.split("\t")[0] for line in merged.splitlines()] == ["good"], r.out

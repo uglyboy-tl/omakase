@@ -13,11 +13,17 @@ _PLUGIN_STATE_DIR="${PLUGIN_TOGGLE_DIR:-$_PLUGIN_STATE_ROOT/plugins}"
 _PLUGIN_OUT_POLYBAR="${PLUGINS_POLYBAR_OUT:-$_PLUGIN_CONFIG_DIR/polybar/plugins.ini}"
 _PLUGIN_OUT_SXHKD="${PLUGINS_SXHKD_OUT:-$_PLUGIN_CONFIG_DIR/hooks/plugins.sxhkd}"
 declare -g _PLUGIN_DIR="" _PLUGIN_CONF="" _PLUGIN_FIRST_PARTY=0 _PLUGIN_ID=""
-declare -g _PLUGIN_FIELD="" _PLUGIN_STATE="" _PLUGIN_BAD=""
+declare -g _PLUGIN_FIELD="" _PLUGIN_STATE=""
 declare -ga _PLUGIN_ENABLED_CACHE=()
+declare -gA _PLUGIN_ENABLED_SET=()
 declare -g _PLUGIN_ENABLED_CACHE_LOADED=0
 declare -ga _PLUGIN_LINES=()
 declare -gA _PLUGIN_FIELDS=()
+declare -gA _PLUGIN_META_LOADED=()
+declare -gA _PLUGIN_META_REQUIRES=()
+declare -gA _PLUGIN_META_DEPENDS=()
+declare -gA _PLUGIN_AVAIL=()
+declare -g _PLUGIN_DEPENDS_MISSING=""
 
 # 读 plugin.conf 到行/字段缓存（不校验 id）
 _plugin_lines_load() { # <plugin.conf>
@@ -38,6 +44,58 @@ _plugin_lines_load() { # <plugin.conf>
 # <dir>：读取 plugin.conf 到字段缓存（不校验 id）
 plugin_fields_load() {
   _plugin_lines_load "$1/plugin.conf"
+}
+
+# 读 plugin.conf 的 id/requires/depends 到调用方局部 m_*（不碰全局字段缓存）
+_plugin_meta_parse_file() { # <conf>
+  m_id=""
+  m_requires=""
+  m_depends=""
+  [ -r "$1" ] || return 1
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      id=*) [ -z "$m_id" ] && m_id="${line#id=}" ;;
+      requires=*) m_requires="${line#requires=}" ;;
+      depends=*) m_depends="${line#depends=}" ;;
+    esac
+  done < "$1"
+}
+
+# 按 id 懒加载 plugin.conf 的 requires/depends；每个进程每个 id 最多读一次
+_plugin_meta_load() {
+  local id="$1" dir="" candidate
+  local m_id="" m_requires="" m_depends=""
+  if [ -n "${_PLUGIN_META_LOADED[$id]+x}" ]; then
+    [ "${_PLUGIN_META_LOADED[$id]}" = 1 ]
+    return
+  fi
+  case "$id" in
+    "" | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*) return 1 ;;
+  esac
+  if _plugin_meta_parse_file "$_PLUGIN_USER_DIR/$id/plugin.conf" && [ "$m_id" = "$id" ]; then
+    dir="$_PLUGIN_USER_DIR/$id"
+  else
+    for candidate in "$_PLUGIN_USER_DIR"/*/; do
+      _plugin_meta_parse_file "${candidate}plugin.conf" || continue
+      [ "$m_id" = "$id" ] || continue
+      dir="${candidate%/}"
+      break
+    done
+  fi
+  if [ -z "$dir" ] && _plugin_meta_parse_file "$_PLUGIN_REPO_DIR/$id/plugin.conf" && [ "$m_id" = "$id" ]; then
+    dir="$_PLUGIN_REPO_DIR/$id"
+  fi
+  if [ -n "$dir" ]; then
+    _PLUGIN_META_LOADED["$id"]=1
+    _PLUGIN_META_REQUIRES["$id"]="$m_requires"
+    _PLUGIN_META_DEPENDS["$id"]="$m_depends"
+    return 0
+  fi
+  _PLUGIN_META_LOADED["$id"]=0
+  _PLUGIN_META_REQUIRES["$id"]=""
+  _PLUGIN_META_DEPENDS["$id"]=""
+  return 1
 }
 
 # <key>：从字段缓存取值写进 _PLUGIN_FIELD；没有则为空
@@ -100,74 +158,111 @@ plugin_find() {
   return 1
 }
 
-# 读 <dir>/plugin.conf 并校验 id：成功写 _PLUGIN_ID，失败写 _PLUGIN_BAD
-plugin_read_dir() { # <dir>
-  _PLUGIN_ID=""
-  _PLUGIN_BAD="plugin.conf 里没有有效 id"
-  _plugin_lines_load "$1/plugin.conf" || return 1
-  _plugin_parse_id || return 1
-  case "$_PLUGIN_ID" in
-    '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
-      _PLUGIN_BAD="id 只能用字母数字与 . _ -，且不以符号开头：$_PLUGIN_ID"
-      return 1
-      ;;
-  esac
-  _PLUGIN_BAD=""
-  return 0
+# 扫描仓库 + 用户插件目录：内置在前（目录顺序），同 id 用户版覆盖内置并在原位，其余用户插件按 enabled 顺序再按目录名。
+# 每行 id<TAB>dir<TAB>first_party<TAB>alias<TAB>requires<TAB>depends<TAB>bin（空为 -）；坏目录跳过。
+_plugin_scan_rows() { # <alias过滤，空=不过滤>
+  local filter="$1"
+  local -a user=("$_PLUGIN_USER_DIR"/*/plugin.conf) repo=("$_PLUGIN_REPO_DIR"/*/plugin.conf)
+  [ -e "${user[0]:-}" ] || user=()
+  [ -e "${repo[0]:-}" ] || repo=()
+  [ "${#user[@]}" -gt 0 ] || [ "${#repo[@]}" -gt 0 ] || return 0
+  awk -v uc="${#user[@]}" -v conf="$_PLUGIN_ENABLED_CONF" -v filter="$filter" '
+    BEGIN { for (i = 1; i < ARGC; i++) user_path[ARGV[i]] = (i <= uc) }
+    function match_alias(s,   a, n, i) {
+      n = split(s, a, /[ \t]+/)
+      for (i = 1; i <= n; i++) if (a[i] == filter) return 1
+      return 0
+    }
+    function row(id, dir, fp, a, r, d, b) {
+      if (filter != "" && !match_alias(a)) return
+      print id "\t" dir "\t" fp "\t" (a == "" ? "-" : a) "\t" (r == "" ? "-" : r) "\t" (d == "" ? "-" : d) "\t" (b == "" ? "-" : b)
+    }
+    function emit_user(id,   u) {
+      split(user[id], u, SUBSEP)
+      row(id, u[1], 0, u[2], u[3], u[4], u[5])
+    }
+    function flush(   u) {
+      if (!have) return
+      have = 0
+      if (id !~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/) return
+      if (is_user) {
+        if (id in user) return
+        user[id] = dir SUBSEP alias SUBSEP req SUBSEP dep SUBSEP bin
+        user_order[++user_n] = id
+        return
+      }
+      if (id in emitted) return
+      emitted[id] = 1
+      if (id in user) {
+        split(user[id], u, SUBSEP)
+        row(id, u[1], 0, u[2], u[3], u[4], u[5])
+      } else {
+        row(id, dir, 1, alias, req, dep, bin)
+      }
+    }
+    FNR == 1 {
+      flush()
+      have = 1; is_user = user_path[FILENAME]
+      dir = FILENAME; sub(/\/plugin.conf$/, "", dir)
+      id = ""; bin = ""; alias = ""; req = ""; dep = ""; seen = 0
+    }
+    {
+      if ($0 ~ /^[!=]/) next
+      i = index($0, "="); if (!i) next
+      k = substr($0, 1, i - 1); v = substr($0, i + 1)
+      if (k == "id") { if (!seen) { id = v; seen = 1 } }
+      else if (k == "bin") bin = v
+      else if (k == "alias") alias = v
+      else if (k == "requires") req = v
+      else if (k == "depends") dep = v
+    }
+    END {
+      flush()
+      if (user_n == 0) exit
+      if (conf != "") {
+        while ((getline line < conf) > 0) {
+          if (line ~ /^enabled=/) {
+            n = split(substr(line, 9), ids, /[ \t]+/)
+            for (i = 1; i <= n; i++) {
+              id = ids[i]
+              if (!(id in user) || (id in emitted)) continue
+              emitted[id] = 1
+              emit_user(id)
+            }
+            break
+          }
+        }
+        close(conf)
+      }
+      for (i = 1; i <= user_n; i++) {
+        id = user_order[i]
+        if (id in emitted) continue
+        emit_user(id)
+      }
+    }
+  ' "${user[@]}" "${repo[@]}"
 }
 
-# 遍历仓库 + 用户插件目录：内置在前（目录顺序），用户在后（同 id 覆盖内置）
-# 每行 id<TAB>dir<TAB>first_party<TAB>；坏目录由 doctor 单独检查。
-plugin_scan_dirs() {
-  local dir id
-  local -A row_of=() emitted=()
-  local -a ids=()
+plugin_scan_dirs() { _plugin_scan_rows ""; }
 
-  # 先收集用户目录：同名覆盖内置，并留到最后输出
-  for dir in "$_PLUGIN_USER_DIR"/*/; do
-    [ -d "$dir" ] || continue
-    plugin_read_dir "$dir" || continue
-    [ -n "${row_of[$_PLUGIN_ID]:-}" ] && continue
-    row_of[$_PLUGIN_ID]="${dir%/}"
-    ids+=("$_PLUGIN_ID")
-  done
+# <alias>：只输出声明该 alias 的候选行（顺序/覆盖/字段规则同 plugin_scan_dirs）
+plugin_alias_scan() { _plugin_scan_rows "$1"; }
 
-  # 内置：直接扫目录；被用户覆盖的同 id 就在原位置输出用户版
-  for dir in "$_PLUGIN_REPO_DIR"/*/; do
-    [ -d "$dir" ] || continue
-    plugin_read_dir "$dir" || continue
-    [ -z "${emitted[$_PLUGIN_ID]:-}" ] || continue
-    emitted[$_PLUGIN_ID]=1
-    if [ -n "${row_of[$_PLUGIN_ID]:-}" ]; then
-      printf '%s\t%s\t0\t\n' "$_PLUGIN_ID" "${row_of[$_PLUGIN_ID]}"
-    else
-      printf '%s\t%s\t1\t\n' "$_PLUGIN_ID" "${dir%/}"
-    fi
-  done
-
-  # 用户插件按 plugins.conf 的 enabled 顺序排，其余按目录名
-  plugin_enabled_load
-  for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
-    [ -n "${row_of[$id]:-}" ] && [ -z "${emitted[$id]:-}" ] || continue
-    emitted[$id]=1
-    printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
-  done
-  for id in "${ids[@]}"; do
-    [ -n "${emitted[$id]:-}" ] && continue
-    printf '%s\t%s\t0\t\n' "$id" "${row_of[$id]}"
-  done
-}
 # 启用列表读入缓存：scan / 查询 / doctor 共用，不能每次重读 plugins.conf
 plugin_enabled_load() {
   [ "$_PLUGIN_ENABLED_CACHE_LOADED" = 1 ] && return 0
   _PLUGIN_ENABLED_CACHE_LOADED=1
   _PLUGIN_ENABLED_CACHE=()
-  local line
+  _PLUGIN_ENABLED_SET=()
+  local line id
   if [ -f "$_PLUGIN_ENABLED_CONF" ]; then
-    while IFS= read -r line; do
+    while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in
         enabled=*)
           read -r -a _PLUGIN_ENABLED_CACHE <<< "${line#enabled=}"
+          for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
+            _PLUGIN_ENABLED_SET["$id"]=1
+          done
           break
           ;;
       esac
@@ -177,12 +272,8 @@ plugin_enabled_load() {
 
 # <id>：第三方是否在启用列表里
 plugin_enabled() {
-  local want="$1" id
   plugin_enabled_load
-  for id in "${_PLUGIN_ENABLED_CACHE[@]}"; do
-    [ "$id" = "$want" ] && return 0
-  done
-  return 1
+  [ -n "${_PLUGIN_ENABLED_SET[$1]:-}" ]
 }
 
 # <id...>：写 plugins.conf 启用列表并刷新缓存（id 顺序即用户插件输出顺序）
@@ -201,8 +292,14 @@ plugin_enabled_save() {
     return 1
   }
   mv -f "$tmp" "$_PLUGIN_ENABLED_CONF" || return 1
+  _PLUGIN_ENABLED_CACHE=()
+  _PLUGIN_ENABLED_SET=()
   read -r -a _PLUGIN_ENABLED_CACHE <<< "$enabled_ids"
+  for one in "${_PLUGIN_ENABLED_CACHE[@]}"; do
+    _PLUGIN_ENABLED_SET["$one"]=1
+  done
   _PLUGIN_ENABLED_CACHE_LOADED=1
+  _PLUGIN_AVAIL=()
 }
 
 # <id>：仓库里有没有这个 id（用户目录的覆盖版也算第一方）
@@ -215,19 +312,80 @@ plugin_is_first_party() {
   [ "$2" = 1 ] || plugin_bundled "$1"
 }
 
-# <id> <first_party> [requires]：bundled / enabled / disabled / blocked（缺依赖）
-# 不给 requires 时从已加载的 plugin.conf 取
-plugin_state() {
-  local req="${3:-}"
-  if [ $# -lt 3 ]; then
-    plugin_field requires
-    req="$_PLUGIN_FIELD"
+# <id>：插件是否可用（存在 + 活跃 + requires 满足 + depends 递归可用）；结果按 id 缓存
+plugin_available() {
+  local id="$1" dep saved_missing
+  case "${_PLUGIN_AVAIL[$id]:-}" in
+    ok) return 0 ;;
+    bad | visiting) return 1 ;;
+  esac
+  if ! _plugin_meta_load "$id"; then
+    _PLUGIN_AVAIL["$id"]=bad
+    return 1
   fi
-  if ! plugin_deps_missing "$req"; then
+  saved_missing="$_PLUGIN_MISSING"
+  local req="${_PLUGIN_META_REQUIRES[$id]-}"
+  if [ -n "$req" ] && ! plugin_deps_missing "$req"; then
+    _PLUGIN_MISSING="$saved_missing"
+    _PLUGIN_AVAIL["$id"]=bad
+    return 1
+  fi
+  if ! plugin_bundled "$id" && ! plugin_enabled "$id"; then
+    _PLUGIN_MISSING="$saved_missing"
+    _PLUGIN_AVAIL["$id"]=bad
+    return 1
+  fi
+  _PLUGIN_AVAIL["$id"]=visiting
+  local deps_text="${_PLUGIN_META_DEPENDS[$id]-}"
+  if [ -n "$deps_text" ]; then
+    local -a deps=()
+    read -r -a deps <<< "$deps_text"
+    for dep in "${deps[@]}"; do
+      if ! plugin_available "$dep"; then
+        _PLUGIN_MISSING="$saved_missing"
+        _PLUGIN_AVAIL["$id"]=bad
+        return 1
+      fi
+    done
+  fi
+  _PLUGIN_MISSING="$saved_missing"
+  _PLUGIN_AVAIL["$id"]=ok
+  return 0
+}
+
+# <depends字符串>：缺失/不可用的前置插件写进 _PLUGIN_DEPENDS_MISSING，返回 0=齐全
+plugin_depends_missing() {
+  local dep
+  _PLUGIN_DEPENDS_MISSING=""
+  [ -n "$1" ] || return 0
+  local -a deps=()
+  read -r -a deps <<< "$1"
+  for dep in "${deps[@]}"; do
+    if ! plugin_available "$dep"; then
+      _PLUGIN_DEPENDS_MISSING="${_PLUGIN_DEPENDS_MISSING:+$_PLUGIN_DEPENDS_MISSING }$dep"
+    fi
+  done
+  [ -z "$_PLUGIN_DEPENDS_MISSING" ]
+}
+
+# <requires> <depends>：扫描行里的依赖字段（空为 -）齐全；缺的写进 _PLUGIN_*_MISSING
+plugin_deps_fields_ok() {
+  case "$1" in "" | -) ;; *) plugin_deps_missing "$1" || return 1 ;; esac
+  case "$2" in "" | -) ;; *) plugin_depends_missing "$2" || return 1 ;; esac
+  return 0
+}
+
+# <id> <first_party> <requires> <depends>：bundled / enabled / disabled / blocked（缺 requires 或插件依赖）
+plugin_state() {
+  local id="$1" fp="$2" req="$3" dep="$4"
+  _PLUGIN_MISSING=""
+  if ! plugin_deps_fields_ok "$req" "$dep"; then
     _PLUGIN_STATE="blocked"
-  elif plugin_is_first_party "$1" "$2"; then
+    return 0
+  fi
+  if plugin_is_first_party "$id" "$fp"; then
     _PLUGIN_STATE="bundled"
-  elif plugin_enabled "$1"; then
+  elif plugin_enabled "$id"; then
     _PLUGIN_STATE="enabled"
   else
     _PLUGIN_STATE="disabled"
@@ -239,8 +397,9 @@ plugin_state() {
 declare -ga PLUGIN_ACTIVE_DIRS=()
 plugin_active_dirs() {
   PLUGIN_ACTIVE_DIRS=()
-  local id dir fp
-  while IFS=$'\t' read -r id dir fp _; do
+  local id dir fp requires depends
+  while IFS=$'\t' read -r id dir fp _ requires depends _; do
+    plugin_deps_fields_ok "$requires" "$depends" || continue
     plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
     PLUGIN_ACTIVE_DIRS+=("$dir")
     printf '%s\t%s\n' "$id" "$dir"
@@ -249,18 +408,20 @@ plugin_active_dirs() {
 
 # 输出 id<TAB>dir：已启用的第三方（合并进 polybar/sxhkd 生成物的范围；第一方走静态装配）
 plugin_merged_dirs() {
-  local id dir fp
-  while IFS=$'\t' read -r id dir fp _; do
+  local id dir fp requires depends
+  while IFS=$'\t' read -r id dir fp _ requires depends _; do
     plugin_is_first_party "$id" "$fp" && continue
     plugin_enabled "$id" || continue
+    plugin_deps_fields_ok "$requires" "$depends" || continue
     printf '%s\t%s\n' "$id" "$dir"
   done < <(plugin_scan_dirs)
 }
 
-# <id>：第三方必须已启用，否则报到 stderr 并返回 1（调用方先 plugin_find）
+# <id> [first_party]：第三方必须已启用，否则报到 stderr 并返回 1
 plugin_require_enabled() {
-  plugin_is_first_party "$1" "$_PLUGIN_FIRST_PARTY" && return 0
-  plugin_enabled "$1" && return 0
-  printf '%s 插件未启用（omakase plugin enable %s）\n' "$1" "$1" >&2
+  local id="$1" fp="${2:-${_PLUGIN_FIRST_PARTY:-0}}"
+  plugin_is_first_party "$id" "$fp" && return 0
+  plugin_enabled "$id" && return 0
+  printf '%s 插件未启用（omakase plugin enable %s）\n' "$id" "$id" >&2
   return 1
 }

@@ -29,6 +29,7 @@ name=蓝牙                人类可读名
 description=…           一句话说明
 bin=bluetooth           目录内的实现文件（可选）
 requires=bluetoothctl   外部命令，`a|b` 表示任一即可
+depends=popup           前置插件 id，空格分隔；不可用则当前插件 blocked
 menu_label=蓝牙          写了就进 `omakase menu` 的「插件」页
 alias=bt               写了才提供 `omakase bt` 这个命令
 ```
@@ -38,7 +39,8 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 
 `bin` 与 `toggle` 都不是必填：只放 `render.conf` 或只有 `toggle` 的插件都合法。
 `plugin.conf` 的 `requires` 是插件级前提，开关运行只看 `toggle requires`；有 `toggle` 时前者的每组
-都要被后者覆盖。
+都要被后者覆盖。`depends` 声明前置插件：前置未安装/未启用/自身 blocked 时当前插件为 `blocked`，
+不阻止 `enable`，也不因前置 `disable` 级联停用。
 
 第一方插件直接扫描 `plugins/*/plugin.conf`（不再维护清单）；第一方目录名必须等于 `id`（`plugins/<id>/`），
 用户插件目录名随意。第一方菜单插件的页面归属与页内顺序在 `plugins/menu.conf`（`id|父页面` 一行一个，官方声明，
@@ -101,5 +103,6 @@ omakase <alias>                     alias 里声明的命令
 `[module/...]`、`bin` 在插件目录内且可执行、`toggle` 可执行且 `toggle requires` 能跑通、
 目录里没有符号链接。
 
-缺 `requires` 不算非法，只是状态变 `blocked`：菜单/键位不出现，`plugin run` 会说明缺什么。
+缺 `requires` 或 `depends` 不算非法，只是状态变 `blocked`：菜单/键位不出现，`plugin run` 会说明缺什么；
+`enable` 不因缺失依赖被拒，依赖方也不会因前置被 `disable` 而级联停用。
 开关同理：缺依赖的不出现在 `plugin menu --toggles` 与菜单「开关」页，`doctor` 会列出缺哪几个。

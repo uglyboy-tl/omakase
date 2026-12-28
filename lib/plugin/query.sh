@@ -5,17 +5,17 @@ import plugin/registry plugin/deps
 
 # 可用菜单插件行：一行一个 id<TAB>菜单标签；第一方要无缺依赖，第三方要已启用
 _plugin_menu_available_rows() {
-  local id dir fp label requires
+  local id dir fp label requires depends
   while IFS=$'\t' read -r id dir fp _; do
     plugin_fields_load "$dir" || continue
     plugin_field menu_label
     label="$_PLUGIN_FIELD"
     [ -n "$label" ] || continue
-    if plugin_is_first_party "$id" "$fp"; then
-      plugin_field requires
-      requires="$_PLUGIN_FIELD"
-      plugin_deps_missing "$requires" || continue
-    else
+    requires="${_PLUGIN_FIELDS[requires]-}"
+    if [ -n "$requires" ] && ! plugin_deps_missing "$requires"; then continue; fi
+    depends="${_PLUGIN_FIELDS[depends]-}"
+    if [ -n "$depends" ] && ! plugin_depends_missing "$depends"; then continue; fi
+    if ! plugin_is_first_party "$id" "$fp"; then
       plugin_enabled "$id" || continue
     fi
     printf '%s\t%s\n' "$id" "$label"

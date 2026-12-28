@@ -64,7 +64,7 @@
 
 ## 五、实现层依赖什么
 
-**`omakase` 有的命令插件都能用**，只要不 source `lib/`、不依赖别的插件。
+**`omakase` 有的命令插件都能用**，只要不 source `lib/`；插件间前置依赖用 `depends=id...` 声明（空格分隔）。前置必须可用（存在、活跃、自身 `requires`/`depends` 满足），否则当前插件 `blocked`；不自动启用，也不级联停用。
 常用的几个（能力层，后端由系统决定，插件不用管）：
 
 ```
@@ -73,7 +73,7 @@ omakase config set <键> <值>     写配置到 local.conf（只写 defaults 已
 omakase notify [-e] <文本>        通知
 omakase notify --osd <0-100> <文本>  指示条
 omakase menu viewer [--gui|--tui] [--prompt <提示>] [--font-size <字号>] -- <命令> [参数...]  只读查看器（ANSI 自动转主题色）
-omakase ui-popup <theme.rasi> [--width <px>] -- <rofi 参数...>  直接弹 rofi：按指针所在 bar 的位置定位，宽度读主题 window 的直接 width: <N>px（--width 用于动态宽度）
+omakase popup <theme.rasi> [width_px] -- <rofi 参数...>  直接弹 rofi（第一方 popup 插件提供，要求 xdotool；xrandr/bspc 可选降级）：按指针所在 bar 的位置定位，宽度读主题 window 的直接 width: <N>px（可选第二个参数覆盖宽度，用于动态宽度）
 omakase sys-process start|stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停（daemon 型开关共用）
 omakase power <动作>              电源动作
 ```
@@ -112,7 +112,7 @@ omakase power <动作>              电源动作
 
 - 身份 = `id`。同 id 出现在用户目录与仓库时**用户目录胜**，用来改造第一方而不动仓库。
 - 覆盖后它算第三方：要 `plugin enable <id>` 才生效，不是"放了目录就悄悄替换"。
-- 状态：`bundled`（第一方，随仓库）/ `enabled` / `disabled` / `blocked`（缺 `requires`）/
+- 状态：`bundled`（第一方，随仓库）/ `enabled` / `disabled` / `blocked`（缺 `requires` 或 `depends`）/
   `unknown`（这个 id 不存在）。
 - `enable` 前一定跑校验，不合法就拒绝并逐条说明原因，不会先写状态再失败。
 
