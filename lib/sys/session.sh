@@ -137,7 +137,7 @@ _session_watch() {
 }
 
 session_cli() {
-  args.init "会话初始化：壁纸 → 熄屏策略 → 开关"
+  args.init "会话初始化：壁纸 → 开关重放"
   args.add_options "watch" "w" "常驻：X 重建后重跑初始化（unit 用）"
   args.add_options "x-ready" "" "等 X 就绪就退出（unit 的 ExecStartPre 用）"
   args.process "$@"
