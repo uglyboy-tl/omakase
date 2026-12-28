@@ -44,7 +44,7 @@ _deps_spec_display() { # <检查项>
 
 _deps_plugin_rows() {
   local id dir requires group
-  while IFS=$'\t' read -r id dir _ _ _ requires; do
+  while IFS=$'\t' read -r id dir _ _ _ requires _ _ _; do
     [ "$requires" = "-" ] && requires=""
     [ -n "$requires" ] || continue
     for group in $requires; do

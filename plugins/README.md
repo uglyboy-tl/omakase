@@ -43,7 +43,8 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 不阻止 `enable`，也不因前置 `disable` 级联停用。
 
 第一方插件直接扫描 `plugins/*/plugin.conf`（不再维护清单）；第一方目录名必须等于 `id`（`plugins/<id>/`），
-用户插件目录名随意。第一方菜单插件的页面归属与页内顺序在 `plugins/menu.conf`（`id|父页面` 一行一个，官方声明，
+用户插件目录名随意。用户目录里同 `id` 的插件覆盖第一方：启用时使用用户版，停用或未启用时回落第一方版。
+第一方菜单插件的页面归属与页内顺序在 `plugins/menu.conf`（`id|父页面` 一行一个，官方声明，
 不由插件自己决定）。
 
 ## 命令
@@ -92,10 +93,11 @@ omakase <alias>                     alias 里声明的命令
 ## 配置
 
 插件自己的键写进 `defaults.conf`（`key=value`，`#` 注释），系统不需要知道它们；
-读取顺序见 [docs/architecture.md](../docs/architecture.md)「配置与状态」。
+读取顺序见 [docs/architecture.md](../docs/architecture.md)。
 
 **`defaults.conf` 是默认值的唯一来源**：实现里用 `omakase config <键>...` 读，命令不接默认值，
-所以插件里不要写第二份默认值。用户覆盖一律写在 `local.conf`。
+所以插件里不要写第二份默认值。只有当前生效插件（第一方与已启用用户插件）的 `defaults.conf` 参与合并；
+未启用的用户覆盖按回落后的第一方版本参与。用户覆盖一律写在 `local.conf`。
 
 ## 校验
 

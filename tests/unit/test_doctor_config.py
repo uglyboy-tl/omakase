@@ -21,15 +21,16 @@ def test_conf_default_reads_declared_value(sh):
 
 
 def test_conf_default_trims_trailing_space(sh, box: Sandbox):
-    plugin = box.home / "plugins" / "x"
+    root = box.home / "plugins"
+    plugin = root / "x"
     plugin.mkdir(parents=True)
     (plugin / "defaults.conf").write_text("trail_key=7   \n")
     code = "import config/engine\nimport doctor/cli\ndoctor_conf_default trail_key"
     r = sh(
         code,
         env={
-            "PLUGINS_USER_DIR": str(box.home / "plugins"),
-            "OMAKASE_PLUGIN_USER_DIR": str(box.home / "plugins"),
+            "PLUGINS_REPO_DIR": str(root),
+            "OMAKASE_PLUGIN_REPO_DIR": str(root),
         },
     )
     r.assert_rc(0)
@@ -150,3 +151,33 @@ def test_duplicate_keys_with_empty_layers_returns_zero(sh, box: Sandbox):
         },
     ).assert_rc(0)
     assert r.out == "", r
+
+
+def test_doctor_config_follows_effective_plugin_defaults(sh, box: Sandbox):
+    repo = box.root / "repo"
+    user = box.root / "user"
+    for root in (repo, user):
+        plugin = root / "p"
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.conf").write_text("id=p\nname=p\n")
+    (repo / "p" / "defaults.conf").write_text("p_key=repo\nrepo_only=1\n")
+    (user / "p" / "defaults.conf").write_text("p_key=user\n")
+    conf = box.root / "plugins.conf"
+    code = (
+        "import config/engine\n"
+        "import doctor/cli\n"
+        "doctor_conf_keys | grep -qx repo_only && printf 'repo_key;' || printf 'no_repo_key;'\n"
+        'printf "%s" "$(doctor_conf_default p_key)"'
+    )
+    env = {
+        "PLUGINS_REPO_DIR": str(repo),
+        "PLUGINS_USER_DIR": str(user),
+        "PLUGINS_CONF": str(conf),
+        "OMAKASE_PLUGIN_REPO_DIR": str(repo),
+        "OMAKASE_PLUGIN_USER_DIR": str(user),
+    }
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out == "repo_key;repo", r.out
+    conf.write_text("enabled=p\n")
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out == "no_repo_key;user", r.out

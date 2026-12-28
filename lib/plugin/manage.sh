@@ -6,7 +6,7 @@ import plugin/registry plugin/validate plugin/assemble
 plugin_enable() { # <id>
   local id="$1" problems
   # 先在父 shell 定位：validate 在 $() 子 shell 里跑，它设置的 _PLUGIN_FIRST_PARTY 出不来
-  plugin_find "$id" || {
+  plugin_find_raw "$id" || {
     printf '未知插件：%s\n' "$id" >&2
     return 1
   }
@@ -14,7 +14,7 @@ plugin_enable() { # <id>
     printf '第一方插件随仓库分发，不单独启用/停用；不想用就把它的键位和 bar 模块从你自己的配置里去掉\n' >&2
     return 1
   fi
-  if ! problems="$(plugin_validate "$id")"; then
+  if ! problems="$(plugin_validate "$id" raw)"; then
     printf '%s\n' "$problems" >&2
     return 1
   fi
@@ -26,7 +26,7 @@ plugin_enable() { # <id>
 
 plugin_disable() { # <id>
   local id="$1" one
-  plugin_find "$id" || {
+  plugin_find_raw "$id" || {
     printf '未知插件：%s\n' "$id" >&2
     return 1
   }

@@ -38,7 +38,7 @@
 
 | 词是 | 谁执行 |
 |---|---|
-| `menu` / `ui-*` / `sys-*` | 系统，不能被抢 |
+| `menu` / `plugin` / `config` / `doctor` / `ui-*` / `sys-*` | 系统，不能被抢 |
 | `notify` `screenshot` `volume` `brightness` `power` `about` | 插件可以接管 |
 | 系统不认识的词 | 插件 |
 
@@ -92,7 +92,8 @@ omakase power <动作>              电源动作
 （`TOGGLE_REQUIRES_TIMEOUT` 可覆盖），超时按实现不合规处理，`doctor` 会报出来。
 
 `plugin.conf` 的 `requires` 是插件级前提，`plugin toggle` 只看 `toggle requires`。有 `toggle`
-时前者必须是后者的子集（纯开关两份相同），否则 `blocked` 的插件仍能开开关。
+时前者的每个依赖组都要被 `toggle requires` 的某个等价组覆盖（`a|b` 与 `b|a` 等价；toggle
+可另有额外组），否则 `blocked` 的插件仍能开开关。
 
 开关的真实状态查询是可选能力：`toggle requires` 末尾带 `@status` 时，`plugin menu --toggles` 后台调用
 `toggle status` 并在成功后回写 `.toggle`；契约见 [docs/extending.md](../../docs/extending.md)「加开关」。

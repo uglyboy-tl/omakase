@@ -82,17 +82,26 @@ def test_discovers_all_plugins(run, plugins):
     assert sorted(rows) == sorted([*FIRST_PARTY, "gamma", "delta", "oddname"]), sorted(rows)
 
 
-def test_user_dir_wins_for_same_id(run, plugins):
+def test_user_override_wins_when_enabled_and_falls_back_when_disabled(run, plugins):
     info = run("plugin", "info", "shared", env=plugins).assert_rc(0).out
-    assert plugins["PLUGINS_USER_DIR"] in info, info
-    assert "用户版" in info, info
+    assert plugins["PLUGINS_REPO_DIR"] in info, info
+    run("plugin", "enable", "shared", env=plugins).assert_rc(0)
+    info = run("plugin", "info", "shared", env=plugins).assert_rc(0).out
+    assert plugins["PLUGINS_USER_DIR"] in info and "用户版" in info, info
+    run("plugin", "disable", "shared", env=plugins).assert_rc(0)
+    info = run("plugin", "info", "shared", env=plugins).assert_rc(0).out
+    assert plugins["PLUGINS_REPO_DIR"] in info, info
 
 
 def test_id_is_independent_of_directory_name(run, box: Sandbox, plugins):
     info = run("plugin", "info", "oddname", env=plugins).assert_rc(0).out
     assert "目录名无关" in info, info
-    # 目录叫 other-dir 也能覆盖第一方的 barp
+    # 目录叫 other-dir 也能覆盖第一方的 barp；启用前用仓库版，启用后覆盖
+    assert plugins["PLUGINS_REPO_DIR"] in run("plugin", "info", "barp", env=plugins).out
+    run("plugin", "enable", "barp", env=plugins).assert_rc(0)
     assert plugins["PLUGINS_USER_DIR"] in run("plugin", "info", "barp", env=plugins).out
+    run("plugin", "disable", "barp", env=plugins).assert_rc(0)
+    assert plugins["PLUGINS_REPO_DIR"] in run("plugin", "info", "barp", env=plugins).out
 
 
 @pytest.mark.parametrize(
@@ -101,12 +110,22 @@ def test_id_is_independent_of_directory_name(run, box: Sandbox, plugins):
         ("alpha", "bundled"),
         ("beta", "blocked"),
         ("anydep", "bundled"),  # 任一依赖满足即可用
-        ("barp", "bundled"),  # 用户覆盖了，但仓库里有这个 id 就算第一方
+        ("barp", "bundled"),  # 用户覆盖未启用，回落仓库第一方
         ("gamma", "disabled"),
     ],
 )
 def test_plugin_states(run, plugins, pid: str, state: str):
     assert listed(run, plugins)[pid][0] == state
+
+
+def test_disabled_user_override_is_marked_in_list(run, plugins):
+    lines = run("plugin", "list", env=plugins).assert_rc(0).out_lines
+    barp = next(line for line in lines if line.startswith("barp "))
+    assert "用户覆盖未启用" in barp, barp
+    run("plugin", "enable", "barp", env=plugins).assert_rc(0)
+    lines = run("plugin", "list", env=plugins).assert_rc(0).out_lines
+    barp = next(line for line in lines if line.startswith("barp "))
+    assert "覆盖第一方" in barp and "用户覆盖未启用" not in barp, barp
 
 
 def test_blocked_state_names_missing_dependency(run, plugins):

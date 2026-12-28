@@ -8,7 +8,7 @@ declare -g _PLUGIN_ALIAS_OWNER="" _PLUGIN_ALIAS_DIR="" _PLUGIN_ALIAS_BIN=""
 # 插件 alias 不许碰的名字：ui-*/sys-* 是框架命名空间，其余是内置子命令。
 plugin_alias_reserved() {
   case "$1" in
-    menu | plugin | config | ui-* | sys-*) return 0 ;;
+    menu | plugin | config | doctor | ui-* | sys-*) return 0 ;;
   esac
   return 1
 }
@@ -35,7 +35,7 @@ _plugin_alias_lookup() {
   _PLUGIN_ALIAS_DIR=""
   _PLUGIN_ALIAS_BIN=""
   import plugin/registry plugin/deps
-  while IFS=$'\t' read -r id dir fp _ requires depends bin; do
+  while IFS=$'\t' read -r id dir fp _ requires depends bin _ _; do
     [ -n "$id" ] || continue
     plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
     plugin_deps_fields_ok "$requires" "$depends" || continue

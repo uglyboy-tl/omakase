@@ -28,17 +28,31 @@ def plugin_dir(root, pid: str, *, conf: str = "", files: dict[str, str] | None =
     return directory
 
 
-def test_scan_prefers_user_dir_and_marks_third_party(sh, box: Sandbox):
+def test_scan_prefers_enabled_user_override_and_marks_third_party(sh, box: Sandbox):
     repo = box.root / "r"
     user = box.root / "u"
     plugin_dir(repo, "same")
     plugin_dir(user, "same")
     plugin_dir(user, "third")
-    r = sh(f"{PRELUDE}plugin_scan_dirs", env=scan_env(repo, user)).assert_rc(0)
+    conf = box.root / "plugins.conf"
+    conf.write_text("enabled=same\n")
+    env = {**scan_env(repo, user), "PLUGINS_CONF": str(conf)}
+    r = sh(f"{PRELUDE}plugin_scan_dirs", env=env).assert_rc(0)
     rows = {line.split("\t")[0]: line.split("\t") for line in r.out_lines}
     assert rows["same"][1] == str(user / "same"), rows["same"]
-    assert rows["same"][2] == "0", "被覆盖的算第三方"
+    assert rows["same"][2] == "0", "启用的用户覆盖按第三方处理"
     assert rows["third"][2] == "0"
+
+
+def test_scan_disabled_user_override_falls_back_to_bundled(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "same")
+    plugin_dir(user, "same")
+    r = sh(f"{PRELUDE}plugin_scan_dirs", env=scan_env(repo, user)).assert_rc(0)
+    rows = {line.split("\t")[0]: line.split("\t") for line in r.out_lines}
+    assert rows["same"][1] == str(repo / "same"), rows["same"]
+    assert rows["same"][2] == "1", rows["same"]
 
 
 def test_field_keeps_inner_whitespace(sh, box: Sandbox):
@@ -179,9 +193,9 @@ plugin_find gamma; plugin_bundled gamma || printf 'gamma;'
 
 def test_alias_reserved_allows_about(sh):
     r = sh(
-        f"{PRELUDE}plugin_alias_reserved about || printf 'allowed;'; plugin_alias_reserved ui-theme && printf 'reserved'"
+        f"{PRELUDE}plugin_alias_reserved about || printf 'allowed;'; plugin_alias_reserved ui-theme && printf 'reserved;'; plugin_alias_reserved doctor && printf 'doctor-reserved'"
     )
-    assert r.out == "allowed;reserved", r.out
+    assert r.out == "allowed;reserved;doctor-reserved", r.out
 
 
 def test_alias_exec_refuses_when_plugin_disabled(sh, box: Sandbox):
@@ -327,3 +341,42 @@ plugin_merged_dirs
     active, merged = r.out.split("--\n", 1)
     assert [line.split("\t")[0] for line in active.splitlines()] == ["ok", "good"], r.out
     assert [line.split("\t")[0] for line in merged.splitlines()] == ["good"], r.out
+
+
+def test_validate_rejects_reserved_alias(sh, box: Sandbox):
+    repo = box.root / "r"
+    plugin_dir(repo, "resv", conf="id=resv\nname=resv\nalias=ui-theme\nbin=impl\n")
+    r = sh(f"{PRELUDE}plugin_validate resv", env=scan_env(repo, box.root / "u"))
+    assert "保留命令" in r.out, r
+
+
+def test_plugin_meta_cache_reloads_after_enabling_user_override(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "same", conf="id=same\nname=same\nrequires=definitely_missing\nbin=impl\n")
+    plugin_dir(user, "same", conf="id=same\nname=user\nbin=impl\n")
+    conf = box.root / "plugins.conf"
+    env = {**scan_env(repo, user), "PLUGINS_CONF": str(conf)}
+    code = f"""{PRELUDE}
+plugin_available same && printf ok || printf blocked
+plugin_enabled_save same
+printf '|'
+plugin_available same && printf ok || printf blocked
+"""
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out == "blocked|ok", r.out
+
+
+def test_raw_meta_load_does_not_poison_effective_cache(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "same", conf="id=same\nname=same\nrequires=repo_dep\nbin=impl\n")
+    plugin_dir(user, "same", conf="id=same\nname=user\nrequires=user_dep\nbin=impl\n")
+    env = scan_env(repo, user)
+    code = f"""{PRELUDE}
+_plugin_meta_load same && printf '%s|' "${{_PLUGIN_META_REQUIRES[same]}}"
+_plugin_meta_load same 1 && printf '%s|' "${{_PLUGIN_META_REQUIRES[same]}}"
+_plugin_meta_load same && printf '%s' "${{_PLUGIN_META_REQUIRES[same]}}"
+"""
+    r = sh(code, env=env).assert_rc(0)
+    assert r.out == "repo_dep|user_dep|repo_dep", r.out

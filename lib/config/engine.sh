@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # config/engine.sh - 配置读取/写回：defaults/default.conf 给默认值，local.conf 覆盖，插件 defaults 只当数据解析
 
-import core/path
+import core/path config/plugins
 
 # 路径同进程求值（输出变量）：模块级不 fork
 path.config_dir OMAKASE_CONFIG_DIR
@@ -11,18 +11,51 @@ OMAKASE_CONF_LOCAL_FILE="${OMAKASE_CONF_LOCAL_FILE:-$OMAKASE_CONFIG_DIR/local.co
 
 declare -g _CONFIG_LOADED=0
 
-# 插件目录的唯一定义处（插件入口直接用这两个值；PLUGINS_* 优先于 OMAKASE_PLUGIN_*）
-: "${PLUGINS_REPO_DIR:=${OMAKASE_PLUGIN_REPO_DIR:-${OMAKASE_HOME:-}/plugins}}"
+# 插件目录统一由 core/path 解析；这里只补出环境变量供插件实现使用
+config_plugin_repo_dir PLUGINS_REPO_DIR
 OMAKASE_PLUGIN_REPO_DIR="$PLUGINS_REPO_DIR"
-: "${PLUGINS_USER_DIR:=${OMAKASE_PLUGIN_USER_DIR:-$OMAKASE_CONFIG_DIR/plugins}}"
+config_plugin_user_dir PLUGINS_USER_DIR
 OMAKASE_PLUGIN_USER_DIR="$PLUGINS_USER_DIR"
+
+# <repo数组名> <user数组名>：生成生效插件的 defaults 列表
+# 仓库第一方默认参与，除非同 id 的用户覆盖已启用；用户只保留已启用插件的 defaults。
+# shellcheck disable=SC2034  # 通过 nameref 写回调用方数组
+_config_plugin_defaults_files() {
+  local -n repo_ref="$1" user_ref="$2"
+  local -a user_confs=("$OMAKASE_PLUGIN_USER_DIR"/*/plugin.conf)
+  local -a enabled_order=()
+  local -A enabled=() active_id=()
+  local conf file dir id
+  repo_ref=("$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf)
+  user_ref=()
+  [ -e "${user_confs[0]:-}" ] || return 0
+  config_plugin_enabled_conf conf
+  config_plugin_enabled_load "$conf" enabled_order enabled
+  [ "${#enabled[@]}" -gt 0 ] || return 0
+  for file in "${user_confs[@]}"; do
+    local -A fields=()
+    config_plugin_conf_load "$file" fields id || continue
+    [ -n "$id" ] && [ -n "${enabled[$id]:-}" ] || continue
+    active_id["$id"]=1
+    dir="${file%/plugin.conf}"
+    [ -f "$dir/defaults.conf" ] && user_ref+=("$dir/defaults.conf")
+  done
+  local -a kept=()
+  for file in "${repo_ref[@]}"; do
+    [ -f "$file" ] || continue
+    id="${file%/defaults.conf}"
+    id="${id##*/}"
+    [ -z "${active_id[$id]:-}" ] && kept+=("$file")
+  done
+  repo_ref=("${kept[@]}")
+}
 
 # 插件 defaults 不允许执行，只解析简单的 key=value（去除首尾空白与成对引号）
 _config_load_plugin_defaults() { # <文件...>
   local file line key value
   for file in "$@"; do
     [ -f "$file" ] || continue
-    while IFS= read -r line; do
+    while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in '' | '#'*) continue ;; esac
       key="${line%%=*}"
       value="${line#*=}"
@@ -53,7 +86,14 @@ _config_load() {
     # shellcheck disable=SC1090  # 用 . 不走 import.sh 覆盖的 source（会按模块去重）
     . "$OMAKASE_CONF_DEFAULTS_FILE" || printf '配置有误：%s\n' "$OMAKASE_CONF_DEFAULTS_FILE" >&2
   fi
-  _config_load_plugin_defaults "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf
+  local -a user_plugins=("$OMAKASE_PLUGIN_USER_DIR"/*/plugin.conf)
+  if [ -e "${user_plugins[0]:-}" ]; then
+    local -a repo_defaults=() user_defaults=()
+    _config_plugin_defaults_files repo_defaults user_defaults
+    _config_load_plugin_defaults "${repo_defaults[@]}" "${user_defaults[@]}"
+  else
+    _config_load_plugin_defaults "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf
+  fi
   if [ -f "$OMAKASE_CONF_LOCAL_FILE" ]; then
     # local.conf 是用户手写：set -u 下引用未定义变量会让整个进程退出，先关掉再恢复
     [[ $- == *u* ]] && had_u=1
@@ -96,14 +136,28 @@ omakase_conf_list() { # <key>：逗号分隔 → 一行一项
   done
 }
 
-# <键>：是否在 defaults/default.conf 或任一插件 defaults.conf 里声明过
+_config_file_declares_key() { # <文件> <键>
+  local file="$1" key="$2" line
+  [ -r "$file" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^[[:space:]]*${key}= ]] && return 0
+  done < "$file"
+  return 1
+}
+
+# <键>：是否在 defaults/default.conf 或生效插件的 defaults.conf 里声明过
 _config_key_declared() {
-  local key="$1" file line
-  for file in "$OMAKASE_CONF_DEFAULTS_FILE" "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf; do
-    [ -r "$file" ] || continue
-    while IFS= read -r line; do
-      [[ $line =~ ^[[:space:]]*${key}= ]] && return 0
-    done < "$file"
+  local key="$1" file
+  local -a repo_defaults=() user_defaults=() user_plugins=()
+  _config_file_declares_key "$OMAKASE_CONF_DEFAULTS_FILE" "$key" && return 0
+  user_plugins=("$OMAKASE_PLUGIN_USER_DIR"/*/plugin.conf)
+  if [ -e "${user_plugins[0]:-}" ]; then
+    _config_plugin_defaults_files repo_defaults user_defaults
+  else
+    repo_defaults=("$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf)
+  fi
+  for file in "${repo_defaults[@]}" "${user_defaults[@]}"; do
+    _config_file_declares_key "$file" "$key" && return 0
   done
   return 1
 }

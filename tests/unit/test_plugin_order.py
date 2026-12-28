@@ -55,7 +55,13 @@ def test_user_plugin_overriding_builtin_keeps_builtin_position(sh, box):
     (user / "other").mkdir()
     (user / "other" / "plugin.conf").write_text("id=b\nname=用户版 b\n")
     make_plugin(user, "u")
-    env = {"PLUGINS_USER_DIR": str(user), "PLUGINS_REPO_DIR": str(repo)}
+    conf = box.root / "plugins.conf"
+    conf.write_text("enabled=b\n")
+    env = {
+        "PLUGINS_USER_DIR": str(user),
+        "PLUGINS_REPO_DIR": str(repo),
+        "PLUGINS_CONF": str(conf),
+    }
     r = sh(PRELUDE + "plugin_scan_dirs", env=env).assert_rc(0)
     rows = [line.split("\t") for line in r.out.splitlines()]
     assert [(row[0], row[1], row[2]) for row in rows] == [

@@ -125,3 +125,36 @@ def test_config_reset_removes_key_and_validates(run, box: Sandbox):
     assert run("config", "volume_backend").out.strip() == "auto"
     assert run("config", "reset", "no_such_key").assert_rc(1)
     assert run("config", "reset").assert_rc(1)
+
+
+def test_plugin_defaults_and_key_lookup_accept_last_line_without_newline(run, box: Sandbox):
+    repo = box.root / "repo-plugins"
+    plugin = repo / "p"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.conf").write_text("id=p\nname=p\n")
+    (plugin / "defaults.conf").write_text("trail_key=last")
+    env = {"PLUGINS_REPO_DIR": str(repo), "PLUGINS_USER_DIR": str(box.root / "user-plugins")}
+    assert run("config", "trail_key", env=env).out.strip() == "last"
+    run("config", "set", "trail_key", "changed", env=env).assert_rc(0)
+    assert run("config", "trail_key", env=env).out.strip() == "changed"
+
+
+def test_plugin_defaults_follow_effective_plugin_and_fallback(run, box: Sandbox):
+    repo = box.root / "repo-plugins"
+    user = box.root / "user-plugins"
+    for root in (repo, user):
+        plugin = root / "p"
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.conf").write_text("id=p\nname=p\n")
+    (repo / "p" / "defaults.conf").write_text("p_key=repo\nrepo_only=1\n")
+    (user / "p" / "defaults.conf").write_text("p_key=user\n")
+    conf = box.root / "plugins.conf"
+    env = {
+        "PLUGINS_REPO_DIR": str(repo),
+        "PLUGINS_USER_DIR": str(user),
+        "PLUGINS_CONF": str(conf),
+    }
+    assert run("config", "p_key", "repo_only", env=env).out_lines == ["repo", "1"]
+    conf.write_text("enabled=p\n")
+    assert run("config", "p_key", "repo_only", env=env).out_lines == ["user", ""]
+    assert run("config", "set", "repo_only", "x", env=env).rc == 1

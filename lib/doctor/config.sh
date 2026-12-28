@@ -28,7 +28,9 @@ _doctor_is_comment() {
 
 _doctor_plugin_defaults_files() {
   local d
-  for d in "$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf "$OMAKASE_PLUGIN_USER_DIR"/*/defaults.conf; do
+  local -a repo=() user=()
+  _config_plugin_defaults_files repo user
+  for d in "${repo[@]}" "${user[@]}"; do
     [ -f "$d" ] && printf '%s\n' "$d"
   done
 }
@@ -57,10 +59,13 @@ doctor_conf_keys() {
 
 # 同一层内被重复声明的 key；跨层（用户覆盖仓库）是设计上允许的，不算问题。
 doctor_conf_duplicate_keys() {
-  local layer d
-  for layer in "$OMAKASE_PLUGIN_REPO_DIR" "$OMAKASE_PLUGIN_USER_DIR"; do
-    [ -d "$layer" ] || continue
-    for d in "$layer"/*/defaults.conf; do
+  local d
+  local -a repo=() user=() files=()
+  _config_plugin_defaults_files repo user
+  local layer
+  for layer in repo user; do
+    if [ "$layer" = repo ]; then files=("${repo[@]}"); else files=("${user[@]}"); fi
+    for d in "${files[@]}"; do
       [ -f "$d" ] || continue
       grep -vE '^[[:space:]]*(#|$)' "$d" | cut -d= -f1 | sed 's/[[:space:]]//g' || true
     done | sort | uniq -d

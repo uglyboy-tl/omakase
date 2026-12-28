@@ -10,13 +10,10 @@ plugin_list_cli() {
   args.add_options "EXAMPLE" "" "bundled / enabled / disabled / blocked"
   args.process "$@"
 
-  local id dir fp name toggle shadow st
-  while IFS=$'\t' read -r id dir fp _; do
-    plugin_fields_load "$dir" || continue
-
-    plugin_state "$id" "$fp" "${_PLUGIN_FIELDS[requires]-}" "${_PLUGIN_FIELDS[depends]-}"
-    plugin_field name
-    name="$_PLUGIN_FIELD"
+  local id dir fp name requires depends toggle shadow hidden_override st
+  while IFS=$'\t' read -r id dir fp _ requires depends _ name _ hidden_override; do
+    [ "$name" = "-" ] && name=""
+    plugin_state "$id" "$fp" "$requires" "$depends"
 
     toggle=""
     if [ -x "$dir/toggle" ]; then
@@ -37,7 +34,10 @@ plugin_list_cli() {
         printf '（缺插件 %s）' "$_PLUGIN_DEPENDS_MISSING"
       fi
     fi
-    [ "$shadow" = 1 ] && printf '  [覆盖第一方]'
+    case "${shadow}${hidden_override}" in
+      1- | 10) printf '  [覆盖第一方]' ;;
+      01) printf '  [用户覆盖未启用]' ;;
+    esac
     printf '\n'
   done < <(plugin_scan_dirs)
   return 0

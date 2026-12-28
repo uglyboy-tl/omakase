@@ -27,12 +27,16 @@ KEYS_ALIGN=0
 # 键位来源：sxhkd 实际加载的配置（无标签）+ 第一方/已启用插件的静态键位片段（带插件名）
 # 输出 file<TAB>label
 _keys_files() {
-  local f dir name
-  local -a plugin_files=()
+  local f dir name i
+  local -a plugin_files=() plugin_names=()
   sys_sxhkd_conf_files > /dev/null
   plugin_active_dirs > /dev/null
-  for dir in "${PLUGIN_ACTIVE_DIRS[@]}"; do
-    [ -f "$dir/bindings.sxhkd" ] && plugin_files+=("$dir/bindings.sxhkd")
+  for i in "${!PLUGIN_ACTIVE_DIRS[@]}"; do
+    dir="${PLUGIN_ACTIVE_DIRS[$i]}"
+    [ -f "$dir/bindings.sxhkd" ] || continue
+    plugin_files+=("$dir/bindings.sxhkd")
+    name="${PLUGIN_ACTIVE_NAMES[$i]//$'\t'/ }"
+    plugin_names+=("$name")
   done
   # 跳过 sxhkd 实际加载的插件派生文件（conf.d 链接 / 第三方拼接），避免无标签副本先占键位
   for f in "${SXHKD_CONF_FILES[@]}"; do
@@ -42,12 +46,8 @@ _keys_files() {
     done
     printf '%s\t\n' "$f"
   done
-  for f in "${plugin_files[@]}"; do
-    dir="${f%/bindings.sxhkd}"
-    plugin_fields_load "$dir" || continue
-    plugin_field name
-    name="${_PLUGIN_FIELD//$'\t'/ }"
-    printf '%s\t%s\n' "$f" "$name"
+  for i in "${!plugin_files[@]}"; do
+    printf '%s\t%s\n' "${plugin_files[$i]}" "${plugin_names[$i]}"
   done
 }
 

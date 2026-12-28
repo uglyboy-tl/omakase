@@ -74,7 +74,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 系统能力（`lib/sys/`）的依赖由组件代码自己检查或经 `doctor` 动作输出 `check` 行。
 `lib/requires.sh` 与 `lib/requires.conf` 已删除，不再维护集中依赖清单；必要信息直接写在相应代码里。
-插件级依赖写 `plugin.conf` 的 `requires`，开关运行时依赖写 `toggle requires`（前者必须是后者的子集，见 [plugins/README.md](../plugins/README.md)）；
+插件级依赖写 `plugin.conf` 的 `requires`，开关运行时依赖写 `toggle requires`（前者的每组都要被后者等价覆盖，见 [plugins/README.md](../plugins/README.md)）；
 渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 声明。
 `ui-font` 的 fontconfig / ImageMagick 样张依赖分别由 `lib/sys/font.sh`、`lib/sys/imagemagick.sh` 提供。
 

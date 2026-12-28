@@ -237,3 +237,46 @@ def test_third_party_toggle_requires_enable(sh, toggles, box: Sandbox):
     (third / "toggle").write_text(PLAIN)
     (third / "toggle").chmod(0o755)
     sh(f"{PRELUDE}_toggle_set third 1", env=toggles).assert_rc(1)
+
+
+def test_disabled_user_toggle_is_not_listed(sh, toggles, box: Sandbox):
+    user = box.root / "user-plugins"
+    third = user / "third"
+    third.mkdir()
+    (third / "plugin.conf").write_text("id=third\nname=第三方\nbin=impl\n")
+    (third / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (third / "impl").chmod(0o755)
+    (third / "toggle").write_text(PLAIN)
+    (third / "toggle").chmod(0o755)
+    r = sh(f"{PRELUDE}_toggle_list", env=toggles).assert_rc(0)
+    assert "third" not in [line.split("\t")[0] for line in r.out_lines], r.out
+    (box.root / "plugins.conf").write_text("enabled=third\n")
+    r = sh(f"{PRELUDE}_toggle_list", env=toggles).assert_rc(0)
+    assert "third" in [line.split("\t")[0] for line in r.out_lines], r.out
+
+
+def test_validate_rejects_uncovered_plugin_requires(sh, toggles, box: Sandbox):
+    directory = box.root / "plugins" / "partial"
+    directory.mkdir()
+    (directory / "plugin.conf").write_text("id=partial\nname=Partial\nrequires=needed\nbin=impl\n")
+    (directory / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (directory / "impl").chmod(0o755)
+    (directory / "toggle").write_text(
+        '#!/bin/sh\ncase "${1:-}" in requires) echo other ;; 0|1) exit 0 ;; esac\n'
+    )
+    (directory / "toggle").chmod(0o755)
+    r = sh(f"{PRELUDE}plugin_validate partial", env=toggles)
+    assert "未覆盖插件依赖：needed" in r.out + r.err, r
+
+
+def test_validate_accepts_reordered_alternative_requires(sh, toggles, box: Sandbox):
+    directory = box.root / "plugins" / "alt"
+    directory.mkdir()
+    (directory / "plugin.conf").write_text("id=alt\nname=Alt\nrequires=a|b\nbin=impl\n")
+    (directory / "impl").write_text("#!/bin/sh\nexit 0\n")
+    (directory / "impl").chmod(0o755)
+    (directory / "toggle").write_text(
+        '#!/bin/sh\ncase "${1:-}" in requires) echo "b|a" ;; 0|1) exit 0 ;; esac\n'
+    )
+    (directory / "toggle").chmod(0o755)
+    sh(f"{PRELUDE}plugin_validate alt", env=toggles).assert_rc(0)

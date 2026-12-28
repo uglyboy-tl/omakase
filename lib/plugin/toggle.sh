@@ -162,15 +162,16 @@ _toggle_refresh_bg() {
 
 # 开关列表（由 plugin menu --toggles 调用）：glob 所有 toggle → 并行执行 requires 过滤 → 输出 id<TAB>name<TAB>0|1
 _toggle_list() {
-  local id dir
+  local id dir fp name depends
   local -a ids=() names=() dirs=()
-  while IFS=$'\t' read -r id dir _; do
+  while IFS=$'\t' read -r id dir fp _ _ depends _ name _; do
     [ -x "$dir/toggle" ] || continue
-    plugin_fields_load "$dir" || continue
-    if [ -n "${_PLUGIN_FIELDS[depends]-}" ] && ! plugin_depends_missing "${_PLUGIN_FIELDS[depends]}"; then continue; fi
-    plugin_field name
+    plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
+    [ "$depends" = "-" ] && depends=""
+    if [ -n "$depends" ] && ! plugin_depends_missing "$depends"; then continue; fi
+    [ "$name" = "-" ] && name=""
     ids+=("$id")
-    names+=("${_PLUGIN_FIELD:-$id}")
+    names+=("${name:-$id}")
     dirs+=("$dir")
   done < <(plugin_scan_dirs)
   [ "${#ids[@]}" -gt 0 ] || return 0

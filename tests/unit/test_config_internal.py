@@ -41,6 +41,9 @@ def test_plugin_defaults_trailing_space_trimmed(sh, box: Sandbox):
     plugin.mkdir(parents=True)
     (plugin / "plugin.conf").write_text("id=x\nname=X\nbin=impl\n")
     (plugin / "defaults.conf").write_text("trail_key=7   \n")
+    conf = box.config / "omakase" / "plugins.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("enabled=x\n")
     r = sh("import config/engine\nomakase_conf trail_key").assert_rc(0)
     assert r.out.strip() == "7", r
 

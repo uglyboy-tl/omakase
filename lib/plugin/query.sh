@@ -5,20 +5,17 @@ import plugin/registry plugin/deps
 
 # 可用菜单插件行：一行一个 id<TAB>菜单标签；第一方要无缺依赖，第三方要已启用
 _plugin_menu_available_rows() {
-  local id dir fp label requires depends
-  while IFS=$'\t' read -r id dir fp _; do
-    plugin_fields_load "$dir" || continue
-    plugin_field menu_label
-    label="$_PLUGIN_FIELD"
-    [ -n "$label" ] || continue
-    requires="${_PLUGIN_FIELDS[requires]-}"
-    if [ -n "$requires" ] && ! plugin_deps_missing "$requires"; then continue; fi
-    depends="${_PLUGIN_FIELDS[depends]-}"
-    if [ -n "$depends" ] && ! plugin_depends_missing "$depends"; then continue; fi
-    if ! plugin_is_first_party "$id" "$fp"; then
-      plugin_enabled "$id" || continue
-    fi
-    printf '%s\t%s\n' "$id" "$label"
+  local id dir fp requires depends menu
+  while IFS=$'\t' read -r id dir fp _ requires depends _ _ menu _; do
+    [ "$id" ] || continue
+    plugin_state "$id" "$fp" "$requires" "$depends"
+    case "$_PLUGIN_STATE" in
+      bundled | enabled) ;;
+      *) continue ;;
+    esac
+    [ "$menu" = "-" ] && menu=""
+    [ -n "$menu" ] || continue
+    printf '%s\t%s\n' "$id" "$menu"
   done < <(plugin_scan_dirs)
 }
 
@@ -103,7 +100,7 @@ plugin_paths_cli() {
     return 1
   }
   local id dir fp
-  while IFS=$'\t' read -r id dir fp _; do
+  while IFS=$'\t' read -r id dir fp _ _ _ _ _ _ _; do
     [ -f "$dir/$name" ] || continue
     plugin_is_first_party "$id" "$fp" || continue
     printf '%s\t%s\n' "$id" "$dir/$name"
