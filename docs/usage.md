@@ -30,7 +30,7 @@ omakase power          shutdown | reboot | bios | suspend | hibernate | logout |
 omakase doctor         体检诊断（--verbose 展开全部；--json 机器可读；deps / artifacts 子命令）
 ```
 
-`omakase --help` 是命令清单的唯一来源（退出码约定见 [architecture.md](architecture.md)「命令」）。
+`omakase --help` 是命令清单的唯一来源（实现形态见 [architecture.md](architecture.md)）。
 
 ## 配置
 

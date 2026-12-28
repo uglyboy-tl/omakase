@@ -60,7 +60,7 @@ tests/       纯 assert 的用例 + 静态检查
 
 | 文档 | 内容 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | 分层、系统能力层 `sys-*` 规范、依赖方向、命令分组与退出码、渲染管线、配置与状态 |
+| [docs/architecture.md](docs/architecture.md) | 定位与核心诉求、边界、能力与插件分界、当前实现形态、演化判据 |
 | [docs/usage.md](docs/usage.md) | 命令速查、配置键 |
 | [docs/operations.md](docs/operations.md) | systemd 单元、日志、怎么读 doctor、升级与卸载 |
 | [docs/extending.md](docs/extending.md) | 加主题 / 开关 / 命令 / 常驻服务 / 插件 |
