@@ -32,3 +32,19 @@ def test_screensaver_doctor_reports_missing_commands(sh, box: Sandbox):
     env = box.bare_env("xscreensaver-command", "dbus-send")
     r = sh(PRELUDE + "sys_screensaver_backend_doctor", env=env).assert_rc(0)
     assert "check\tnote\t缺少屏保客户端命令" in r.out, r
+
+
+def test_screensaver_doctor_reports_stay_awake_state_mismatch(sh, box: Sandbox, script):
+    state = box.state / "omakase" / "stay-awake"
+    cookie = box.run / "omakase-stay-awake.cookie"
+    script("xscreensaver-command", "exit 0\n")
+
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("1\n")
+    r = sh(PRELUDE + "sys_screensaver_backend_doctor").assert_rc(0)
+    assert "屏幕常亮记录为开，但当前未持有抑制" in r.out, r.out
+
+    state.unlink()
+    cookie.write_text("3\n")
+    r = sh(PRELUDE + "sys_screensaver_backend_doctor").assert_rc(0)
+    assert "屏幕常亮记录为关，但残留抑制 cookie" in r.out, r.out

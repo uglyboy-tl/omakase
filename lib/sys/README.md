@@ -2,8 +2,8 @@
 
 `lib/sys/` 是纯内部能力层，封装外部工具与系统动作，供 `lib/api/`、`lib/doctor/` 和其他 `lib/sys/` 使用。
 
-- 不提供用户 CLI（既有 `sys-session` / `sys-sxhkd` / `sys-screensaver` 为例外，其中 `sys-session` 可做会话业务编排）；不做参数解析、帮助、交互。
-- 不依赖 `api/`、`ui-*`、`theme/`、`plugin/`、`doctor/`、`menu/`、`plugins/`、`services/`；内部 `sys-*` 命令例外可调用上层编排。
+- 可直接提供面向外部调用方的 `sys-*` CLI（`sys-session` / `sys-sxhkd` / `sys-backend` / `sys-process` / `sys-screensaver` 等）：这是能力本体的命令行入口，留在 `lib/sys/`，不做用户向的交互界面或业务组合（`sys-session` 的会话编排例外）。
+- `lib/sys/` 内只 import `core/`、`config/`、`sys/` 与核心 `log`（边界测试守着）；不依赖 `api/`、`ui-*`、`theme/`、`plugin/`、`doctor/`、`menu/`、`plugins/`、`services/`；`sys-*` 命令入口（如 `sys-session`）例外可调用上层编排。
 - 一个能力一个文件：`lib/sys/<component>.sh`；单文件，不建子目录。常驻服务可用同目录单个 `<component>_service.py`。
 - 通过 `import` 加载；配置在动作调用时读取，不在 `import` 时 fork。
 
@@ -21,7 +21,7 @@ sys_<component>_backend_<action> [args...]
 - `choices`：输出可用具体后端，不含 `auto`；只有可关闭能力才含 `none`。
 - `resolve <value>`：校验配置值并选择后端，结果写 `REPLY`；非法值报错返回 1；不可用值回退 `auto`。配置查询只用静态可用性，不依赖运行态。
 - `doctor`：深度只读诊断，输出 TSV，始终返回 0。
-- 动作函数：位置参数，不解析选项，调用方不传后端名；成功不写人类可读 stdout，结果写 `REPLY` 或模块变量；失败返回非 0，不 `exit`。失败原因用模块前缀变量（如 `VOLUME_ERROR`）保存在 sys 内，**sys 动作不直接写 stderr**；由 `lib/api/` 作为唯一输出点把错误写到 stderr。后端特定的能力回退、提示文案或取消语义也由动作写模块变量（如 `*_NOTE`）或转换为返回值，API 不判断具体后端 id、不拼后端能力相关文案。不共享 `REQUIRES_*` 这类通用全局变量。
+- 动作函数：位置参数，不解析选项，调用方不传后端名；成功不写人类可读 stdout，结果写 `REPLY` 或模块变量；失败返回非 0，不 `exit`。失败原因用模块前缀变量（如 `VOLUME_ERROR`）保存在 sys 内。**与 api 一一绑定、只供对应 api 调用的 sys 动作不直接写 stderr**：由 `lib/api/` 作为唯一输出点把错误写到 stderr（必要时调 `notify` 给更明显的框架性错误提示）。供 `sys-backend` / `doctor` / 多个调用方共用的能力（`resolve`、后端探测、独立 `sys-*` CLI）可以直接把诊断写到 stderr，由调用方决定是否重定向；异步后台失败（如 ddcutil 子 shell）也允许写 stderr，因为错误无法回传。后端特定的能力回退、提示文案或取消语义也由动作写模块变量（如 `*_NOTE`）或转换为返回值，API 不判断具体后端 id、不拼后端能力相关文案。不共享 `REQUIRES_*` 这类通用全局变量。
 
 ## 后端选择与 auto
 

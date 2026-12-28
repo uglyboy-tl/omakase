@@ -281,6 +281,25 @@ def test_stay_awake_saves_state_and_restores_after_service_restart(script, run, 
     assert "UnInhibit" in calls and "uint32:9" in calls, calls
 
 
+def test_stay_awake_on_is_idempotent_when_state_and_cookie_present(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    run("power", "screensaver", "--stay-awake", "on").assert_rc(0)
+    before = (box.home / "dbus.log").read_text()
+    run("power", "screensaver", "--stay-awake", "on").assert_rc(0)
+    assert (box.home / "dbus.log").read_text() == before, "已开且持有抑制时 on 应幂等跳过"
+
+
+def test_stay_awake_status_reports_inhibitor(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")
+    assert run("power", "screensaver", "--stay-awake", "status").assert_rc(0).out.strip() == "0"
+    run("power", "screensaver", "--stay-awake", "on").assert_rc(0)
+    assert run("power", "screensaver", "--stay-awake", "status").assert_rc(0).out.strip() == "1"
+    run("power", "screensaver", "--stay-awake", "off").assert_rc(0)
+    assert run("power", "screensaver", "--stay-awake", "status").assert_rc(0).out.strip() == "0"
+
+
 def test_stay_awake_restore_without_state_clears_stale_cookie(script, run, box: Sandbox):
     script("pgrep", "exit 1\n")
     fake_dbus(script, box, active_name="org.freedesktop.ScreenSaver")

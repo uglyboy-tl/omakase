@@ -4,7 +4,7 @@
 # 不做确认 —— 确认属于界面（powermenu 会问）。
 
 source "${BASH_SOURCE[0]%/*}/../core/import.sh"
-import core/args core/path config/engine sys/logout sys/locker sys/screensaver plugin/alias
+import core/args config/engine sys/logout sys/locker sys/screensaver plugin/alias
 
 # 重启进固件设置：systemd 251+ 的 --firmware-setup（需要 UEFI）
 _power_reboot_bios() {
@@ -51,108 +51,15 @@ power_screensaver_action() { # <start|lock|stop|status|inhibit|uninhibit> [cooki
   esac
 }
 
-_SS_STAY_AWAKE_STATE=""
-_SS_STAY_AWAKE_COOKIE=""
-_ss_stay_awake_paths() {
-  path.state_dir _SS_STATE_DIR
-  _SS_STAY_AWAKE_STATE="$_SS_STATE_DIR/stay-awake"
-  _SS_STAY_AWAKE_COOKIE="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/omakase-stay-awake.cookie"
-}
-
-# 屏幕常亮：状态与 cookie 由核心持有；插件只负责把开关动作转给这里。
-# 插件开关的 .toggle 归 plugin toggle 引擎维护；直接调本命令不回写它，下次登录重放仍以开关状态为准。
-_ss_stay_awake_release() {
-  _ss_stay_awake_paths
-  [ -f "$_SS_STAY_AWAKE_COOKIE" ] || return 0
-  local cookie=""
-  IFS= read -r cookie < "$_SS_STAY_AWAKE_COOKIE" || true
-  [ -n "$cookie" ] || {
-    rm -f "$_SS_STAY_AWAKE_COOKIE"
-    return 0
-  }
-  # 提供方不在了也就算无抑制可解；其他失败保留 cookie 与错误输出供下次重试
-  power_screensaver_action uninhibit "$cookie" || return 1
-  rm -f "$_SS_STAY_AWAKE_COOKIE"
-}
-
-_ss_stay_awake_acquire() { # [settle] [keep-old]
-  local settle="${1:-}" keep_old="${2:-}" tries=1 i out last=""
-  [ -n "$settle" ] && tries=15
-  _ss_stay_awake_paths
-  [ "$keep_old" = 1 ] || _ss_stay_awake_release || return 1
-  for ((i = 0; i < tries; i++)); do
-    if out="$(power_screensaver_action inhibit 2>&1)" && [ -n "$out" ]; then
-      local tmp
-      tmp="$(mktemp "${_SS_STAY_AWAKE_COOKIE}.XXXXXX")" || return 1
-      if printf '%s\n' "$out" > "$tmp" && mv -f "$tmp" "$_SS_STAY_AWAKE_COOKIE"; then
-        return 0
-      fi
-      rm -f "$tmp"
-      return 1
-    fi
-    last="$out"
-    [ "$i" -lt $((tries - 1)) ] && sleep 0.2
-  done
-  printf '%s\n' "${last:-无法抑制屏保}" >&2
-  return 1
-}
-
-_ss_stay_awake_set_state() { # <on|off>
-  _ss_stay_awake_paths
-  if [ "$1" = off ]; then
-    rm -f "$_SS_STAY_AWAKE_STATE"
-    return 0
-  fi
-  mkdir -p "${_SS_STAY_AWAKE_STATE%/*}" || return 1
-  local tmp
-  tmp="$(mktemp "${_SS_STAY_AWAKE_STATE}.XXXXXX")" || return 1
-  if printf '1\n' > "$tmp" && mv -f "$tmp" "$_SS_STAY_AWAKE_STATE"; then
-    return 0
-  fi
-  rm -f "$tmp"
-  return 1
-}
-
-_ss_stay_awake() { # <on|off|restore> [settle]
-  local settle="${2:-}"
-  case "$1" in
-    on)
-      _ss_stay_awake_acquire "$settle" || return 1
-      if ! _ss_stay_awake_set_state on; then
-        _ss_stay_awake_release || true
-        return 1
-      fi
-      ;;
-    off)
-      _ss_stay_awake_release || return 1
-      _ss_stay_awake_set_state off
-      ;;
-    restore)
-      _ss_stay_awake_paths
-      # 旧服务进程的 cookie 随进程失效，不能拿去 UnInhibit 新实例（cookie 从 1 重新计数）
-      rm -f "$_SS_STAY_AWAKE_COOKIE"
-      local desired=""
-      [ -f "$_SS_STAY_AWAKE_STATE" ] && IFS= read -r desired < "$_SS_STAY_AWAKE_STATE" || true
-      if [ "$desired" = 1 ]; then
-        _ss_stay_awake_acquire settle keep-old
-      fi
-      ;;
-    *)
-      printf '未知的屏幕常亮动作：%s（可选：on off restore）\n' "$1" >&2
-      return 1
-      ;;
-  esac
-}
-
 power_screensaver() {
-  args.init "屏保：--start | --lock | --stop | --status | --inhibit | --uninhibit | --stay-awake <on|off|restore>（xscreensaver 或 D-Bus 名单里的提供方）"
+  args.init "屏保：--start | --lock | --stop | --status | --inhibit | --uninhibit | --stay-awake <on|off|restore|status>（xscreensaver 或 D-Bus 名单里的提供方）"
   args.add_options "start" "" "显示屏保"
   args.add_options "lock" "" "锁定"
   args.add_options "stop" "" "收起"
   args.add_options "status" "" "读状态"
   args.add_options "inhibit" "" "抑制屏保（打印 cookie）"
   args.add_options "uninhibit" "" "释放 --inhibit 拿到的 cookie" "COOKIE"
-  args.add_options "stay-awake" "" "屏幕常亮持久状态：on / off / restore（服务重启后按记录恢复）" "ACTION"
+  args.add_options "stay-awake" "" "屏幕常亮：on / off / restore（服务重启后按记录恢复）/ status（当前是否持有抑制）" "ACTION"
   args.add_options "settle" "" "与 --stay-awake on 合用：重试等待屏保服务就绪"
   args.add_options "needed" "" "unit 用：系统上还没有屏保服务时返回 0"
   args.process "$@"
@@ -166,8 +73,14 @@ power_screensaver() {
     local stay_mode="" stay_settle=""
     args.get.into stay_mode "--stay-awake"
     args.has "--settle" && stay_settle=settle
-    _ss_stay_awake "$stay_mode" "$stay_settle"
-    return
+    sys_screensaver_stay_awake "$stay_mode" "$stay_settle" || {
+      [ -z "${SCREENSAVER_ERROR:-}" ] || printf '%s\n' "$SCREENSAVER_ERROR" >&2
+      return 1
+    }
+    if [ "$stay_mode" = status ]; then
+      printf '%s\n' "${REPLY:-0}"
+    fi
+    return 0
   fi
 
   local action="" cookie=""

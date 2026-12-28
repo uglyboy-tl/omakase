@@ -167,7 +167,20 @@ esac
 
 def test_stay_awake_requires(box: Sandbox):
     r = sh_toggle(box, "stay-awake", "requires")
-    assert r.out.strip() == "dbus-send", r
+    assert r.out.strip() == "dbus-send @status", r
+
+
+def test_stay_awake_status_reports_runtime_inhibitor(script, run, box: Sandbox):
+    script("pgrep", "exit 1\n")
+    dbus_screen_saver_stub(script, box)
+    cookie = box.run / "omakase-stay-awake.cookie"
+    assert run("power", "screensaver", "--stay-awake", "status").assert_rc(0).out.strip() == "0"
+    run("plugin", "toggle", "stay-awake", "1").assert_rc(0)
+    assert cookie.exists()
+    r = sh_toggle(box, "stay-awake", "status")
+    assert r.rc == 0 and r.out.strip() == "1", r
+    run("plugin", "toggle", "stay-awake", "0").assert_rc(0)
+    assert run("power", "screensaver", "--stay-awake", "status").assert_rc(0).out.strip() == "0"
 
 
 def test_stay_awake_inhibit_then_release(script, run, box: Sandbox):

@@ -5,7 +5,8 @@
 set -euo pipefail
 
 case "${1:-}" in
-  requires) printf '%s\n' "dbus-send" ;;
+  requires) printf '%s\n' "dbus-send @status" ;;
+  status) omakase power screensaver --stay-awake status ;;
   1)
     if [ "${2:-}" = settle ]; then
       omakase power screensaver --stay-awake on --settle

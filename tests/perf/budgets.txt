@@ -58,7 +58,7 @@ menu wallpaper                                  | 7    | 1911  | 5.7   | both   
 # ---- 插件 ----
 plugin list                                     | 1    | 1238  | 2.5   | both   | 插件清单不读渲染/菜单（含 11 个第一方插件的校验）
 plugin menu                                     | 1    | 668   | 2.6   | both   | 插件扫描 + menu_label 过滤（菜单每次打开都调）
-plugin menu --toggles                           | 9    | 1086  | 3.3   | both   | 每插件一次 requires 探活；蓝牙/Wi-Fi/触控板等可能被外部改的开关后台异步同步真实状态（默认 300s 间隔），不阻塞列表
+plugin menu --toggles                           | 10   | 1105  | 3.3   | both   | 每插件一次 requires 探活；蓝牙/Wi-Fi/触控板/stay-awake 等带 @status 的开关后台异步同步真实状态（默认 300s 间隔），不阻塞列表
 plugin paths bindings.sxhkd                     | 1    | 527   | 2.2   | both   | 安装器取第一方键位文件路径
 plugin run <noop>                               | 1    | 462   | 2.0   | plugin | `plugin run` 自身：用例播种一个只 exit 0 的插件，再多一层壳就会多进程
 plugin run launcher                             | 1    | 871   | 3.1   | both   | polybar 点击
