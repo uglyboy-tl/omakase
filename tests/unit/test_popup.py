@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-PRELUDE = "import ui-popup\n"
+PRELUDE = 'source "$OMAKASE_HOME/plugins/popup/popup"\n'
 
 BASELINE = {
     "POPUP_W": "400",

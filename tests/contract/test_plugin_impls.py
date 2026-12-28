@@ -61,7 +61,7 @@ esac
 def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbox):
     theme = seed_theme(box, "rofi/test.rasi", 500)
     popup_geometry_stubs(script, box)
-    run("ui-popup", str(theme), "--", "-dmenu", "-p", "hi", env={"DISPLAY": ":0"}).assert_rc(0)
+    run("popup", str(theme), "--", "-dmenu", "-p", "hi", env={"DISPLAY": ":0"}).assert_rc(0)
     call = next(call for call in box.called() if call.startswith("rofi"))
     assert f"-theme {theme}" in call, call
     assert (
@@ -72,9 +72,8 @@ def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbo
     assert call.endswith("-dmenu -p hi"), call
 
     run(
-        "ui-popup",
+        "popup",
         str(theme),
-        "--width",
         "600",
         "--",
         "-dmenu",
@@ -87,7 +86,7 @@ def test_popup_reads_theme_width_and_forwards_rofi_args(script, run, box: Sandbo
 def test_popup_without_display_still_launches_rofi(script, run, box: Sandbox):
     theme = seed_theme(box, "rofi/no-display.rasi", 400)
     script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
-    run("ui-popup", str(theme), "--", "-dmenu", env={"DISPLAY": ""}).assert_rc(0)
+    run("popup", str(theme), "--", "-dmenu", env={"DISPLAY": ""}).assert_rc(0)
     call = next(call for call in box.called() if call.startswith("rofi"))
     assert call == f"rofi -theme {theme} -dmenu", call
 
@@ -97,9 +96,9 @@ def test_popup_without_display_still_launches_rofi(script, run, box: Sandbox):
     [
         ("window { }\n", [], "读取不到宽度"),
         ("other { width: 400px; }\n", [], "读取不到宽度"),
-        ("window { width: 400px; }\n", ["--width", "0"], "正整数"),
-        ("window { width: 400px; }\n", ["--width", ""], "正整数"),
-        ("window { width: 400px; }\n", ["--width", "0400"], None),
+        ("window { width: 400px; }\n", ["0"], "正整数"),
+        ("window { width: 400px; }\n", [""], "正整数"),
+        ("window { width: 400px; }\n", ["0400"], None),
     ],
 )
 def test_popup_width_override_validation(
@@ -108,7 +107,7 @@ def test_popup_width_override_validation(
     theme = seed_theme(box, "rofi/bad.rasi")
     theme.write_text(theme_text)
     script("rofi", f'printf "rofi %s\\n" "$*" >> {box.calls}\n')
-    r = run("ui-popup", str(theme), *args, "--", "-dmenu", env={"DISPLAY": ""})
+    r = run("popup", str(theme), *args, "--", "-dmenu", env={"DISPLAY": ""})
     if needle is None:
         r.assert_rc(0)
         call = next(call for call in box.called() if call.startswith("rofi"))

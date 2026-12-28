@@ -54,7 +54,7 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 
 ## 依赖原则
 
-- **rofi 是必备依赖**：GUI 菜单与弹窗（`menu/` 的 `--gui`、`lib/ui-popup.sh`、插件弹窗、rasi 主题产物）
+- **rofi 是必备依赖**：GUI 菜单与弹窗（`menu/` 的 `--gui`、第一方 `popup` 插件、插件弹窗、rasi 主题产物）
   固定按 rofi 的参数、主题与图标协议设计，不做可替换 GUI launcher 的兼容层；fzf 是终端 TUI 界面后端，
   与 rofi 并行。界面只暴露 `--gui` / `--tui` 模式，不暴露具体软件名参数。rofi 必备作为约束写进文档，
   不为此增设专门体检项。
@@ -65,9 +65,8 @@ Omakase 是单用户、长期自用的 X11 桌面层。它不是通用桌面发�
 - **外部依赖收口（核心规范）**：除项目级基线依赖（coreutils、util-linux、procps、bash、python3、systemd/X11 等）外，
   所有对外部工具和系统服务的依赖都收敛在 `lib/sys/` 中；需要新外部能力时先加对应 `sys` 模块与 `available`/能力查询，
   调用方在动作前就能判定功能是否可用，再决定降级或明确失败，不直接尝试外部命令再猜错误。
-  明确例外：`plugins/` 可通过自身 `requires` 声明依赖；`menu/` 的 `rofi`/`fzf` UI 后端、
-  `ui-popup` 的可选定位探测（`xdotool` / `xrandr` / `bspc`，缺失即降级）与 `bin/omakase-setup`
-  的独立零依赖脚本；`doctor` 的只读诊断探针。`fzf` 后端预览脚本（上游 `fzf-preview.sh`）自行探测 `kitten` / `chafa` /
+  明确例外：`plugins/` 可通过自身 `requires` 声明依赖（`popup` 插件要求 `xdotool`，`xrandr` / `bspc` 在插件内可选降级）；`menu/` 的 `rofi`/`fzf` UI 后端、
+  `bin/omakase-setup` 的独立零依赖脚本；`doctor` 的只读诊断探针。`fzf` 后端预览脚本（上游 `fzf-preview.sh`）自行探测 `kitten` / `chafa` /
   `imgcat` / `bat` / `file`（缺了降级为文本 fallback），不做成 `sys` 能力。基线依赖中的 `systemctl` 可直接使用，
   无需再包 `sys` 模块。其他位置出现新的外部依赖视为需要迁移或重新评审。
 - **`lib/sys/` 的 import 白名单**：只允许 `core/`、`config/`、`sys/` 与核心 `log`；

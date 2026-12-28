@@ -21,14 +21,6 @@
       是 dry-run 与真实执行共用的那一处，改它两边同时受益。
 - [ ] `running_wm` / `detect_wallpaper_backend` 是纯读取（`xprop` + 环境变量），可用 stub 单测。
 
-### ui-popup 定位探测（有特殊性）
-
-- [ ] **依赖降级**：`xdotool` 非 X11 默认安装，`xrandr` 属 `x11-xserver-utils`，`bspc` 仅 bspwm；
-      目前缺 `xrandr` 时退回 `xdotool getdisplaygeometry`，两者都缺则放弃定位（退到主题默认位置）。
-      后续评估用 Python `ctypes` 直调 `libX11`（`XQueryPointer` / `XGetGeometry`；多屏补 `libXrandr`）
-      替代 `xdotool`，`xrandr` 缺失时用 `xdpyinfo` 或 `libX11` 尺寸兜底。
-- 说明：GUI 弹窗已固定按 rofi 参数直接调用（rofi 是必备依赖），这条只处理定位探测的工具依赖。
-
 ## 功能缺口（参考 omarchy 的菜单，按「X11 通用 / 我们的分层能不能落」筛过）
 
 - [ ] 日常操作缺口：

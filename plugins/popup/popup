@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ui-popup.sh - 弹窗定位：让 rofi 跟着指针所在 bar 的实际位置走
+# popup - 弹窗定位（第一方 popup 插件）：让 rofi 跟着指针所在 bar 的实际位置走
 #
 # 位置全部从别处现读，不写死：
 #   纵向：指针所在 bar 窗口的几何（顶部就贴下面、底部就贴上面）
@@ -8,14 +8,12 @@
 # 指针所在窗口只有横跨屏幕大部分且足够薄/长时才当作 bar，否则按无 bar 降级。
 # 太靠边时夹取到显示器内，永不抛出屏幕；指针不在 bar 上时退到 bar/显示器右端作为中心点。
 #
-# 直接启动 rofi：<theme.rasi> [--width <px>] -- <rofi 参数...>。
-# 宽度默认读主题顶层 window 的直接 width: <N>px；--width 用于动态宽度（按项数算宽度时）。
+# 直接启动 rofi：<theme.rasi> [width_px] -- <rofi 参数...>。
+# 宽度默认读主题顶层 window 的直接 width: <N>px；可选第二个参数覆盖宽度（按项数算宽度时）。
 # 无图形会话或取不到几何时仍启动 rofi，只是不加定位参数，落到主题里的默认位置。
 #
-# 采集（bspc / xdotool / xrandr）是 UI 定位的可选探测，缺了就降级；
+# 采集：xdotool 是插件 requires；bspc / xrandr 是可选探测，缺了就降级；
 # 进程替换并行跑，读 fd 时才等；每路只输出原始文本，解析统一放父进程。
-
-import core/args core/console
 
 # popup_compute 的输入输出都是全局量：坐标用根窗口绝对坐标，输出是显示器相对坐标。
 # MARGIN / GAP 的初始值是 bspwm 读不到时的兜底（cli 里会用 bspc 的值覆盖）。
@@ -343,37 +341,36 @@ popup_theme_str() {
     "$POPUP_LOC" "$POPUP_LOC" "$POPUP_W" "$POPUP_OX" "$POPUP_OY"
 }
 
-ui_popup_cli() {
-  args.init "弹窗：按指针所在 bar 的实际位置直接启动 rofi（主题须在 window 里直接写 width: <N>px）"
-  args.add_options "ARG" "theme.rasi" "rofi 主题文件（读其中顶层 window 的 width）"
-  args.add_options "width" "" "覆盖主题宽度（px；动态宽度时用）" "VALUE"
-  args.add_options "NOTICE" "用 -- 分隔并原样转发后面的 rofi 参数"
-  args.process "$@"
-
-  local _args_name theme="" width=""
-  args.args _args_name
-  declare -n pos="$_args_name"
-  theme="${pos[0]:-}"
-  local -a rofi_extra=("${pos[@]:1}")
+main() {
+  local theme="${1:-}"
   if [ -z "$theme" ]; then
-    console.stderr "omakase ui-popup: 需要 <theme.rasi>（用 -- 分隔 rofi 参数）"
+    printf '%s\n' 'omakase popup: 需要 <theme.rasi>' >&2
     return 1
   fi
-  args.get.into width "--width" || true
-  if args.has "--width"; then
+  shift
+
+  local width="" have_width=0
+  if [ "$#" -gt 0 ] && [ "${1:-}" != "--" ]; then
+    width="${1:-}"
+    have_width=1
+    shift
+  fi
+  [ "${1:-}" = "--" ] && shift
+
+  if [ "$have_width" = 1 ]; then
     case "$width" in
       '' | *[!0-9]*)
-        console.stderr "omakase ui-popup: --width 必须是正整数：$width"
+        printf 'omakase popup: 宽度必须是正整数：%s\n' "$width" >&2
         return 1
         ;;
     esac
     width=$((10#$width))
     if [ "$width" -le 0 ]; then
-      console.stderr "omakase ui-popup: --width 必须是正整数：$width"
+      printf 'omakase popup: 宽度必须是正整数：%s\n' "$width" >&2
       return 1
     fi
   elif ! width=$(_popup_theme_width "$theme"); then
-    console.stderr "omakase ui-popup: 读取不到宽度（需在 window 里直接写 width: <N>px）：$theme"
+    printf 'omakase popup: 读取不到宽度（需在 window 里直接写 width: <N>px）：%s\n' "$theme" >&2
     return 1
   fi
   POPUP_W="$width"
@@ -388,5 +385,9 @@ ui_popup_cli() {
       cmd+=(-monitor "$POPUP_DISPLAY_NAME")
     fi
   fi
-  exec "${cmd[@]}" ${rofi_extra[@]+"${rofi_extra[@]}"}
+  exec "${cmd[@]}" "$@"
 }
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
+fi

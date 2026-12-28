@@ -239,10 +239,7 @@ EXTERNAL_COMMANDS = (
     "loginctl",
     "dbus-send",
 )
-# 明确例外：ui-popup 的可选定位探测（architecture.md 依赖原则已列）。
-EXTERNAL_COMMAND_EXEMPT_FILES = {
-    "lib/ui-popup.sh",
-}
+EXTERNAL_COMMAND_EXEMPT_FILES: set[str] = set()
 
 
 _COMMAND_PATTERN = re.compile(

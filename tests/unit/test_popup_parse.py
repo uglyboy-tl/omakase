@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-PRELUDE = "import ui-popup\n"
+PRELUDE = 'source "$OMAKASE_HOME/plugins/popup/popup"\n'
 
 XRANDR = """Screen 0: minimum 8 x 8, current 3440 x 1440, maximum 16384 x 16384
 DP-0 connected primary 2560x1440+0+0 (normal left inverted right x axis y axis) 800mm x 450mm
