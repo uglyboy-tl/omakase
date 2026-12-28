@@ -161,13 +161,16 @@ def test_doctor_config_follows_effective_plugin_defaults(sh, box: Sandbox):
         plugin.mkdir(parents=True)
         (plugin / "plugin.conf").write_text("id=p\nname=p\n")
     (repo / "p" / "defaults.conf").write_text("p_key=repo\nrepo_only=1\n")
-    (user / "p" / "defaults.conf").write_text("p_key=user\n")
+    (user / "p" / "defaults.conf").write_text("p_key=user\nuser_only=2\n")
     conf = box.root / "plugins.conf"
     code = (
         "import config/engine\n"
         "import doctor/cli\n"
-        "doctor_conf_keys | grep -qx repo_only && printf 'repo_key;' || printf 'no_repo_key;'\n"
-        'printf "%s" "$(doctor_conf_default p_key)"'
+        'keys="$(doctor_conf_keys)"\n'
+        "grep -qx repo_only <<< \"$keys\" && printf 'repo_key;' || printf 'no_repo_key;'\n"
+        "grep -qx user_only <<< \"$keys\" && printf 'user_key;' || printf 'no_user_key;'\n"
+        'printf "%s;" "$(doctor_conf_default p_key)"\n'
+        'printf "%s" "$(doctor_conf_default repo_only)"'
     )
     env = {
         "PLUGINS_REPO_DIR": str(repo),
@@ -177,7 +180,7 @@ def test_doctor_config_follows_effective_plugin_defaults(sh, box: Sandbox):
         "OMAKASE_PLUGIN_USER_DIR": str(user),
     }
     r = sh(code, env=env).assert_rc(0)
-    assert r.out == "repo_key;repo", r.out
+    assert r.out == "repo_key;no_user_key;repo;1", r.out
     conf.write_text("enabled=p\n")
     r = sh(code, env=env).assert_rc(0)
-    assert r.out == "no_repo_key;user", r.out
+    assert r.out == "repo_key;user_key;user;1", r.out

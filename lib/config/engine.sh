@@ -17,14 +17,13 @@ OMAKASE_PLUGIN_REPO_DIR="$PLUGINS_REPO_DIR"
 config_plugin_user_dir PLUGINS_USER_DIR
 OMAKASE_PLUGIN_USER_DIR="$PLUGINS_USER_DIR"
 
-# <repo数组名> <user数组名>：生成生效插件的 defaults 列表
-# 仓库第一方默认参与，除非同 id 的用户覆盖已启用；用户只保留已启用插件的 defaults。
+# <repo数组名> <user数组名>：第一方 defaults 始终作为基础；用户只保留已启用插件的 defaults
 # shellcheck disable=SC2034  # 通过 nameref 写回调用方数组
 _config_plugin_defaults_files() {
   local -n repo_ref="$1" user_ref="$2"
   local -a user_confs=("$OMAKASE_PLUGIN_USER_DIR"/*/plugin.conf)
   local -a enabled_order=()
-  local -A enabled=() active_id=()
+  local -A enabled=()
   local conf file dir id
   repo_ref=("$OMAKASE_PLUGIN_REPO_DIR"/*/defaults.conf)
   user_ref=()
@@ -33,21 +32,13 @@ _config_plugin_defaults_files() {
   config_plugin_enabled_load "$conf" enabled_order enabled
   [ "${#enabled[@]}" -gt 0 ] || return 0
   for file in "${user_confs[@]}"; do
+    dir="${file%/plugin.conf}"
+    [ -f "$dir/defaults.conf" ] || continue
     local -A fields=()
     config_plugin_conf_load "$file" fields id || continue
     [ -n "$id" ] && [ -n "${enabled[$id]:-}" ] || continue
-    active_id["$id"]=1
-    dir="${file%/plugin.conf}"
-    [ -f "$dir/defaults.conf" ] && user_ref+=("$dir/defaults.conf")
+    user_ref+=("$dir/defaults.conf")
   done
-  local -a kept=()
-  for file in "${repo_ref[@]}"; do
-    [ -f "$file" ] || continue
-    id="${file%/defaults.conf}"
-    id="${id##*/}"
-    [ -z "${active_id[$id]:-}" ] && kept+=("$file")
-  done
-  repo_ref=("${kept[@]}")
 }
 
 # 插件 defaults 不允许执行，只解析简单的 key=value（去除首尾空白与成对引号）

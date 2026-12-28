@@ -147,14 +147,15 @@ def test_plugin_defaults_follow_effective_plugin_and_fallback(run, box: Sandbox)
         plugin.mkdir(parents=True)
         (plugin / "plugin.conf").write_text("id=p\nname=p\n")
     (repo / "p" / "defaults.conf").write_text("p_key=repo\nrepo_only=1\n")
-    (user / "p" / "defaults.conf").write_text("p_key=user\n")
+    (user / "p" / "defaults.conf").write_text("p_key=user\nuser_only=2\n")
     conf = box.root / "plugins.conf"
     env = {
         "PLUGINS_REPO_DIR": str(repo),
         "PLUGINS_USER_DIR": str(user),
         "PLUGINS_CONF": str(conf),
     }
-    assert run("config", "p_key", "repo_only", env=env).out_lines == ["repo", "1"]
+    assert run("config", "p_key", "repo_only", "user_only", env=env).out_lines == ["repo", "1", ""]
     conf.write_text("enabled=p\n")
-    assert run("config", "p_key", "repo_only", env=env).out_lines == ["user", ""]
-    assert run("config", "set", "repo_only", "x", env=env).rc == 1
+    assert run("config", "p_key", "repo_only", "user_only", env=env).out_lines == ["user", "1", "2"]
+    assert run("config", "set", "repo_only", "x", env=env).rc == 0
+    assert run("config", "set", "user_only", "3", env=env).rc == 0

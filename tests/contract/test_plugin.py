@@ -149,10 +149,16 @@ def test_enable_writes_list_and_renders(run, box: Sandbox, plugins):
 
 
 def test_first_party_stays_out_of_merged_output(run, box: Sandbox, plugins):
+    user_barp = pathlib.Path(plugins["PLUGINS_USER_DIR"]) / "other-dir"
+    (user_barp / "polybar.ini").write_text("[module/user-barp]\ntype = custom/text\n")
+    (user_barp / "bindings.sxhkd").write_text("super + u\n\ttrue\n")
+    run("plugin", "enable", "barp", env=plugins).assert_rc(0)
     run("plugin", "assemble", env=plugins).assert_rc(0)
     polybar = (box.config / "omakase" / "polybar" / "plugins.ini").read_text()
     assert "alpha" not in polybar
-    assert "[module/barp]" not in polybar
+    assert "[module/barp]" not in polybar and "[module/user-barp]" in polybar
+    sxhkd = (box.config / "omakase" / "hooks" / "plugins.sxhkd").read_text()
+    assert "super + u" in sxhkd
 
 
 def test_enable_third_party_injects_sections(run, box: Sandbox, plugins):
@@ -239,12 +245,19 @@ def test_bundled_menu_plugins_are_all_placed(run):
 
 
 def test_paths_lists_first_party_only(run, plugins):
-    """安装器只链第一方键位；已启用的第三方（delta）走 plugin assemble，不在这里。"""
+    """安装器只链仓库第一方键位；第三方和启用的用户覆盖都不改变静态链接。"""
     repo_alpha = pathlib.Path(plugins["PLUGINS_REPO_DIR"]) / "alpha"
     (repo_alpha / "bindings.sxhkd").write_text("super + x\n\ttrue\n")
+    user_barp = pathlib.Path(plugins["PLUGINS_USER_DIR"]) / "other-dir"
+    (user_barp / "bindings.sxhkd").write_text("super + u\n\ttrue\n")
+    stray = pathlib.Path(plugins["PLUGINS_REPO_DIR"]) / "stray"
+    stray.mkdir()
+    (stray / "bindings.sxhkd").write_text("super + z\n\ttrue\n")
     run("plugin", "enable", "delta", env=plugins).assert_rc(0)
+    run("plugin", "enable", "barp", env=plugins).assert_rc(0)
     out = run("plugin", "paths", "bindings.sxhkd", env=plugins).assert_rc(0).out
-    assert "alpha" in out and "delta" not in out, out
+    assert "alpha" in out and "delta" not in out and "other-dir" not in out, out
+    assert "stray" not in out, out
 
 
 def test_paths_without_filename_is_usage_error(run, plugins):

@@ -43,7 +43,11 @@ alias=bt               写了才提供 `omakase bt` 这个命令
 不阻止 `enable`，也不因前置 `disable` 级联停用。
 
 第一方插件直接扫描 `plugins/*/plugin.conf`（不再维护清单）；第一方目录名必须等于 `id`（`plugins/<id>/`），
-用户插件目录名随意。用户目录里同 `id` 的插件覆盖第一方：启用时使用用户版，停用或未启用时回落第一方版。
+用户插件目录名随意。用户目录里同 `id` 的插件覆盖第一方：启用时使用用户版实现，停用或未启用时回落第一方版。
+覆盖不是默认推荐方式，也不是整体替换：只替换实现入口；第一方的 bar / 键位 / 主题模板等静态装配
+和默认值基础仍保留，用户覆盖可按自己的实现另外提供一套静态装配。覆盖启用后插件是否活跃跟随
+生效后的状态（缺依赖为 blocked 就按 blocked 处理）；另给的静态装配请避免与第一方重复的模块名、
+键位或输出路径，冲突按各子系统加载顺序处理，不做额外仲裁。
 第一方菜单插件的页面归属与页内顺序在 `plugins/menu.conf`（`id|父页面` 一行一个，官方声明，
 不由插件自己决定）。
 
@@ -73,8 +77,8 @@ omakase <alias>                     alias 里声明的命令
 
 代价是第一方不能单独停用 —— 不想用，就从自己的键位与 bar 布局里去掉对应项。
 
-**第三方**（含用户覆盖第一方的同 id 插件）靠生成物装配，启用状态记在
-`~/.config/omakase/plugins.conf`：
+**第三方**（含启用的用户覆盖同 id 插件，用来追加另一套静态装配；第一方静态内容仍保留）靠生成物装配，
+启用状态记在 `~/.config/omakase/plugins.conf`：
 
 - `~/.config/omakase/polybar/plugins.ini` —— 启用者的 `polybar.ini` 拼接
 - `~/.config/omakase/hooks/plugins.sxhkd` —— 启用者的 `bindings.sxhkd` 拼接
@@ -96,8 +100,8 @@ omakase <alias>                     alias 里声明的命令
 读取顺序见 [docs/architecture.md](../docs/architecture.md)。
 
 **`defaults.conf` 是默认值的唯一来源**：实现里用 `omakase config <键>...` 读，命令不接默认值，
-所以插件里不要写第二份默认值。只有当前生效插件（第一方与已启用用户插件）的 `defaults.conf` 参与合并；
-未启用的用户覆盖按回落后的第一方版本参与。用户覆盖一律写在 `local.conf`。
+所以插件里不要写第二份默认值。第一方 `defaults.conf` 始终作为基础；已启用用户插件的 `defaults.conf`
+叠加在其上；未启用的用户插件/覆盖不参与。用户覆盖一律写在 `local.conf`。
 
 ## 校验
 

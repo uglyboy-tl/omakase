@@ -97,7 +97,7 @@ Omakase 是单用户、长期自用的 X11 桌面工具层。它不试图成为�
 ### 命令与核心 API
 
 - **配置**：`omakase config <键>...` 批量读键；`config set <键> <值>` 写 `local.conf`（等于默认值则删行）；
-  `config reset <键>` 恢复默认。合并顺序固定为系统默认 -> 生效插件默认 -> 用户 `local.conf`；
+  `config reset <键>` 恢复默认。合并顺序为系统默认 -> 第一方插件默认 -> 已启用用户插件默认 -> 用户 `local.conf`；
   未启用的用户插件/覆盖不贡献插件默认值。
 - **业务 API（`lib/api/`）**：`notify`（含 OSD）、`volume`（增/减/静音）、`brightness`（增/减/查询）、
   `screenshot`（全屏/区域）、`power`（关机/重启/BIOS/睡眠/休眠/注销/锁屏/屏保）、`about`。
@@ -140,8 +140,11 @@ Omakase 是单用户、长期自用的 X11 桌面工具层。它不试图成为�
 - 插件 = 目录 + `plugin.conf` + 声明式槽位；当前槽位是 `polybar.ini`（bar 配置）、
   `bindings.sxhkd`（快捷键）、`menu_label`（菜单）、`render.conf`（主题产物）、`toggle`（开关）。
   依赖用 `requires`（外部命令，`a|b` 为候选）和 `depends`（前置插件）表达；`bin` 可执行时提供
-  实现入口和 alias 接管能力。用户插件可以覆盖同 id 的第一方插件：启用时使用用户版，
-  停用后回落仓库第一方版。
+  实现入口和 alias 接管能力。
+- **覆盖第一方不是默认推荐路径**：默认优先按核心/公开命令/插件扩展解决问题；框架支持用用户插件
+  覆盖系统 API alias 或同 id 第一方插件，目的是让用户针对自己的场景替换成更好的实现，而不是鼓励
+  破坏或整体替换原有功能。覆盖启用时只替换实现入口，停用后回落第一方；第一方静态装配
+  （bar / 键位 / 主题模板）和默认值基础不被覆盖根本替换。
 - 第一方插件静态装配（根级 `plugins/polybar.ini`、安装器创建的 sxhkd 链接、`plugins/menu.conf`
   的菜单归属）；第三方通过启用列表生成 `~/.config/omakase/polybar/plugins.ini` 与
   `~/.config/omakase/hooks/plugins.sxhkd`。生成物先写临时文件再原子替换。

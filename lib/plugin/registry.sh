@@ -402,11 +402,18 @@ declare -ga PLUGIN_ACTIVE_DIRS=() PLUGIN_ACTIVE_NAMES=()
 plugin_active_dirs() {
   PLUGIN_ACTIVE_DIRS=()
   PLUGIN_ACTIVE_NAMES=()
-  local id dir fp name requires depends
-  while IFS=$'\t' read -r id dir fp _ requires depends _ name _; do
+  local id dir fp name requires depends static_dir
+  while IFS=$'\t' read -r id dir fp _ requires depends _ name _ _; do
     plugin_is_first_party "$id" "$fp" || plugin_enabled "$id" || continue
     plugin_deps_fields_ok "$requires" "$depends" || continue
     [ "$name" = "-" ] && name=""
+    # 第一方静态装配保留；用户覆盖按自己的实现另给一套静态内容
+    if [ "$fp" = 0 ] && plugin_bundled "$id"; then
+      static_dir="$_PLUGIN_REPO_DIR/$id"
+      PLUGIN_ACTIVE_DIRS+=("$static_dir")
+      PLUGIN_ACTIVE_NAMES+=("$name")
+      printf '%s\t%s\n' "$id" "$static_dir"
+    fi
     PLUGIN_ACTIVE_DIRS+=("$dir")
     PLUGIN_ACTIVE_NAMES+=("$name")
     printf '%s\t%s\n' "$id" "$dir"

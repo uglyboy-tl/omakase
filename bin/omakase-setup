@@ -340,7 +340,7 @@ install() {
   link "$ROOT/defaults/omakase.sxhkd" "$SXHKD_DROPIN_DIR/omakase.sxhkd"
   link "$CONF_DIR/hooks/plugins.sxhkd" "$SXHKD_DROPIN_DIR/omakase-plugins.sxhkd"
   # 第一方插件的键位片段是静态文件，逐个链进 conf.d（链接名用插件 id，目录名不参与）。
-  # 列表由 `omakase plugin paths` 给：只返回当前生效的第一方片段；启用的用户覆盖走 plugin assemble 生成物。
+  # 列表由 `omakase plugin paths` 给：只返回仓库第一方片段；用户覆盖另给的键位走 plugin assemble 生成物。
   local frag pid paths paths_ok=0 frag_link
   local -A wanted_links=()
   if ! paths="$("$ROOT/bin/omakase" plugin paths bindings.sxhkd)"; then
@@ -354,7 +354,7 @@ install() {
     link "$frag" "$SXHKD_DROPIN_DIR/omakase-plugin-$pid.sxhkd"
     wanted_links["omakase-plugin-$pid.sxhkd"]=1
   done <<< "$paths"
-  # 用户覆盖启用后，该 id 不再出现在第一方列表，顺手清掉以前链接的第一方片段
+  # 清理仓库已不再提供的旧第一方片段（用户覆盖不会把第一方 id 从上面的列表移除）
   if [ "$paths_ok" = 1 ]; then
     for frag_link in "$SXHKD_DROPIN_DIR"/omakase-plugin-*.sxhkd; do
       [ -L "$frag_link" ] || continue

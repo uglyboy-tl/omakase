@@ -86,7 +86,7 @@ plugin_menu_cli() {
   _plugin_menu_rows "$mode" "$page"
 }
 
-# 只给第一方（第三方键位走 plugin assemble，setup 不重复链）
+# 只给仓库第一方（用户覆盖只替换实现，不替换第一方静态装配）
 plugin_paths_cli() {
   args.init "第一方插件里某个文件的 id 与路径"
   args.add_options "ARG" "文件名" "如 bindings.sxhkd"
@@ -99,10 +99,12 @@ plugin_paths_cli() {
     printf '用法: omakase plugin paths <文件名>\n' >&2
     return 1
   }
-  local id dir fp
-  while IFS=$'\t' read -r id dir fp _ _ _ _ _ _ _; do
-    [ -f "$dir/$name" ] || continue
-    plugin_is_first_party "$id" "$fp" || continue
-    printf '%s\t%s\n' "$id" "$dir/$name"
-  done < <(plugin_scan_dirs)
+  local id dir
+  for dir in "$_PLUGIN_REPO_DIR"/*/; do
+    [ -f "${dir}plugin.conf" ] || continue
+    [ -f "$dir$name" ] || continue
+    id="${dir%/}"
+    id="${id##*/}"
+    printf '%s\t%s\n' "$id" "$dir$name"
+  done
 }

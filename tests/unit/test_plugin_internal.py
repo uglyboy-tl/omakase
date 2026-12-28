@@ -380,3 +380,17 @@ _plugin_meta_load same && printf '%s' "${{_PLUGIN_META_REQUIRES[same]}}"
 """
     r = sh(code, env=env).assert_rc(0)
     assert r.out == "repo_dep|user_dep|repo_dep", r.out
+
+
+def test_bundled_user_override_keeps_first_party_and_adds_own_static_dirs(sh, box: Sandbox):
+    repo = box.root / "r"
+    user = box.root / "u"
+    plugin_dir(repo, "same", files={"render.conf": "app|t.tpl|out||\n"})
+    plugin_dir(user, "same", files={"render.conf": "app|u.tpl|uout||\n"})
+    conf = box.root / "plugins.conf"
+    conf.write_text("enabled=same\n")
+    env = {**scan_env(repo, user), "PLUGINS_CONF": str(conf)}
+    active = sh(f"{PRELUDE}\nplugin_active_dirs", env=env).assert_rc(0)
+    merged = sh(f"{PRELUDE}\nplugin_merged_dirs", env=env).assert_rc(0)
+    assert str(repo / "same") in active.out and str(user / "same") in active.out, active.out
+    assert f"same\t{user / 'same'}" in merged.out_lines, merged.out
