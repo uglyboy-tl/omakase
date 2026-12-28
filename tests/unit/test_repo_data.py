@@ -171,6 +171,132 @@ def test_components_only_call_omakase_or_lib_core():
     assert not problems, "\n".join(problems)
 
 
+# lib/sys 的 import 白名单：只允许 core/、config/、sys/ 与核心日志 log。
+# sys-* 内部命令例外显式列出。
+SYS_IMPORT_EXCEPTIONS = {
+    "lib/sys/session.sh": {"plugin/toggle", "ui-wallpaper"},
+}
+
+
+def test_sys_modules_import_whitelist():
+    problems = []
+    for path in sorted((LIB / "sys").glob("*.sh")):
+        rel = str(path.relative_to(REPO_ROOT))
+        allowed_extra = SYS_IMPORT_EXCEPTIONS.get(rel, set())
+        for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+            line = raw.strip().split("||")[0].split("&&")[0].split(";")[0]
+            if not line.startswith("import "):
+                continue
+            for token in line[len("import ") :].replace("'", "").replace('"', "").split():
+                if "$" in token:
+                    continue
+                if token.startswith(("core/", "config/", "sys/")) or token == "log":
+                    continue
+                if token in allowed_extra:
+                    continue
+                problems.append(f"{rel}:{lineno}: import {token}")
+    assert not problems, "\n".join(problems)
+
+
+# 非基线外部命令：非 sys 层不得直接调用（基线见 docs/architecture.md 的依赖原则）。
+EXTERNAL_COMMANDS = (
+    "fc-list",
+    "fc-match",
+    "fc-cache",
+    "magick",
+    "convert",
+    "identify",
+    "rofi",
+    "fzf",
+    "tmux",
+    "xdotool",
+    "xrandr",
+    "bspc",
+    "notify-send",
+    "dunstify",
+    "xprop",
+    "xset",
+    "xrdb",
+    "xclip",
+    "feh",
+    "nmcli",
+    "bluetoothctl",
+    "sxhkd",
+    "bspwm",
+    "picom",
+    "gammastep",
+    "redshift",
+    "brightnessctl",
+    "xinput",
+    "pactl",
+    "wpctl",
+    "amixer",
+    "scrot",
+    "maim",
+    "grim",
+    "ddcutil",
+    "polybar-msg",
+    "loginctl",
+    "dbus-send",
+)
+# 明确例外：ui-popup 的可选定位探测（architecture.md 依赖原则已列）；
+# fzf 后端预览的 ImageMagick/tmux/file 探测（architecture.md 依赖原则例外）。
+EXTERNAL_COMMAND_EXEMPT_FILES = {
+    "lib/ui-popup.sh",
+    "menu/backends/fzf/image_preview.py",
+    "menu/backends/fzf/image_cache.py",
+}
+
+
+_COMMAND_PATTERN = re.compile(
+    r"(?:^|[|;&()]|\$\(|\b(?:if|then|else|elif|do|exec)\s+)\s*("
+    + "|".join(EXTERNAL_COMMANDS)
+    + r")(?![A-Za-z0-9_.-])"
+)
+
+
+def _direct_external_calls(text: str) -> list[str]:
+    """按命令位置识别直接调用：文案、引号内字符串、`command -v` 探针不算。"""
+    calls = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        for m in _COMMAND_PATTERN.finditer(line):
+            calls.append(m.group(1))
+    return calls
+
+
+def test_no_direct_external_commands_outside_sys():
+    problems = []
+    roots = [
+        *sorted(LIB.glob("*.sh")),
+        *sorted((LIB / "api").glob("*.sh")),
+        *sorted((LIB / "plugin").glob("*.sh")),
+        *sorted((LIB / "theme").glob("*.sh")),
+        *sorted((LIB / "config").glob("*.sh")),
+        *sorted((REPO_ROOT / "menu" / "backends").rglob("*.py")),
+    ]
+    for path in roots:
+        rel = str(path.relative_to(REPO_ROOT))
+        if rel in EXTERNAL_COMMAND_EXEMPT_FILES:
+            continue
+        for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+            for call in _direct_external_calls(raw):
+                problems.append(f"{rel}:{lineno}: 直接调用 {call}")
+    assert not problems, "\n".join(problems)
+
+
+def test_external_command_guard_command_positions():
+    assert _direct_external_calls("rofi -dmenu -p 选择") == ["rofi"]
+    assert _direct_external_calls("x | magick a b") == ["magick"]
+    assert _direct_external_calls("y=$(fc-list)") == ["fc-list"]
+    assert _direct_external_calls("if xprop -root _NET_ACTIVE_WINDOW; then :; fi") == ["xprop"]
+    assert _direct_external_calls('printf "xprop"') == []
+    assert _direct_external_calls("command -v rofi >/dev/null") == []
+    assert _direct_external_calls("echo 'sxhkd 重载失败'") == []
+
+
 def test_services_units_only_exec_omakase():
     units = sorted((REPO_ROOT / "services").rglob("*.service"))
     assert units
