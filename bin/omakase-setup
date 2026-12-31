@@ -425,7 +425,7 @@ install() {
       fi
       while IFS= read -r f; do
         [ -n "$f" ] && manifest_add "generated $f"
-      done < <("$ROOT/bin/omakase" doctor artifacts 2> /dev/null)
+      done < <("$ROOT/bin/omakase" ui-theme --outputs 2> /dev/null)
     else
       warn "主题渲染失败："
       printf '%s\n' "$render_out" | sed 's/^/    /' >&2

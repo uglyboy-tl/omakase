@@ -41,6 +41,7 @@ ui_theme_cli() {
   args.name "omakase ui-theme"
   args.init "换主题：--list 列主题、--current 看当前、--colors-file 查 colors.toml、给主题名直接换"
   args.add_options "available" "" "检查主题渲染能力是否可用"
+  args.add_options "outputs" "" "列出主题渲染会写入的产物路径"
   args.add_options "list" "l" "列出主题，一行一个"
   args.add_options "current" "c" "打印当前主题"
   args.add_options "preview" "p" "打印某个主题预览图的路径；给 all 列出全部（名字<TAB>路径）" "VALUE"
@@ -61,6 +62,17 @@ ui_theme_cli() {
   fi
 
   import theme/engine
+
+  if args.has "--outputs"; then
+    theme_render_targets > /dev/null || return 1
+    local line out
+    for line in "${_THEME_RENDER_TARGETS[@]}"; do
+      IFS='|' read -r _ _ out _ _ <<< "$line"
+      theme_output_path "$out"
+      printf '%s\n' "$REPLY"
+    done
+    return
+  fi
 
   if args.has "-l" "--list"; then
     theme_list
