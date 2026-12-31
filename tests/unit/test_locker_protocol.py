@@ -55,13 +55,9 @@ def test_locker_falls_back_to_none_and_custom_command(sh, box: Sandbox):
 def test_locker_doctor_checks_reported(sh, box: Sandbox):
     env = box.bare_env("slock", "i3lock", "xsecurelock", "betterlockscreen")
 
-    box.write_conf("locker_backend=bogus\n")
     r = sh(PRELUDE + "sys_locker_backend_doctor", env=env).assert_rc(0)
-    assert "dep\t" not in r.out, r.out
-    assert (
-        "check\tbad\tlocker_backend 只能是 auto i3lock slock xsecurelock betterlockscreen none：bogus"
-        in r.out
-    ), r.out
+    assert "check\tnote\t锁屏后端 i3lock 未安装" in r.out, r.out
+    assert "check\tok\t锁屏后端 none" in r.out, r.out
 
     box.write_conf("locker_backend=none\nlock_idle_seconds=60\n")
     r = sh(PRELUDE + "sys_locker_backend_doctor", env=env).assert_rc(0)
@@ -69,16 +65,12 @@ def test_locker_doctor_checks_reported(sh, box: Sandbox):
         "check\tnote\tlock_idle_seconds 已开但 locker_backend=none：到点只会出无认证遮罩" in r.out
     ), r.out
 
-    box.write_conf("locker_backend=auto\nlock_idle_seconds=60\n")
+    box.stub("slock")
     r = sh(PRELUDE + "sys_locker_backend_doctor", env=env).assert_rc(0)
-    assert "check\tbad\tlocker_backend 无可用后端" not in r.out, r.out
-    assert "check\tok\t锁屏后端 none" in r.out, r.out
-    assert "check\tnote\tlock_idle_seconds 已开但无可用锁屏器：到点只会出无认证遮罩" in r.out, r.out
+    assert "check\tok\t锁屏后端 slock 可用" in r.out, r.out
 
 
-def test_locker_available_requires_own_screensaver_service(sh, box: Sandbox, script):
+def test_locker_available_ignores_screensaver_service(sh, box: Sandbox, script):
     env = box.bare_env("i3lock", "slock", "xsecurelock", "betterlockscreen")
     script("systemctl", "exit 3\n")
-    sh(PRELUDE + "sys_locker_backend_available", env=env).assert_rc(1)
-    script("systemctl", "exit 0\n")
     sh(PRELUDE + "sys_locker_backend_available", env=env).assert_rc(0)

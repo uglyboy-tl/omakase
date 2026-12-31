@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # POLYBAR_ERROR 由调用方读取
 # sys/polybar.sh - polybar 运行态探测与重载（纯能力，无 CLI）
 
 POLYBAR_ERROR=""
@@ -19,7 +20,7 @@ sys_polybar_doctor() {
   if pgrep -x polybar > /dev/null 2>&1; then
     printf 'check\tok\tpolybar 正在运行\t\n'
   else
-    printf 'check\tnote\tpolybar 未在运行\t\n'
+    printf 'check\tnote\tpolybar 未在运行\t启动 polybar 或重跑 omakase-setup\n'
   fi
 }
 

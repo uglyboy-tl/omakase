@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # 结果变量由 API / service / doctor 读取
 # sys/locker.sh - 锁屏后端选择与锁屏命令解析（纯能力，无 CLI）
-# 兜底是 none：任何动作不需要响应；available 只看当前屏保是不是 omakase 自带服务。
+# 兜底是 none：任何动作不需要响应；能力级 available 恒可用。
 
 import config/engine sys/backend_utils
 
@@ -32,11 +32,6 @@ _locker_backend_known() { # <配置值>
     [ "$value" = "$preset" ] && return 0
   done
   return 1
-}
-
-_locker_own_screensaver_running() { # 当前屏保提供方是不是我们自己的 omakase-screensaver
-  command -v systemctl > /dev/null 2>&1 &&
-    systemctl --user is-active --quiet omakase-screensaver.service 2> /dev/null
 }
 
 _locker_backend_pick() { # <configured>：结果写 REPLY（none/custom/预设）
@@ -72,10 +67,7 @@ _locker_backend_auto() { # none 恒可用，选择不会失败
 
 sys_locker_backend_available() {
   LOCKER_ERROR=""
-  if ! _locker_own_screensaver_running; then
-    LOCKER_ERROR="锁屏后端不可用：当前屏保服务不是 omakase-screensaver"
-    return 1
-  fi
+  return 0 # none 恒可用兜底
 }
 
 sys_locker_backend_choices() {
@@ -105,54 +97,32 @@ sys_locker_backend_resolve() { # <value>：结果写 REPLY
 }
 
 _locker_backend_doctor() { # <backend>
-  local lock_idle
+  local b="$1" lock_idle cmd
   omakase_conf_var lock_idle lock_idle_seconds 0
   case "$lock_idle" in '' | *[!0-9]*) lock_idle=0 ;; esac
-  case "$1" in
+  case "$b" in
     none)
       printf 'check\tok\t锁屏后端 none（不启用外部锁屏）\t\n'
-      [ "$lock_idle" -gt 0 ] &&
-        printf 'check\tnote\tlock_idle_seconds 已开但 locker_backend=none：到点只会出无认证遮罩\t\n'
+      [ "$lock_idle" -gt 0 ] && printf 'check\tnote\tlock_idle_seconds 已开但 locker_backend=none：到点只会出无认证遮罩\t\n'
       ;;
     *)
-      printf 'check\tok\t锁屏后端 %s 可用（%s）\t\n' "$1" "${LOCKER_PRESETS[$1]}"
+      cmd="${LOCKER_PRESETS[$b]:-}"
+      if [ -z "$cmd" ]; then
+        printf 'check\tbad\t锁屏后端 %s 未定义\t\n' "$b"
+      elif ! _locker_backend_available "$b"; then
+        printf 'check\tnote\t锁屏后端 %s 未安装（缺 %s）\t用包管理器安装 %s\n' "$b" "${cmd%% *}" "${cmd%% *}"
+      else
+        printf 'check\tok\t锁屏后端 %s 可用（%s）\t\n' "$b" "$cmd"
+      fi
       ;;
   esac
 }
 
 sys_locker_backend_doctor() {
-  local configured b resolved lock_idle
-  omakase_conf_var lock_idle lock_idle_seconds 0
-  case "$lock_idle" in '' | *[!0-9]*) lock_idle=0 ;; esac
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  local b
+  for b in "${LOCKER_BACKEND_CANDIDATES[@]}"; do
     _locker_backend_doctor "$b"
-  done < <(sys_locker_backend_choices)
-
-  omakase_conf_var configured locker_backend auto
-  if ! _locker_backend_known "$configured"; then
-    printf 'check\tbad\tlocker_backend 只能是 auto %s：%s\t改成可用值（omakase sys-backend --list locker 查看）\n' \
-      "${LOCKER_BACKEND_CANDIDATES[*]}" "$configured"
-    return 0
-  fi
-  if [ "$configured" = none ]; then
-    return 0
-  fi
-  _locker_backend_pick "$configured"
-  resolved="$REPLY"
-  if [ "$resolved" = none ]; then
-    if [ "$configured" != auto ]; then
-      printf 'check\tnote\tlocker_backend=%s 当前不可用，运行时回退 none（无认证遮罩）\t安装缺失命令或恢复默认 auto（omakase sys-backend --list locker 查看）\n' \
-        "$configured"
-    fi
-    [ "$lock_idle" -gt 0 ] &&
-      printf 'check\tnote\tlock_idle_seconds 已开但无可用锁屏器：到点只会出无认证遮罩\t\n'
-    return 0
-  fi
-  if [ "$configured" != auto ] && [ "$resolved" != "$configured" ]; then
-    printf 'check\tnote\tlocker_backend=%s 当前不可用，运行时回退 %s\t安装缺失命令或恢复默认 auto（omakase sys-backend --list locker 查看）\n' \
-      "$configured" "$resolved"
-  fi
+  done
   return 0
 }
 

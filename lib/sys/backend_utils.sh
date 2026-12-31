@@ -20,21 +20,6 @@ sys_backend_choices_emit() { # <available_fn> <candidate...>
   return 0
 }
 
-sys_backend_config_doctor() { # <config_key> <component> <available_fn> <candidate...>
-  local key="$1" component="$2" fn="$3" configured=""
-  shift 3
-  omakase_conf_var configured "$key" auto
-  if ! sys_backend_is_known "$configured" "$@"; then
-    printf 'check\tbad\t%s 只能是 auto %s：%s\t改成可用值（omakase sys-backend --list %s 查看）\n' \
-      "$key" "$*" "$configured" "$component"
-    return 0
-  fi
-  [ "$configured" = auto ] && return 0
-  "$fn" "$configured" && return 0
-  printf 'check\tnote\t%s=%s 当前不可用，运行时回退 auto\t安装缺失依赖或恢复默认（omakase sys-backend --list %s 查看）\n' \
-    "$key" "$configured" "$component"
-}
-
 sys_backend_resolve_checked() { # <config_key> <available_fn> <value> <candidate...>
   local key="$1" fn="$2" value="${3:-auto}" b
   shift 3

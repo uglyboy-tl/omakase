@@ -18,10 +18,7 @@ def test_first_party_plugins_validate(sh, box):
     user_dir = box.root / "empty-user-plugins"
     user_dir.mkdir()
     env = {"PLUGINS_REPO_DIR": str(PLUGINS), "PLUGINS_USER_DIR": str(user_dir)}
-    prelude = (
-        'source "$OMAKASE_HOME/lib/plugin/cli.sh"\n'
-        "import plugin/query plugin/validate doctor/plugin\n"
-    )
+    prelude = 'source "$OMAKASE_HOME/lib/plugin/cli.sh"\nimport plugin/query plugin/validate\n'
     ids = " ".join(shlex.quote(p.name) for p in plugin_dirs)
     code = (
         prelude

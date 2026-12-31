@@ -31,7 +31,8 @@ def test_screensaver_choices_and_resolve(sh, box: Sandbox):
 def test_screensaver_doctor_reports_missing_commands(sh, box: Sandbox):
     env = box.bare_env("xscreensaver-command", "dbus-send")
     r = sh(PRELUDE + "sys_screensaver_backend_doctor", env=env).assert_rc(0)
-    assert "check\tnote\t缺少屏保客户端命令" in r.out, r
+    assert "check\tnote\t未安装 xscreensaver-command" in r.out, r
+    assert "check\tnote\t未安装 dbus-send" in r.out, r
 
 
 def test_screensaver_doctor_reports_stay_awake_state_mismatch(sh, box: Sandbox, script):

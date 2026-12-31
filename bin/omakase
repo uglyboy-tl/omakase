@@ -49,7 +49,7 @@ _register_commands() {
   args.add_subcommand_from ui-font ui-font "换字体 ui-font [--scope interface|terminal] [--list|--current|--preview <名|all>] [字体名]" font_cli
   args.add_subcommand_from ui-keys ui-keys "快捷键数据 ui-keys [--all]：一行一个「键位<TAB>描述<TAB>命令」" keys_cli
 
-  args.add_subcommand_exec doctor "分段体检（--json 机器可读；子命令 deps / artifacts）" "$OMAKASE_HOME/lib/doctor/cli.sh"
+  args.add_subcommand_exec doctor "只读体检（按功能，只报问题；给目标是探查；--json 机器可读）" "$OMAKASE_HOME/lib/doctor/cli.sh"
 
   args.add_subcommand_from sys/session sys-session "会话初始化：壁纸 → 开关重放；--watch 常驻监听 X 重建" session_cli
   args.add_subcommand_from sys/backend sys-backend "后端配置 sys-backend [--list [后端]|--set <后端> <值>]" sys_backend_cli

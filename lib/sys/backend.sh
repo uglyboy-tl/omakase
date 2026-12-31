@@ -27,6 +27,9 @@ sys_backend_call() { # <component> <action> [args...]
         printf '%s\n' "$REPLY"
       fi
       ;;
+    available)
+      "sys_${component}_backend_available"
+      ;;
     doctor)
       "sys_${component}_backend_doctor"
       ;;

@@ -413,33 +413,34 @@ sys_screensaver_stay_awake() { # <on|off|restore|status> [settle]
   esac
 }
 _screensaver_backend_doctor() { # <backend>
-  local rc=0
-  _screensaver_backend_usable "$1" || rc=$?
+  local b="$1" rc=0
+  if ! _screensaver_backend_available "$b"; then
+    case "$b" in
+      xscreensaver) printf 'check\tnote\t未安装 xscreensaver-command\t用包管理器安装 xscreensaver 或使用 dbus 后端\n' ;;
+      dbus) printf 'check\tnote\t未安装 dbus-send\t用包管理器安装 dbus 工具\n' ;;
+    esac
+    return 0
+  fi
+  _screensaver_backend_usable "$b" || rc=$?
   if [ "$rc" = 0 ]; then
-    if [ "$1" = xscreensaver ]; then
-      printf 'check\tok\t屏保后端 xscreensaver 正在运行\t\n'
+    if [ "$b" = xscreensaver ]; then
+      printf 'check\tok\txscreensaver 正在运行\t\n'
     else
-      printf 'check\tok\t屏保后端 dbus 可用（%s %s）\t\n' "$_SCREENSAVER_FOUND_BUS" "$_SCREENSAVER_FOUND_PATH"
+      printf 'check\tok\tD-Bus 屏保服务可用（%s %s）\t\n' "$_SCREENSAVER_FOUND_BUS" "$_SCREENSAVER_FOUND_PATH"
     fi
-  elif [ "$1" = xscreensaver ]; then
-    printf 'check\tnote\txscreensaver 未在运行\t启动 xscreensaver 或使用 D-Bus / 兜底服务\n'
+  elif [ "$b" = xscreensaver ]; then
+    printf 'check\tnote\txscreensaver 未在运行\t启动 xscreensaver 或使用 D-Bus / omakase-screensaver.service\n'
   else
     printf 'check\tnote\t没有 D-Bus 屏保服务在运行\t启动桌面屏保服务或 omakase-screensaver.service\n'
   fi
 }
 
 sys_screensaver_backend_doctor() {
-  local b any=0
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
-    any=1
+  local b desired actual=0
+  for b in "${SCREENSAVER_BACKEND_CANDIDATES[@]}"; do
     _screensaver_backend_doctor "$b"
-  done < <(sys_screensaver_backend_choices)
-  [ "$any" = 1 ] ||
-    printf 'check\tnote\t缺少屏保客户端命令（xscreensaver-command / dbus-send）\t安装 xscreensaver 或 dbus 工具\n'
-  sys_backend_config_doctor screensaver_backend screensaver _screensaver_backend_available "${SCREENSAVER_BACKEND_CANDIDATES[@]}"
+  done
 
-  local desired actual=0
   _screensaver_stay_awake_desired
   desired="$REPLY"
   if _screensaver_stay_awake_cookie; then actual=1; fi
@@ -451,4 +452,5 @@ sys_screensaver_backend_doctor() {
   if [ "$desired" = 1 ] && sys_screensaver_backend_available && [ "${REPLY:-}" = xscreensaver ]; then
     printf 'check\tbad\t屏幕常亮已持久开启，但当前屏保后端 xscreensaver 不支持抑制\t切到 D-Bus 屏保后端或关闭常亮\n'
   fi
+  return 0
 }

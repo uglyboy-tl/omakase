@@ -88,24 +88,21 @@ sys_notify_backend_resolve() { # <value>：结果写 REPLY
 }
 
 _notify_backend_doctor() { # <backend>
-  local backend="$1" rc=0
-  _notify_backend_usable "$backend" || rc=$?
-  if [ "$rc" = 0 ]; then
-    printf 'check\tok\t通知客户端 %s 可用\t\n' "$backend"
-  elif [ "$rc" = 2 ]; then
-    printf 'check\tnote\t通知客户端 %s 需要图形会话\t检查 DISPLAY/WAYLAND_DISPLAY\n' "$backend"
-  else
-    printf 'check\tnote\t通知客户端 %s 不可用\t检查依赖或运行环境\n' "$backend"
-  fi
+  local b="$1" rc=0
+  _notify_backend_usable "$b" || rc=$?
+  case "$rc" in
+    0) printf 'check\tok\t通知客户端 %s 可用\t\n' "$b" ;;
+    2) printf 'check\tnote\t通知客户端 %s 需要图形会话\t检查 DISPLAY/WAYLAND_DISPLAY\n' "$b" ;;
+    *) printf 'check\tnote\t通知客户端 %s 未安装\t用包管理器安装 %s，或换其它通知客户端\n' "$b" "$b" ;;
+  esac
 }
 
 sys_notify_backend_doctor() {
   local b
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  for b in "${NOTIFY_BACKEND_CANDIDATES[@]}"; do
     _notify_backend_doctor "$b"
-  done < <(sys_notify_backend_choices)
-  sys_backend_config_doctor notify_backend notify _notify_backend_available "${NOTIFY_BACKEND_CANDIDATES[@]}"
+  done
+  return 0
 }
 
 sys_notify_backend_send() { # <normal|critical> <标题> [正文...]

@@ -97,25 +97,25 @@ sys_volume_backend_resolve() { # <value>：结果写 REPLY
   REPLY="$_SYS_BACKEND_RESOLVED"
 }
 
-_volume_backend_doctor() { # <backend>：单个后端深度探活，输出 check 行
-  local backend="$1" percent muted=""
-  _volume_backend_state "$backend"
-  percent="${VOLUME_STATE%% *}"
-  if [ -z "$percent" ]; then
-    printf 'check\tnote\t音量后端 %s 已安装但读不出当前音量\t检查音频服务或默认 sink\n' "$backend"
-    return 0
-  fi
-  [ "${VOLUME_STATE##* }" = 1 ] && muted="（已静音）"
-  printf 'check\tok\t音量后端 %s 可读：%s%%%s\t\n' "$backend" "$percent" "$muted"
+_volume_backend_doctor() { # <backend>
+  local b="$1" rc=0 muted=""
+  _volume_backend_usable "$b" || rc=$?
+  case "$rc" in
+    0)
+      [ "${VOLUME_STATE##* }" = 1 ] && muted="（已静音）"
+      printf 'check\tok\t音量后端 %s 可读：%s%%%s\t\n' "$b" "${VOLUME_STATE%% *}" "$muted"
+      ;;
+    2) printf 'check\tnote\t音量后端 %s 已安装但读不出当前音量\t检查音频服务或默认 sink\n' "$b" ;;
+    *) printf 'check\tnote\t音量后端 %s 未安装\t用包管理器安装 %s，或换其它音量后端\n' "$b" "$b" ;;
+  esac
 }
 
 sys_volume_backend_doctor() {
   local b
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  for b in "${VOLUME_BACKEND_CANDIDATES[@]}"; do
     _volume_backend_doctor "$b"
-  done < <(sys_volume_backend_choices)
-  sys_backend_config_doctor volume_backend volume _volume_backend_available "${VOLUME_BACKEND_CANDIDATES[@]}"
+  done
+  return 0
 }
 
 _volume_backend_unmute() {

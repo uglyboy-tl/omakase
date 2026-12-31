@@ -144,7 +144,7 @@ def test_doctor_reports_ddcutil_read_failure(sh, box: Sandbox, script):
     script("ddcutil", "exit 1\n")
     env = box.bare_env("brightnessctl", "xbacklight")
     r = sh("import sys/brightness\nsys_brightness_backend_doctor", env=env).assert_rc(0)
-    assert "check\tnote\t亮度后端 ddcutil 读不出当前亮度" in r.out, r
+    assert "check\tnote\t亮度后端 ddcutil 已安装但读不出当前亮度" in r.out, r
 
 
 def test_brightnessctl_fallback(run, box: Sandbox, script):

@@ -224,17 +224,24 @@ sys_wallpaper_backend_resolve() { # <value>：结果写 REPLY
 }
 
 _wallpaper_backend_doctor() { # <backend>
-  local spec="${WALLPAPER_PRESET_SPECS[$1]:-}"
-  printf 'check\tok\t壁纸后端 %s 可用（%s）\t\n' "$1" "${spec#cmd:}"
+  local b="$1" spec="${WALLPAPER_PRESET_SPECS[$1]:-}"
+  if [ -z "${WALLPAPER_PRESETS[$b]:-}" ] || [ -z "$spec" ]; then
+    printf 'check\tbad\t壁纸后端 %s 未定义\t\n' "$b"
+    return 0
+  fi
+  if ! _wallpaper_backend_available "$b"; then
+    printf 'check\tnote\t壁纸后端 %s 不可用（缺命令或当前桌面不匹配）\t安装 %s 或换其它壁纸后端\n' "$b" "${spec#cmd:}"
+    return 0
+  fi
+  printf 'check\tok\t壁纸后端 %s 可用（%s）\t\n' "$b" "${spec#cmd:}"
 }
 
 sys_wallpaper_backend_doctor() {
   local b
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  for b in "${WALLPAPER_BACKEND_CANDIDATES[@]}"; do
     _wallpaper_backend_doctor "$b"
-  done < <(sys_wallpaper_backend_choices)
-  sys_backend_config_doctor wallpaper_backend wallpaper _wallpaper_backend_available "${WALLPAPER_BACKEND_CANDIDATES[@]}"
+  done
+  return 0
 }
 
 # 该适配器是否设 X 根窗口背景（feh 系）；gsettings / Plasma 等不吃根窗口

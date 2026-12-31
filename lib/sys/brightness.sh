@@ -147,27 +147,29 @@ sys_brightness_backend_resolve() { # <value>：结果写 REPLY
   REPLY="$_SYS_BACKEND_RESOLVED"
 }
 
-_brightness_backend_doctor() { # <backend>：单个后端深度探活，绕过缓存，输出 check 行
-  local backend="$1" fix="检查显示器权限、ddc_display 或驱动"
-  _brightness_load_config
-  if _brightness_backend_read "$backend" 0; then
-    printf 'check\tok\t亮度后端 %s 可读：%s%%\t\n' "$backend" "${REPLY:-?}"
+_brightness_backend_doctor() { # <backend>
+  local b="$1" fix="检查显示器权限、ddc_display 或驱动"
+  if ! _brightness_backend_available "$b"; then
+    printf 'check\tnote\t亮度后端 %s 未安装\t用包管理器安装 %s，或换其它亮度后端\n' "$b" "$b"
     return 0
   fi
-  if [ "$backend" = ddcutil ] && command -v ddcutil > /dev/null 2>&1 &&
-    ! id -nG 2> /dev/null | grep -qw i2c; then
+  if _brightness_backend_read "$b" 0; then
+    printf 'check\tok\t亮度后端 %s 可读：%s%%\t\n' "$b" "${REPLY:-?}"
+    return 0
+  fi
+  if [ "$b" = ddcutil ] && ! id -nG 2> /dev/null | grep -qw i2c; then
     fix="外接屏调光需要 i2c 组权限：sudo usermod -aG i2c ${USER:-$(id -un)}（重新登录生效）"
   fi
-  printf 'check\tnote\t亮度后端 %s 读不出当前亮度\t%s\n' "$backend" "$fix"
+  printf 'check\tnote\t亮度后端 %s 已安装但读不出当前亮度\t%s\n' "$b" "$fix"
 }
 
 sys_brightness_backend_doctor() {
   local b
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  _brightness_load_config
+  for b in "${BRIGHTNESS_BACKEND_CANDIDATES[@]}"; do
     _brightness_backend_doctor "$b"
-  done < <(sys_brightness_backend_choices)
-  sys_backend_config_doctor brightness_backend brightness _brightness_backend_available "${BRIGHTNESS_BACKEND_CANDIDATES[@]}"
+  done
+  return 0
 }
 
 _brightness_backend_set() { # <backend> <sign> <step>

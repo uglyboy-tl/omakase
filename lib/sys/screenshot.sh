@@ -59,29 +59,29 @@ sys_screenshot_backend_resolve() { # <value>：结果写 REPLY
   REPLY="$_SYS_BACKEND_RESOLVED"
 }
 
-_screenshot_backend_doctor() { # <backend>：单个后端深度探活，输出 check 行
-  local backend="$1"
-  case "$backend" in
-    builtin)
-      if [ -n "${DISPLAY:-}" ] && [ -f "$_X11_SHOT" ]; then
-        printf 'check\tok\t内置截图可用（X11 + python3）\t\n'
-      else
-        printf 'check\tnote\t内置截图需要 DISPLAY 与 x11_screenshot.py\t确认当前在 X11 会话中\n'
-      fi
-      ;;
-    *)
-      printf 'check\tok\t截图工具 %s 已安装\t\n' "$backend"
-      ;;
-  esac
+_screenshot_backend_doctor() { # <backend>
+  local b="$1"
+  if ! _screenshot_backend_available "$b"; then
+    printf 'check\tnote\t截图工具 %s 未安装\t用包管理器安装 %s，或选 builtin\n' "$b" "$b"
+    return 0
+  fi
+  if [ "$b" = builtin ]; then
+    if [ -n "${DISPLAY:-}" ] && [ -f "$_X11_SHOT" ]; then
+      printf 'check\tok\t内置截图可用（X11 + python3）\t\n'
+    else
+      printf 'check\tnote\t内置截图需要 DISPLAY 与 x11_screenshot.py\t确认当前在 X11 会话中\n'
+    fi
+  else
+    printf 'check\tok\t截图工具 %s 已安装\t\n' "$b"
+  fi
 }
 
 sys_screenshot_backend_doctor() {
   local b
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
+  for b in "${SCREENSHOT_BACKEND_CANDIDATES[@]}"; do
     _screenshot_backend_doctor "$b"
-  done < <(sys_screenshot_backend_choices)
-  sys_backend_config_doctor screenshot_backend screenshot _screenshot_backend_available "${SCREENSHOT_BACKEND_CANDIDATES[@]}"
+  done
+  return 0
 }
 
 # 后端统一把 PNG 写到目标文件；maim 原本写 stdout，重定向即可
