@@ -1,16 +1,8 @@
 # 待办
 
-架构收口已完成的部分不再保留，只剩下面三个专题；其他功能与测试待办照旧。
+架构收口已完成的部分不再保留；其他功能与测试待办照旧。
 
 ## 架构收口遗留
-
-### doctor 重构
-
-- [ ] **能力诊断聚合**：`lib/doctor/probes.sh` 的五个分节（capabilities / plugins / render / wiring / artifacts）
-      还只是占位 note；非后端能力的 `*_doctor`（如 `sys_imagemagick_doctor`、`sys_font_doctor`）尚未被
-      `omakase doctor` 聚合（后端域已通过 `sys_backend_call ... doctor` 接入）。按各能力输出
-      `check` / `dep` 行、`doctor` 只聚合的原则补齐。
-- [ ] **依赖审计**：与 setup 重构一起梳理核心依赖检查——哪些仍需运行时自动检查、哪些只作为系统级前提。
 
 ### setup 重构
 

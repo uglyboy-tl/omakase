@@ -53,7 +53,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 只在用户真正会换的后端/外观选项上做，不把每个数值键都塞进菜单：
 
 1. 在 `defaults/default.conf` 或插件 `defaults.conf` 声明默认值（`omakase config set` 只接受已声明键；值等于默认值时删掉对应的 local.conf 行，也可用 `omakase config reset <键>`）。
-2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase sys-backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase sys-backend --list [后端]` 列出可用后端/当前值或某后端选项（含 `auto（当前：<解析值>）`），`omakase sys-backend --set <后端> <值|auto>` 经 `resolve` 轻检查后写配置或恢复默认；详细诊断只在 `doctor` 动作。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
+2. 简单枚举项的候选值由对应系统能力 `sys_<能力>_backend resolve --choices` 提供，统一通过 `omakase sys-backend` 读取与设置（不再在 API 命令上加 `--choices`）：`omakase sys-backend --list [后端]` 列出可用后端/当前值或某后端选项（含 `auto（当前：<解析值>）`），`omakase sys-backend --set <后端> <值|auto>` 经 `resolve` 轻检查后写配置或恢复默认；详细探查只走 `doctor <能力>`（组件提供 `sys_<component>_backend_doctor` 输出 `check` 行，一次检查全部候选后端）。需要选择器协议/样张/重渲染的独立能力（如字体）做成 `omakase ui-*`。
 3. 在 `lib/sys/capabilities.conf` 声明能力组件/标签/配置键，`component` 同时作为 `omakase sys-backend` 的子命令名与 `sys_<component>_backend_*` 函数前缀；由 `menu/menu-backends.sh` 自动生成系统页「后端」子菜单；单个后端选择页调 `omakase sys-backend`，不再向 `menu/layout.sh` 手写每个后端项。
 
 已接入：`ui_font_family`（首页「界面字体」，`omakase ui-font` 默认 scope）、`notify_backend` / `screenshot_backend` / `locker_backend` / `screensaver_backend` / `wallpaper_backend` / `volume_backend` / `brightness_backend`（统一在 `omakase sys-backend`）。
@@ -72,7 +72,7 @@ doctor 不受该间隔限制，会同步查询真实状态以保证诊断准确�
 
 ## 声明依赖
 
-系统能力（`lib/sys/`）的依赖由组件代码自己检查或经 `doctor` 动作输出 `check` 行。
+系统能力（`lib/sys/`）的依赖由组件代码自己检查，并通过 `sys_<component>_backend_doctor`（经 `sys_backend_call <component> doctor`）遍历候选后端调用内部 `_<component>_backend_doctor <后端>` 输出 `check` 行供探查（内部函数复用组件已有的 `_available` / `_usable`）；能力级可用性走 `..._backend_available`。
 `lib/requires.sh` 与 `lib/requires.conf` 已删除，不再维护集中依赖清单；必要信息直接写在相应代码里。
 插件级依赖写 `plugin.conf` 的 `requires`，开关运行时依赖写 `toggle requires`（前者的每组都要被后者等价覆盖，见 [plugins/README.md](../plugins/README.md)）；
 渲染目标写 `render.conf`；壁纸预设由 `lib/sys/wallpaper.sh` 的 `WALLPAPER_PRESET_SPECS` 声明。

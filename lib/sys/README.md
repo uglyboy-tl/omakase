@@ -31,7 +31,7 @@ sys_<component>_backend_<action> [args...]
 
 ### 1. 静态可用性与运行态可用性
 
-- 静态判断（`_available`、`choices`、`resolve`、doctor 静态检查）只回答「命令/环境是否具备」，供配置查询与候选项枚举使用；不依赖运行态。
+- 静态判断（`_available`、`choices`、`resolve`）只回答「命令/环境是否具备」，供配置查询与候选项枚举使用；不依赖运行态。
 - 运行态判断（`_usable` 或直接内联）只用于 `auto` / 动作选择：轻量、只读、有界，不改配置、不写持久状态、不启动服务、不需要 root 或交互；每个后端一次探测，慢探测可走已有 TTL 缓存。
 - 只有确实需要区分「已安装但运行态不可用」时，才用三态返回码 `0/1/2`；否则直接 0/1。
 
@@ -84,14 +84,14 @@ for b in [configured] + <COMPONENT>_BACKEND_CANDIDATES:
 
 ## doctor 与单后端探活
 
-对外 `sys_<component>_backend_doctor` 遍历当前可用候选（有配置域的用 `choices`；无配置域的组件直接按候选过滤 `_<component>_backend_available`），逐个调用私有探活函数：
+对外 `sys_<component>_backend_doctor` 遍历全部候选 `X_BACKEND_CANDIDATES`，逐个调用私有探活函数：
 
 ```bash
 _<component>_backend_doctor <backend>
 ```
 
-- 只对当前可用的候选后端做探活。
-- 对单个后端做深度只读探活（读状态、查服务或权限等），输出该后端的诊断信息（当前为 `check` 行）。
+- 对每个候选做深度只读探活（复用该组件已有的 `_available` / `_usable`，读状态、查服务或权限等），输出一个或多个 `check` 行；不重新实现命令存在性判断。
+- 候选未安装或当前不可用输出 `note`；能力整体不可用由 doctor 层调 `available` 判定，不在这里报 `bad` 以外的全局错误。
 - 只读，不写配置或状态，始终返回 0。
 
 ## 能力声明

@@ -48,6 +48,6 @@ menu 依赖这些输出契约，而不是后端实现：
 - `sys-backend`：后端/标签/当前值或选项列表的 Tab 分隔文本
 - `plugin menu`：`id<TAB>标签`
 - `plugin menu --toggles`：`id<TAB>标签<TAB>0\|1`
-- `doctor`：人读诊断输出，退出码表示是否有 `bad`
+- `doctor`：人读诊断输出，退出码表示是否有 `error`
 
 新增页面或功能时，优先复用已有命令；需要新数据时在 `omakase` 命令侧补接口，不在 menu 里直接拼接其他目录的数据。

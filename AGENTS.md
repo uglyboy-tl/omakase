@@ -58,5 +58,5 @@ uv run pytest                       # 全部用例，参数直通 pytest
 
 ```bash
 omakase --help                 # 命令清单
-omakase doctor deps --missing  # 机器可读的依赖缺口
+omakase doctor --json           # 机器可读的体检结果
 ```

@@ -10,7 +10,7 @@ omakase doctor
 ```
 
 安装器只链 `bin/`、装 unit 并启动、首次渲染主题；不装依赖，不覆盖文件（覆盖前备份）。
-依赖声明：系统能力的依赖信息直接写在对应 `lib/sys/` 代码里，插件级依赖写 `plugin.conf`，开关写 `toggle requires`，渲染目标写 `render.conf`；`omakase doctor deps --missing` 列插件 / 开关 / 渲染目标缺口。
+依赖声明：系统能力的依赖信息直接写在对应 `lib/sys/` 代码里，插件级依赖写 `plugin.conf`，开关写 `toggle requires`，渲染目标写 `render.conf`；`omakase doctor` 体检缺口，`omakase doctor <能力>` / `omakase doctor plugin <id>` 探查具体原因。
 
 ## 命令
 
@@ -27,7 +27,7 @@ omakase screenshot     截图 [full|region]（后端由 `omakase sys-backend --l
 omakase notify         发通知（后端由 `omakase sys-backend --list notify` 选择；auto 按 notify-send → dunstify 探测）
 omakase sys-process    start | stop [--settle] [--match <regex>] -- <命令> [参数...]  后台进程启停
 omakase power          shutdown | reboot | bios | suspend | hibernate | logout | lock | screensaver
-omakase doctor         体检诊断（--verbose 展开全部；--json 机器可读；deps / artifacts 子命令）
+omakase doctor         只读体检（只报问题；--json 机器可读）；doctor <能力> / doctor plugin <id> 深入探查
 ```
 
 `omakase --help` 是命令清单的唯一来源（实现形态见 [architecture.md](architecture.md)）。
